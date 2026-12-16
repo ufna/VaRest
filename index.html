@@ -66,6 +66,7 @@
 <symbol id="i-spark" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" d="M10 3Q10 11 2 12Q10 13 10 21Q11 13 19 12Q11 11 10 3ZM19 2V8M16 5H22"/></symbol>
 <symbol id="i-clock" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" d="M12 7V12L16 14M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0"/></symbol>
 <symbol id="i-peer" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="4" cy="12" r="2.8"/><circle cx="20" cy="12" r="2.8"/><path d="M6 6h10l-3-3m5 15H8l3 3"/></g></symbol>
+    <symbol id="i-event" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" d="M5 18H3V4h18v14h-9l-5 4v-4H5m3-7 3 3 5-6"/></symbol>
     <symbol id="i-signal" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" d="M3 8h18l-5-5m5 13H3l5 5"/></symbol>
 <symbol id="i-close" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" d="M5 5L19 19M5 19L19 5"/></symbol>
 </svg>
@@ -236,8 +237,9 @@
         <div class="modes" role="group" aria-label="Network Inspector views">
           <button aria-pressed="true" data-view="timing"><span><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg> HTTP timing</span>See the first failure, the retry delay and the successful response.</button>
           <button aria-pressed="false" data-view="frames"><span><svg class="icon" aria-hidden="true"><use href="#i-signal"/></svg> WebSocket frames</span>Follow a reconnect and open individual text or binary frames.</button>
-          <button aria-pressed="false" data-view="channel"><span><svg class="icon" aria-hidden="true"><use href="#i-peer"/></svg> WebRTC peers</span>Check the ICE path and round-trip time. Compare sent and received bytes on each DataChannel.</button>
-          <p>Filter by protocol or export the capture as HAR.</p>
+          <button aria-pressed="false" data-view="ack"><span><svg class="icon" aria-hidden="true"><use href="#i-event"/></svg> Socket.IO events</span>Jump from a join event to its acknowledgement and check the delay.</button>
+          <button aria-pressed="false" data-view="channel"><span><svg class="icon" aria-hidden="true"><use href="#i-peer"/></svg> WebRTC peers</span>Check the ICE path, round-trip time and DataChannel traffic.</button>
+          <p>Export a connection or just the messages shown in the Inspector to HAR.</p>
         </div>
       </div>
     </section>

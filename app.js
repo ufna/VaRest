@@ -64,6 +64,7 @@ const views = {
     result:'Relay exchanges the offer and answer locally. Four bytes travel over the peer connection and back before the game closes both peers.'
   },
   timing:{file:'inspector.png',alt:'Unreal Editor with VaRest Network Inspector showing the timing of two HTTP attempts'},
+  ack:{file:'socketio.png',alt:'A Socket.IO join request and its linked acknowledgement with measured latency inside Unreal Editor'},
   channel:{file:'channel.png',alt:'WebRTC peers in Unreal Editor with the selected ICE path, round-trip time and binary message counts'},
   frames:{file:'frames.png',alt:'WebSocket connection attempts and inbound and outbound frames inside Unreal Editor'},
   http:{file:'settings/http.png',alt:'VaRest HTTP request limits and storage paths in Project Settings'},

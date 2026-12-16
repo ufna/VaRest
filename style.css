@@ -110,7 +110,7 @@ figcaption{font-size:12px;color:var(--muted);margin:15px 0 0}
 .capture:hover svg{background:var(--gold);color:var(--night)}
 .band{background:linear-gradient(122deg,#10213b,#0d182a);border-block:1px solid var(--line)}
 .inspection{grid-template-columns:69% 27%;gap:4%}
-.modes button{display:block;text-align:left;width:100%;padding:20px 0 20px 22px;border-left:3px solid var(--line);color:var(--copy);font-size:16px;line-height:1.5}
+.modes button{display:block;text-align:left;width:100%;padding:14px 0 14px 20px;border-left:3px solid var(--line);color:var(--copy);font-size:16px;line-height:1.5}
 .modes span{margin-bottom:9px;gap:10px;color:var(--white);font-size:21px;font-weight:720}
 .modes button[aria-pressed=true]{border-color:var(--gold);background:linear-gradient(90deg,#ffda230b,transparent)}
 .modes button[aria-pressed=true] span,.modes button:hover span{color:var(--gold)}
@@ -222,7 +222,7 @@ html:has(dialog[open]){overflow:hidden}
   .showcase,.inspection{grid-template-columns:100%;gap:28px}
   .showcase figure,.inspection figure{max-width:740px}
   .inspection figure{order:2}
-  .modes{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .modes{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
   .modes button{padding:8px 12px}
   .modes p{grid-column:1/-1;margin:5px 0;padding:0}
   .lead{margin-bottom:30px}
