@@ -118,9 +118,10 @@ viewer.addEventListener('click', event => {
   if (event.target === viewer) viewer.close();
 });
 
-// No identifiers, storage or URL parameters. Previews and offline copies stay local.
+// Keep all analytics off in previews, offline copies and opted-out browsers.
 if (location.origin === 'https://varest.ufna.dev' &&
     navigator.doNotTrack !== '1' && !navigator.globalPrivacyControl) {
+  // The first-party counter sends only the event name.
   function count(eventName) {
     fetch('https://ufna.dev/_va/varest/' + eventName, {
       method: 'GET', cache: 'no-store', credentials: 'omit', keepalive: true,
@@ -136,4 +137,26 @@ if (location.origin === 'https://varest.ufna.dev' &&
     else if (target.href === 'https://github.com/ufna/VaRest/releases') count('releases');
     else if (target.href === 'https://github.com/ufna/VaRest') count('github');
   });
+
+  const loadTag = src => {
+    const script = document.createElement('script');
+    script.async = true;
+    script.src = src;
+    document.head.append(script);
+  };
+
+  const measurementId = 'G-KF5HGJ9EPH';
+  window.dataLayer = window.dataLayer || [];
+  window.gtag = function () { window.dataLayer.push(arguments); };
+  window.gtag('js', new Date());
+  window.gtag('config', measurementId, { allow_google_signals: false, allow_ad_personalization_signals: false });
+  loadTag('https://www.googletagmanager.com/gtag/js?id=' + measurementId);
+
+  const metricaId = 115151026;
+  window.ym = window.ym || function () { (window.ym.a ||= []).push(arguments); };
+  window.ym.l = Date.now();
+  window.ym(metricaId, 'init', {
+    webvisor: false, clickmap: false, trackLinks: true, accurateTrackBounce: true
+  });
+  loadTag('https://mc.yandex.ru/metrika/tag.js?id=' + metricaId);
 }
