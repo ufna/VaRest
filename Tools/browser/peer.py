@@ -27,6 +27,10 @@ class Echo(QuicConnectionProtocol):
     http = None
     session = None
 
+    @staticmethod
+    def allowed_origin(value):
+        return value == b'http://127.0.0.1:18773'
+
     def quic_event_received(self, event):
         if isinstance(event, ProtocolNegotiated):
             self.http = H3Connection(self._quic, enable_webtransport=True, enable_datagrams=True)
@@ -36,7 +40,7 @@ class Echo(QuicConnectionProtocol):
             if isinstance(e, HeadersReceived):
                 h = dict(e.headers)
                 allowed = (h.get(b':method') == b'CONNECT' and h.get(b':protocol') == b'webtransport'
-                           and h.get(b':path') == b'/echo' and h.get(b'origin') == b'http://127.0.0.1:18773')
+                           and h.get(b':path') == b'/echo' and self.allowed_origin(h.get(b'origin', b'')))
                 if allowed:
                     self.session = e.stream_id
                     self.http.send_headers(e.stream_id, [(b':status', b'200'),
@@ -50,7 +54,7 @@ class Echo(QuicConnectionProtocol):
         self.transmit()
 
 
-async def run(build):
+def transport():
     config = QuicConfiguration(is_client=False, alpn_protocols=H3_ALPN, max_datagram_frame_size=65536)
     config.private_key = ec.generate_private_key(ec.SECP256R1())
     name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, 'localhost')])
@@ -62,6 +66,11 @@ async def run(build):
                           .add_extension(x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address('127.0.0.1'))]), False)
                           .sign(config.private_key, hashes.SHA256()))
     pin = base64.b64encode(config.certificate.fingerprint(hashes.SHA256())).decode()
+    return config, pin
+
+
+async def run(build):
+    config, pin = transport()
     page = rf"""<!doctype html><meta charset=utf-8><title>VaRest probe</title>
     <style>body{{background:#101323;color:#68f2cf;font:18px/1.6 monospace;padding:6vw}}
     h1{{font:700 32px sans-serif;color:white}}pre{{color:#aec0da}}</style>
@@ -88,10 +97,14 @@ async def run(build):
                               lambda h, m, d=data, t=mime: h.send_bytes(200, d, t, [
                                   ('Cross-Origin-Opener-Policy', 'same-origin'),
                                   ('Cross-Origin-Embedder-Policy', 'require-corp'), ('Cache-Control', 'no-store')]))
-    quic = await serve('127.0.0.1', 18774, configuration=config, create_protocol=Echo)
+    await run_peers(config, Echo, 'http://127.0.0.1:18773/')
+
+
+async def run_peers(config, protocol, ready):
+    quic = await serve('127.0.0.1', 18774, configuration=config, create_protocol=protocol)
     with relay.make_service(port=18773) as http:
         threading.Thread(target=http.serve_forever, daemon=True).start()
-        print('http://127.0.0.1:18773/', flush=True)
+        print(ready, flush=True)
         try:
             await asyncio.Event().wait()
         finally:

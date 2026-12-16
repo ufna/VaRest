@@ -1,5 +1,6 @@
 """Stage the WebRelay game or start its loopback fixtures, independent of the UE web server."""
 import argparse
+import asyncio
 import json
 from pathlib import Path
 import re
@@ -31,27 +32,30 @@ def prepare(output):
 
 
 def serve():
-    sys.path.insert(0, str(ROOT / 'Demo'))
-    sys.path.insert(0, str(ROOT / 'Tools/testserver'))
-    import relay
-    import server
+    sys.path.insert(0, str(HERE))
+    import peer
+
+    class GameEcho(peer.Echo):
+        @staticmethod
+        def allowed_origin(value):
+            return re.fullmatch(rb'http://(?:localhost|127\.0\.0\.1)(?::[0-9]{1,5})?', value) is not None
+
+    config, pin = peer.transport()
 
     def profile(handler, _):
         origin = handler.headers.get('Origin', '')
-        if not re.fullmatch(r'http://(?:localhost|127\.0\.0\.1)(?::[0-9]{1,5})?', origin):
+        if not GameEcho.allowed_origin(origin.encode()):
             handler.send_json(403, {})
             return
-        handler.send_json(200, {'online': True}, [
+        handler.send_json(200, {'online': True, 'certificateHash': pin}, [
             ('Access-Control-Allow-Origin', origin), ('Vary', 'Origin'),
             ('Cache-Control', 'no-store'), ('Cross-Origin-Resource-Policy', 'cross-origin')])
 
-    server.register_route(('GET',), r'/web-profile', profile)
-    with relay.make_service(port=18773) as service:
-        print('WebRelay ready on http://127.0.0.1:18773', flush=True)
-        try:
-            service.serve_forever()
-        except KeyboardInterrupt:
-            pass
+    peer.server.register_route(('GET',), r'/web-profile', profile)
+    try:
+        asyncio.run(peer.run_peers(config, GameEcho, 'WebRelay ready on http://127.0.0.1:18773'))
+    except KeyboardInterrupt:
+        pass
 
 
 def check(directory):
@@ -63,6 +67,8 @@ def check(directory):
     outcomes = re.findall(r'VAREST_WEB_RESULT (\w+)', console)
     if outcomes != ['PASS']:
         raise SystemExit(f'Expected one successful WebRelay run, observed {outcomes}')
+    if 'VAREST_WEB_WORKER isolated=1 grew=1' not in console:
+        raise SystemExit('Missing game worker and heap growth check')
     print('WebRelay PASS', result['tier']['ran'], result['markers_s']['ready'], 's to READY,',
           result['bytes']['before_ready'], 'bytes before READY')
 

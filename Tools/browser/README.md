@@ -26,7 +26,7 @@ The module embeds the official [Socket.IO 4.8.4 browser distribution](https://so
 
 ## Packaged UE 5.9 game
 
-WebRelay is a Wasm-only C++ game. It runs one sequence on the game thread using the public VaRestBrowser header. A profile GET, a binary WebSocket echo, a Socket.IO join acknowledgement and a WebRTC round trip between two local peers must all succeed. The peers exchange SDP in memory. The game prints the outcome in its viewport and the browser console.
+WebRelay is a Wasm-only C++ game. It runs one sequence on the game thread using the public VaRestBrowser header. It checks worker dispatch and cross-origin isolation, fetches a profile, grows shared Wasm memory, then checks binary WebSocket echo, a Socket.IO join acknowledgement, a WebRTC round trip, and both WebTransport datagrams and bidirectional streams. The peers exchange SDP in memory. The game prints the outcome in its viewport and the browser console.
 
 On Linux, point `UE` at a UE 5.9 source tree with a working editor, ShaderCompileWorker, UnrealPak, the Wasm platform and Emscripten 6.0.10. Set `RUN` to a new absolute directory outside the repository. Use a separate tree for this build. The engine's Wasm tools require Python with Brotli and Playwright installed.
 
@@ -43,7 +43,7 @@ bash "$UE/Engine/Build/BatchFiles/RunUAT.sh" -nocompile -nocompileuat BuildCookR
 python3 "$tools/deploy/check_stage.py" "$RUN/archive/Wasm"
 ```
 
-In a second terminal run `python3 -IB Tools/browser/unreal.py serve` from the repository. Port 18773 is shared with the standalone probe. Run one at a time. For a manual run use `bash "$RUN/archive/play-webrelay.sh"`. For automation set `PROBE_CHROME` to the Chromium executable and run both checks below. A successful engine boot alone does not check the networking result.
+In a second terminal with the [peer dependencies](requirements.txt) installed, run `python3 -IB Tools/browser/unreal.py serve` from the repository. The local profile response supplies a temporary certificate pin for the HTTP/3 fixture. This test shares TCP 18773 and UDP 18774 with the standalone probe. Run one at a time. For a manual run use `bash "$RUN/archive/play-webrelay.sh"`. For automation set `PROBE_CHROME` to the Chromium executable and run both checks below. A successful engine boot alone does not check the networking result.
 
 ```sh
 python3 "$tools/web/webrun.py" run --stage "$RUN/archive/Wasm" --fixture boot --out "$RUN/boot" \

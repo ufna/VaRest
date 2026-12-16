@@ -5,13 +5,18 @@
 #include "Engine/GameViewportClient.h"
 #include "Modules/ModuleManager.h"
 #include "VaRestBrowser.h"
+#include "Styling/CoreStyle.h"
+#include "Widgets/SBoxPanel.h"
 #include "Widgets/Layout/SBorder.h"
+#include <emscripten/heap.h>
+#include <emscripten/threading.h>
 #include "Widgets/Text/STextBlock.h"
 
 class FWebRelayModule final : public FDefaultGameModuleImpl
 {
 	using EEvent = FVaRestBrowser::EEvent;
-	enum class EStep { Profile, Socket, Lobby, Peers };
+	enum class EStep { Profile, Socket, Lobby, Peers, Datagram, Stream };
+	static constexpr const char* TransportUrl = "https://127.0.0.1:18774/echo";
 public:
 	virtual void StartupModule() override
 	{
@@ -32,9 +37,24 @@ private:
 		{
 			GEngine->GameViewport->AddViewportWidgetContent(
 				SNew(SBorder).HAlign(HAlign_Center).VAlign(VAlign_Center)
-				.BorderBackgroundColor(FLinearColor(.025f, .036f, .055f))
-				[SAssignNew(Label, STextBlock).ColorAndOpacity(FLinearColor(1.f, .75f, .08f))
-					.Text(FText::FromString(TEXT("VaRest 2   /   Connecting to Relay")))], 10);
+				.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+				.BorderBackgroundColor(FLinearColor(.007f, .011f, .018f))
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 14)
+					[
+						SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 24))
+						.ColorAndOpacity(FLinearColor(1.f, .75f, .08f))
+						.Text(FText::FromString(TEXT("VaRest 2   /   Unreal Engine Web")))
+					]
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SAssignNew(Label, STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Regular", 15))
+						.Text(FText::FromString(TEXT("Connecting to Relay")))
+					]
+				], 10);
+			if (emscripten_is_main_browser_thread() || !MAIN_THREAD_EM_ASM_INT({ return globalThis.crossOriginIsolated ? 1 : 0; }))
+				return Finish(false);
 			Deadline = FPlatformTime::Seconds() + 45;
 			if (!Client.Get("http://127.0.0.1:18773/web-profile", R"({"timeout":10000})")) return Finish(false);
 		}
@@ -49,11 +69,19 @@ private:
 			switch (Step)
 			{
 			case EStep::Profile:
-				if (Event != EEvent::Response || Status != 200 || !FCStringAnsi::Strstr(Text, "online")) return Finish(false);
+			{
+				if (Event != EEvent::Response || Status != 200 || Size <= 0 || Size >= int32(sizeof TransportOptions)
+					|| !FCStringAnsi::Strstr(Text, "certificateHash") || !FCStringAnsi::Strstr(Text, "online")) return Finish(false);
+				// The loopback fixture supplies the ephemeral HTTP/3 certificate pin.
+				FMemory::Memcpy(TransportOptions, Bytes, Size + 1);
 				Client.Close();
+				const size_t Before = emscripten_get_heap_size();
+				if (!emscripten_resize_heap(Before + 65536) || emscripten_get_heap_size() <= Before) return Finish(false);
+				UE_LOG(LogTemp, Display, TEXT("VAREST_WEB_WORKER isolated=1 grew=1"));
 				Step = EStep::Socket;
 				if (!Client.Connect("ws", "ws://127.0.0.1:18773/ws/echo")) return Finish(false);
 				break;
+			}
 			case EStep::Socket:
 				if (Event == EEvent::Open) return Client.Send(Packet, sizeof Packet) || Finish(false);
 				if (Event != EEvent::Message || !Matches(Size)) return Finish(false);
@@ -77,10 +105,21 @@ private:
 				case EEvent::Open: return Connection == &Peer || Client.Send(Packet, sizeof Packet) || Finish(false);
 				case EEvent::Message:
 					if (!Matches(Size)) return Finish(false);
-					if (Connection == &Client) return Finish(true);
-					return Peer.Send(Bytes, Size) || Finish(false);
+					if (Connection == &Peer) return Peer.Send(Bytes, Size) || Finish(false);
+					Peer.Close();
+					Client.Close();
+					Step = EStep::Datagram;
+					return Client.Connect("datagram", TransportUrl, TransportOptions) || Finish(false);
 				default: return Finish(false);
 				}
+			case EStep::Datagram:
+			case EStep::Stream:
+				if (Event == EEvent::Open) return Client.Send(Packet, sizeof Packet) || Finish(false);
+				if (Event != EEvent::Message || !Matches(Size)) return Finish(false);
+				if (Step == EStep::Stream) return Finish(true);
+				Client.Close();
+				Step = EStep::Stream;
+				return Client.Connect("stream", TransportUrl, TransportOptions) || Finish(false);
 			}
 		}
 		return true;
@@ -88,7 +127,7 @@ private:
 
 	bool Matches(int32 Size) const
 	{
-		return Size == sizeof Packet && FMemory::Memcmp(Bytes, Packet, sizeof Packet) == 0;
+		return Size == int32(sizeof Packet) && FMemory::Memcmp(Bytes, Packet, sizeof Packet) == 0;
 	}
 
 	bool Finish(bool Ok)
@@ -96,8 +135,8 @@ private:
 		Client.Close();
 		Peer.Close();
 		Label->SetText(FText::FromString(Ok
-			? TEXT("VaRest 2   /   Unreal Engine Web\n\nHTTP 200     WebSocket echo     Socket.IO joined     WebRTC echo")
-			: TEXT("VaRest 2   /   Relay connection failed")));
+			? TEXT("HTTP 200      /      WebSocket echo      /      Socket.IO joined\nWebRTC echo      /      WebTransport datagram and stream\n\nAll checks passed")
+			: TEXT("Network check failed. See the browser console.")));
 		UE_LOG(LogTemp, Display, TEXT("VAREST_WEB_RESULT %s step=%d"), Ok ? TEXT("PASS") : TEXT("FAIL"), int32(Step));
 		return false;
 	}
@@ -107,6 +146,7 @@ private:
 	double Deadline = 0;
 	FVaRestBrowser Client, Peer;
 	static constexpr uint8 Packet[] = {42, 0, 255, 7};
+	char TransportOptions[256]{};
 	uint8 Bytes[FVaRestBrowser::Capacity + 1]{};
 };
 
