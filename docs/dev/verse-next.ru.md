@@ -2,7 +2,7 @@
 
 17 декабря 2026 года, Linux Development, [ue6-main, 8c550612d0b4](https://github.com/EpicGames/UnrealEngine/commit/8c550612d0b46732436a612bab768486ff220838). Для ссылок на исходники Epic нужен доступ к репозиторию Unreal Engine.
 
-**Из C++ уже можно передать ответ VaRest в Verse и получить результат обратно.** Прямой вызов собственного C++ метода из Verse пока закрыт для обычного плагина. Эксперимент находится в [Tools/verse](../../Tools/verse/) и не добавляет зависимостей от Verse в UE 5.9.
+**Из C++ уже можно передать ответ VaRest в Verse и получить результат обратно.** В отдельной лабораторной сборке проверили и обратный вызов из обычного скрипта Verse в C++. Объявить такую привязку в обычном публичном плагине пока нельзя. Эксперимент находится в [Tools/verse](../../Tools/verse/) и не добавляет зависимостей от Verse в UE 5.9.
 
 ## Что запустили
 
@@ -24,7 +24,38 @@
 
 В [SemanticProgram.cpp](https://github.com/EpicGames/UnrealEngine/blob/8c550612d0b46732436a612bab768486ff220838/Engine/Source/Runtime/VerseCompiler/Private/uLang/Semantics/SemanticProgram.cpp#L995) компилятор задаёт самому атрибуту `native` доступ `EpicInternal`. [Проверка доступа](https://github.com/EpicGames/UnrealEngine/blob/8c550612d0b46732436a612bab768486ff220838/Engine/Source/Runtime/VerseCompiler/Private/uLang/Semantics/SemanticScope.cpp#L853-L857) пропускает пакеты `InternalUser` или код, который компилятор относит к Epic. Обычный пакет `/ufna.dev` с областью `PublicUser` под эти условия не подходит. Ограничение касается объявления собственной привязки. Вызовы уже опубликованных функций Verse по-прежнему доступны.
 
-В [эксперименте Tyra](https://alexstevovich.com/writing/tyra-strategy-towards-unreal-engine-6) автору удалось вызвать собственный C++ из Verse с `InternalUser`. Epic [описывает этот режим](https://github.com/EpicGames/UnrealEngine/blob/8c550612d0b46732436a612bab768486ff220838/Engine/Source/Programs/UnrealBuildTool/Configuration/Rules/ModuleRules.cs#L47-L69) как внутренний. VaRest проверяет сценарий стороннего плагина с `PublicUser`.
+В [эксперименте Tyra](https://alexstevovich.com/writing/tyra-strategy-towards-unreal-engine-6) автору удалось вызвать собственный C++ из Verse с `InternalUser`. Epic [описывает этот режим](https://github.com/EpicGames/UnrealEngine/blob/8c550612d0b46732436a612bab768486ff220838/Engine/Source/Programs/UnrealBuildTool/Configuration/Rules/ModuleRules.cs#L47-L69) как внутренний. Основной эксперимент VaRest сохраняет `PublicUser`. Для сравнения собрали отдельный исполняемый файл с модулем `InternalUser`.
+
+## Прямой вызов из Verse в C++ в отдельном эксперименте
+
+17 декабря 2026 года. В Linux Development на `ue6-main` 8c550612d0b4 трижды прошёл [сценарий](../../Tools/verse/Native/Smoke.verse). Вызывающий скрипт работает с `PublicUser`. Только [модуль привязок](../../Tools/verse/Native/VaRestNativeLab/) использует `InternalUser`. Публичный импорт требует явного объявления `Relay<public> := module{}`. Убрать его и оставить только публичные функции недостаточно.
+
+```verse
+Profile := GetPlayerProfile()
+Player := Profile.Await()
+if (HasProfile(Player)?):
+    Print(Player.Name)
+```
+
+[Класс запроса](../../Tools/verse/Native/Client.verse) возвращает типизированный `relay_reply` и позволяет отменить операцию через `Profile.Cancel()`. Скрипт создаёт команду внутри транзакции. Во время приостановки скрипта хост обслуживает очередь на игровом потоке за пределами транзакции. Результат передаётся по значению. В C++ между тактами нет ссылок на объекты VM.
+
+- **Контроль компилятора.** Временная копия одного VNI-проекта принимает все десять объявлений при `InternalUser`. Смена только области модуля на `PublicUser` даёт десять ошибок V3593 на тех же строках.
+- **Трафик.** За запуск локальный Relay увидел ровно четыре GET. Один вернул профиль Alex Demo уровня 27, два обратились к одному адресу повтора с ответами 503 и 200, ещё один дошёл до медленного обработчика. Для последнего Verse вызвал отмену во время ожидания.
+- **Откат.** Запрос из неуспешной ветки не занял номер и не вышел в сеть. Отмена рабочего запроса внутри другой неуспешной ветки откатилась. Запрос, отменённый до первого такта, также не дошёл до сервера.
+
+Это лабораторный хост на базе VerseCmd с одним скриптом, восемью слотами на запуск и фиксированным локальным сервисом. В нём нет игрового мира. Проверка смены карт выше относится к другому эксперименту. Привязка не входит в архивы плагина, проект Relay и Preview 2. Для выпуска нужен поддерживаемый Epic механизм регистрации сторонних привязок.
+
+### Как повторить сравнение областей
+
+Нужна отдельная копия движка с зависимостями, Linux SDK и свободным портом 18772. Не совмещайте обычный `--host` и `--native-host` в одном дереве. Оба режима создают программу с одинаковым именем. Укажите путь к этой копии в `UE_NATIVE`. Проверьте граф сборки перед компиляцией по правилам проекта.
+
+На чистом Linux checkout этой ревизии для сборки понадобились две локальные коррекции путей внутри временной копии. В каталоге Verse модуля EpicGamesEngineRestricted поместили папку Network внутрь EpicGamesRestricted согласно импорту VerseSpatialMath и добавили объявление вложенных модулей с видимостью `epic_internal` для обоих. В каталоге Verse модуля VersePredicts переместили Predicts.native.verse в папку Predicts, чтобы пространство имён совпало с C++ реализацией. Без этих правок встретились V3587 и недопустимое пространство имён `verse::Verse.org`. Сами проверки прав компилятора не менялись. На другой ревизии сначала проверьте состояние исходников Epic.
+
+```bash
+python3 -IB Tools/verse/prepare.py --native-host --engine "$UE_NATIVE/Engine" "$RUN/NativePlugins"
+bash "$UE_NATIVE/Engine/Build/BatchFiles/Linux/Build.sh" VaRestVerseProbe Linux Development
+python3 -IB Tools/verse/check.py "$UE_NATIVE/Engine" --native
+```
 
 ## Что известно о планах Epic
 

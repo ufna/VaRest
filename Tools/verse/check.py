@@ -14,11 +14,21 @@ CONTRACT = HERE / LAB / 'Source' / LAB / 'Verse/VaRestLab/Relay.native.verse'
 
 
 @contextmanager
-def fixture(travel=False):
+def fixture(travel=False, calls=None):
     sys.path.insert(0, str(HERE.parents[1] / 'Demo'))
     import relay
     with relay.make_service() as service:
         release = threading.Event()
+        if calls is not None:
+            lock = threading.Lock()
+
+            class CountingHandler(service.RequestHandlerClass):
+                def dispatch(self):
+                    with lock:
+                        calls.append((self.command, self.path))
+                    super().dispatch()
+
+            service.RequestHandlerClass = CountingHandler
         if travel:
             import server
             waiting = threading.Event()
@@ -111,6 +121,65 @@ def run(engine, live):
             raise SystemExit('Missing or repeated probe result')
 
 
+def compare_scopes(engine):
+    """Keep the caller public and change only the binding module's scope in a temporary project."""
+    project = engine / 'Intermediate/Build/Linux/VaRestVerseProbe/VNI.vproject'
+    packages = json.loads(project.read_text(encoding='utf-8-sig'))['packages']
+    bridge, = [pkg['desc'] for pkg in packages if pkg['desc']['name'] == 'Engine/VaRestNativeLab']
+    settings = bridge['settings']
+    if settings['verseScope'] != 'InternalUser' or settings['versePath'] != '/ufna.dev':
+        raise ValueError('Expected the dedicated InternalUser lab')
+    caller = engine / 'Source/Programs/VaRestLabHost/VaRestVerseProbe/Private/Script.cpp'
+    if '.VerseScope = uLang::EVerseScope::PublicUser' not in caller.read_text():
+        raise ValueError('The script must run as PublicUser')
+    with tempfile.TemporaryDirectory() as work:
+        base = Path(work)
+        for index, pkg in enumerate(packages):
+            folder = base / str(index)
+            folder.mkdir()
+            pkg['desc']['settings']['vniDestDir'] = str(folder)
+        temp = base / 'VNI.vproject'
+        command = [engine.resolve() / 'Binaries/Linux/VerseCompilerCmd', temp, '-module=VerseNativeInterfaceGen',
+                   f'-basedir={base}', '-log']
+        temp.write_text(json.dumps({'packages': packages}))
+        subprocess.run(command, cwd=base, timeout=60, check=True)
+        settings['verseScope'] = 'PublicUser'
+        temp.write_text(json.dumps({'packages': packages}))
+        control = subprocess.run(command, cwd=base, timeout=60, encoding='utf-8',
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        errors = [line for line in control.stdout.splitlines() if 'Verse compiler error' in line]
+        source = Path(bridge['dirPath']) / 'Relay/Service.native.verse'
+        if (control.returncode != 1 or len(errors) != source.read_text().count('<native>') or not errors
+                or not all('Service.native.verse(' in e and 'V3593' in e and 'epic_internal' in e for e in errors)):
+            print(control.stdout)
+            raise SystemExit('Native access changed or the control failed. Review the current UE6 compiler.')
+        print(f'VAREST_NATIVE_SCOPE PASS InternalUser accepted, PublicUser rejected {len(errors)} declarations')
+
+
+def native_host(engine):
+    """Prove that a PublicUser script can call a separately built InternalUser module."""
+    compare_scopes(engine)
+    binary = engine.resolve() / 'Binaries/Linux/VaRestVerseProbe'
+    calls = []
+    with tempfile.TemporaryDirectory() as work, fixture(calls=calls):
+        script = Path(work) / 'User.verse'
+        script.write_text('\n'.join(p.read_text() for p in (CONTRACT, HERE / 'Native/Client.verse',
+                                                            HERE / 'Native/Smoke.verse')))
+        result = subprocess.run([binary, script], cwd=work, timeout=30, encoding='utf-8',
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    print(result.stdout, end='')
+    print('Relay observed', calls)
+    result.check_returncode()
+    markers = ['VAREST_NATIVE_ROLLBACK PASS', 'VAREST_NATIVE_CANCEL PASS', 'VAREST_VERSE_NATIVE PASS']
+    if any(result.stdout.splitlines().count(m) != 1 for m in markers):
+        raise SystemExit('Missing or repeated native probe result')
+    attempts = [item for item in calls if item[0] == 'GET' and item[1].startswith('/status/')]
+    if (len(calls) != 4 or calls.count(('GET', '/profile')) != 1 or calls.count(('GET', '/slow')) != 1
+            or len(attempts) != 2 or attempts[0] != attempts[1]):
+        raise SystemExit('Unexpected HTTP side effects from the native script')
+    print('VAREST_NATIVE_HTTP PASS')
+
+
 def game_world(project):
     """Run the map transition in the dedicated lab Editor target, without a cooked server."""
     project = project.resolve(strict=True)
@@ -142,15 +211,17 @@ def game_world(project):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('engine', type=Path, help='UE6 Engine directory')
-    parser.add_argument('--live', action='store_true', help='start Relay and run VaRestVerseProbe')
     parser.add_argument('--vni', type=Path, help='also test native access with a Server VNI.vproject')
-    parser.add_argument('--world', type=Path, help='run a staged VerseRelay.uproject using its own Linux editor')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--live', action='store_true', help='start Relay and run VaRestVerseProbe')
+    modes.add_argument('--native', action='store_true', help='run the separately staged InternalUser experiment')
+    modes.add_argument('--world', type=Path, help='run a staged VerseRelay.uproject using its own Linux editor')
     args = parser.parse_args()
-    if args.world and args.live:
-        parser.error('Run the CLI and game world separately')
     if args.vni:
         native_access(args.engine, args.vni)
-    if args.world:
+    if args.native:
+        native_host(args.engine)
+    elif args.world:
         game_world(args.world)
     else:
         run(args.engine, args.live)

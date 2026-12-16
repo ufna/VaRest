@@ -20,7 +20,7 @@ def replace_one(path, before, after):
     path.write_text(text.replace(before, after))
 
 
-def stage_host(engine, plugins):
+def stage_host(engine, plugins, native=False):
     # Reuse the local Epic CLI implementation. Only a new sibling program is written.
     programs = engine / 'Source/Programs'
     cli = programs / 'VerseCmd'
@@ -37,10 +37,21 @@ def stage_host(engine, plugins):
         shutil.copy2(SESSION, source)
         (host / 'VaRestLabProbe.h').rename(source / 'VaRestLabProbe.h')
         main = source / 'VerseCmd.cpp'
+        include = 'VaRestNativeSession.h' if native else 'VaRestLabProbe.h'
         replace_one(main, 'IMPLEMENT_PROGRAM_MODULE(VerseCmd, "verse")',
-                    '#include "VaRestLabProbe.h"\nIMPLEMENT_PROGRAM_MODULE(VaRestVerseProbe, "VaRestVerseProbe")')
+                    f'#include "{include}"\nIMPLEMENT_PROGRAM_MODULE(VaRestVerseProbe, "VaRestVerseProbe")')
+        start = 'VaRestNativeSession::Start()' if native else 'ExecuteRelay()'
         replace_one(main, 'TArray<verse::string> CombinedScriptArguments;',
-                    'if (!ExecuteRelay()) return 3;\n    TArray<verse::string> CombinedScriptArguments;')
+                    f'if (!{start}) return 3;\n    TArray<verse::string> CombinedScriptArguments;')
+        if native:
+            bridge = stage / 'VaRestNativeLab'
+            shutil.copytree(HERE / 'Native/VaRestNativeLab', bridge)
+            shutil.copy2(SESSION, bridge / 'Private/RelayOperations.h')
+            replace_one(host / f'{PROBE}.Build.cs', '"VaRestHttp",', '"VaRestNativeLab", "VaRestHttp",')
+            replace_one(main, 'if (Exit.Reason ==', 'VaRestNativeSession::Stop();\n    if (Exit.Reason ==')
+            loop = source / 'EventLoop.cpp'
+            replace_one(loop, '#include "EventLoop.h"', '#include "EventLoop.h"\n#include "VaRestNativeSession.h"')
+            replace_one(loop, 'JobThunk(ExecContext);', 'VaRestNativeSession::Tick();\n            JobThunk(ExecContext);')
         replace_one(source / 'Script.cpp', 'TEXT("VerseCmd")', 'TEXT("VaRestVerseProbe")')
         for ext in ('h', 'ipp'):
             replace_one(source / 'IO.cpp', f'"VerseCmd.gen.{ext}"', f'"{PROBE}.gen.{ext}"')
@@ -54,15 +65,15 @@ def stage_host(engine, plugins):
     print(destination)
 
 
-def stage(output, engine, with_host, with_server):
+def stage(output, engine, with_host, with_server, native=False):
     if engine:
         platform = {'win32': 'Win64', 'darwin': 'Mac'}.get(sys.platform, 'Linux')
         executable = 'VerseCompilerCmd.exe' if sys.platform == 'win32' else 'VerseCompilerCmd'
         compiler = engine / 'Binaries' / platform / executable
         if not compiler.is_file():
             raise FileNotFoundError(compiler)
-    if with_host and not engine:
-        raise ValueError('--host needs --engine pointing to a disposable checkout')
+    if (with_host or native) and not engine:
+        raise ValueError('Host staging needs --engine pointing to a disposable checkout')
     output = output.expanduser().resolve()
     if ROOT in output.parents or output.exists():
         raise ValueError('Choose a new directory outside the repository')
@@ -75,8 +86,8 @@ def stage(output, engine, with_host, with_server):
     output.mkdir(parents=True)
     subprocess.run([sys.executable, '-IB', ROOT / 'Tools/package_source.py', output], check=True)
     shutil.copytree(HERE / LAB, output / LAB)
-    if with_host:
-        stage_host(engine, output)
+    if with_host or native:
+        stage_host(engine, output, native)
     return output
 
 
@@ -86,6 +97,7 @@ if __name__ == '__main__':
     parser.add_argument('--engine', type=Path, help='UE6 Engine directory')
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--host', action='store_true', help='also create Engine/Source/Programs/VaRestLabHost')
+    modes.add_argument('--native-host', action='store_true', help='stage the isolated UE6 InternalUser experiment')
     modes.add_argument('--server', action='store_true', help='stage the VerseRelay Editor and Server project')
     args = parser.parse_args()
-    print(stage(args.output, args.engine, args.host, args.server))
+    print(stage(args.output, args.engine, args.host, args.server, args.native_host))
