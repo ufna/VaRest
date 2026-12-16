@@ -18,7 +18,9 @@ Brand and platform glyphs for Unreal Engine, GitHub, Windows, Apple, Linux and A
 
 GitHub Pages serves the root of ufna/VaRest's gh-pages branch at https://varest.ufna.dev/. Keep the CNAME pointing to ufna.github.io in DNS and the custom domain file in the ZIP. Publish only the extracted static site archive to that branch. Keep plugin sources, demo, archives and the standalone HTML outside it. Check the redirect to HTTPS, robots.txt, sitemap.xml, preview.png and the canonical URL after deployment.
 
-Only the live origin sends anonymous GETs to ufna.dev/_va/varest/. The server records event time and name with daily rotation and up to 14 rotated files. A view is a page load. GitHub and releases count links, relay counts sample interactions including its release link, inspector counts tabs and enlargements. Events are approximate, can be blocked or forged, and do not measure unique visitors or successful downloads. Previews, local files, Do Not Track and GPC send nothing.
+The homepage loads Google Analytics and Yandex Metrica only on https://varest.ufna.dev/. Previews, local files, Do Not Track and Global Privacy Control disable all analytics. Keep the Privacy note in index.html in sync with app.js.
+
+The separate first-party counter sends anonymous GETs to ufna.dev/_va/varest/. The server records event time and name with daily rotation and up to 14 rotated files. A view is a page load. GitHub and releases count links, relay counts sample interactions including its release link, inspector counts tabs and enlargements. Events are approximate, can be blocked or forged, and do not measure unique visitors or successful downloads.
 
 For authorized operators on hgdev-www the aggregate query is
 
