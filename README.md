@@ -14,7 +14,7 @@
   <a href="#debug-traffic-in-unreal">Inspector</a> &nbsp;|&nbsp;
   <a href="#unreal-engine-6-and-verse">UE6 &amp; Verse</a> &nbsp;|&nbsp;
   <a href="https://varest.ufna.dev/">Website</a> &nbsp;|&nbsp;
-  <a href="https://github.com/ufna/VaRest/releases/tag/v2.0.0-preview.1"><strong>Download</strong></a>
+  <a href="https://github.com/ufna/VaRest/releases/tag/v2.0.0-preview.2"><strong>Download</strong></a>
 </p>
 
 <p align="center">
@@ -41,7 +41,7 @@ VaRest has connected Unreal games to the web [since June 2014](https://github.co
 
 ## Enable VaRest in Unreal Editor
 
-1. Download **VaRest2-plugin-source.zip** from [Developer Preview 1](https://github.com/ufna/VaRest/releases/tag/v2.0.0-preview.1). Extract the **VaRest** folder into your project’s **Plugins** directory. This source preview requires the **Unreal Engine 5.9 C++ toolchain**.
+1. Download **VaRest2-plugin-source.zip** from [Developer Preview 2](https://github.com/ufna/VaRest/releases/tag/v2.0.0-preview.2). Extract the **VaRest** folder into your project’s **Plugins** directory. This source preview requires the **Unreal Engine 5.9 C++ toolchain**.
 2. Open **Edit → Plugins**, enable **VaRest** and let Unreal build the modules and restart.
 3. In **Edit → Project Settings → Plugins**, configure [HTTP](site/settings/http.png), [WebSocket](site/settings/websocket.png), [Socket.IO](site/settings/socketio.png), [WebRTC](site/settings/webrtc.png) and the [Inspector](site/settings/inspector.png).
 
@@ -67,7 +67,7 @@ Use **Network** to inject latency, an offline period or a 503. In **AI**, compar
 
 [![Relay shows the route between an Unreal game and a service](docs/release/relay.jpg)](Demo/README.md)
 
-For all **11 experiments**, get **VaRest2-Relay-source.zip** from [GitHub Releases](https://github.com/ufna/VaRest/releases/tag/v2.0.0-preview.1) or follow the [checkout instructions](Demo/README.md#first-launch). The archive includes the desktop project, VaRest and a local Python server. Python is only needed for the demo service and optional MCP tools.
+For all **11 experiments**, get **VaRest2-Relay-source.zip** from [GitHub Releases](https://github.com/ufna/VaRest/releases/tag/v2.0.0-preview.2) or follow the [checkout instructions](Demo/README.md#first-launch). The archive includes the desktop project, VaRest and a local Python server. Python is only needed for the demo service and optional MCP tools.
 
 ## Unreal Engine 6 and Verse
 
