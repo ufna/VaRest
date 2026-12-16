@@ -1,0 +1,118 @@
+'use strict';
+const menu = document.querySelector('.menu');
+const nav = document.getElementById('links');
+function toggleMenu(open) {
+  nav.classList.toggle('open', open);
+  menu.setAttribute('aria-expanded', String(open));
+}
+menu.onclick = () => toggleMenu(!nav.classList.contains('open'));
+document.addEventListener('click', event => {
+  if (!menu.contains(event.target)) toggleMenu(false);
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && nav.classList.contains('open')) {
+    toggleMenu(false);
+    menu.focus();
+  }
+});
+const anchors = [...nav.querySelectorAll('a')].map(a => [a,document.querySelector(a.hash)]);
+function highlightSection() {
+  const pos = window.innerHeight * .42;
+  for (const [link, section] of anchors) {
+    const rect = section.getBoundingClientRect();
+    const active = rect.top <= pos && rect.bottom > pos;
+    if (active && !link.hasAttribute('aria-current')) link.setAttribute('aria-current','location');
+    if (!active && link.hasAttribute('aria-current')) link.removeAttribute('aria-current');
+  }
+}
+window.addEventListener('scroll', highlightSection, {passive:true});
+window.addEventListener('resize', highlightSection);
+highlightSection();
+
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const graph = document.querySelector('.scene > svg');
+function syncMotion() {
+  if (document.hidden || reduced.matches) graph.pauseAnimations();
+  else graph.unpauseAnimations();
+}
+reduced.addEventListener('change', syncMotion);
+document.addEventListener('visibilitychange', syncMotion);
+syncMotion();
+
+const promptText = document.getElementById('prompt');
+const copy = document.getElementById('copy');
+const copyText = copy.querySelector('span');
+const result = document.getElementById('result');
+const views = {
+  retry: {
+    file:'retry.jpg', alt:'Retry policy verified in Unreal Editor',
+    prompt:promptText.textContent, result:result.textContent
+  },
+  queue: {
+    file:'queue.jpg', alt:'Offline presence update saved to the local outbox in Unreal',
+    prompt:'When a player loses their connection, use VaRest to save their presence update on disk. Show it as pending until the server confirms delivery.',
+    result:'Relay shows one pending write in the outbox. Reconnecting replays the update and waits for confirmation.'
+  },
+  reconnect: {
+    file:'reconnect.jpg', alt:'Relay confirms text and binary echoes after a WebSocket reconnect',
+    prompt:'Use VaRest to reconnect the lobby WebSocket if the server restarts. Verify that both text and binary messages still arrive.',
+    result:'The first connection drops. Relay reconnects, exchanges a text message and verifies three binary bytes.'
+  },
+  peer: {
+    file:'peer.jpg', alt:'Relay verifies that a WebRTC data channel echoed four binary bytes',
+    prompt:'Connect two local players with a VaRest WebRTC data channel. Send a four-byte ping and confirm that the other player echoes it unchanged.',
+    result:'Relay exchanges the offer and answer locally. Four bytes travel over the peer connection and back before the game closes both peers.'
+  },
+  timing:{file:'inspector.png',alt:'Unreal Editor with VaRest Network Inspector showing the timing of two HTTP attempts'},
+  channel:{file:'channel.png',alt:'WebRTC peers in Unreal Editor with the selected ICE path, round-trip time and binary message counts'},
+  frames:{file:'frames.png',alt:'WebSocket connection attempts and inbound and outbound frames inside Unreal Editor'},
+  http:{file:'settings/http.png',alt:'VaRest HTTP request limits and storage paths in Project Settings'},
+  socketio:{file:'settings/socketio.png',alt:'VaRest Socket.IO connection and acknowledgement settings'},
+  websocket:{file:'settings/websocket.png',alt:'VaRest WebSocket connection, sending and heartbeat settings'},
+  webrtc:{file:'settings/webrtc.png',alt:'VaRest WebRTC STUN servers, message size and queue limits in Unreal Project Settings'},
+  capture:{file:'settings/inspector.png',alt:'VaRest Inspector capture and storage limits in Project Settings'}
+};
+document.querySelectorAll('[data-gallery]').forEach(group => {
+  const buttons = group.querySelectorAll('[data-view]');
+  const img = group.querySelector('.capture img');
+  buttons.forEach(button => button.onclick = () => {
+    const view = views[button.dataset.view];
+    buttons.forEach(b => b.setAttribute('aria-pressed',String(b === button)));
+    img.src = view.file;
+    img.alt = view.alt;
+    if (view.prompt) {
+      promptText.textContent = view.prompt;
+      result.textContent = view.result;
+      copyText.textContent = 'Copy prompt';
+    }
+  });
+});
+
+let restore;
+copy.onclick = async () => {
+  clearTimeout(restore);
+  const text = promptText.textContent;
+  try {
+    await navigator.clipboard.writeText(text);
+    if (promptText.textContent === text) copyText.textContent = 'Copied';
+  } catch {
+    getSelection().selectAllChildren(promptText);
+    copyText.textContent = 'Selected';
+  }
+  restore = setTimeout(() => { copyText.textContent = 'Copy prompt'; }, 1800);
+};
+
+const viewer = document.getElementById('viewer');
+document.querySelectorAll('[data-image]').forEach(button => {
+  button.onclick = () => {
+    const source = button.querySelector('img');
+    const full = viewer.querySelector('img');
+    full.src = source.src;
+    full.alt = source.alt;
+    viewer.showModal();
+  };
+});
+viewer.querySelector('button').onclick = () => viewer.close();
+viewer.addEventListener('click', event => {
+  if (event.target === viewer) viewer.close();
+});
