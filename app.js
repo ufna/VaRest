@@ -116,3 +116,23 @@ viewer.querySelector('button').onclick = () => viewer.close();
 viewer.addEventListener('click', event => {
   if (event.target === viewer) viewer.close();
 });
+
+// No identifiers, storage or URL parameters. Previews and offline copies stay local.
+if (location.origin === 'https://varest.ufna.dev' &&
+    navigator.doNotTrack !== '1' && !navigator.globalPrivacyControl) {
+  function count(eventName) {
+    fetch('https://ufna.dev/_va/varest/' + eventName, {
+      method: 'GET', cache: 'no-store', credentials: 'omit', keepalive: true,
+      referrerPolicy: 'origin', redirect: 'error'
+    }).catch(() => {});
+  }
+  count('view');
+  document.addEventListener('click', event => {
+    const target = event.target.closest('button, a');
+    if (!target) return;
+    if (target.closest('#inspector')) count('inspector');
+    else if (target.closest('#relay')) count('relay');
+    else if (target.href === 'https://github.com/ufna/VaRest/releases') count('releases');
+    else if (target.href === 'https://github.com/ufna/VaRest') count('github');
+  });
+}

@@ -306,3 +306,6 @@ html:has(dialog[open]){overflow:hidden}
   @keyframes drift{0%,100%{opacity:.52;transform:translateY(6px)}55%{opacity:1;transform:translateY(-8px)}}
   @keyframes flow{to{stroke-dashoffset:-48}}
 }
+footer summary{cursor:pointer}
+footer summary:hover{color:var(--gold)}
+footer details[open]{flex-basis:100%;max-width:75ch;line-height:1.55}
