@@ -297,7 +297,8 @@
 
     async function start() {
       if (kind === 'rtc') {
-        const pc = new RTCPeerConnection({iceServers: options.iceServers || []});
+        const pc = new RTCPeerConnection({iceServers: options.iceServers || [],
+          iceTransportPolicy: options.iceTransportPolicy ?? 'all'});
         session.stop = () => pc.close();
         pc.onconnectionstatechange = () => {
           if (pc.connectionState === 'failed') fail(Error('ICE or DTLS failed'));

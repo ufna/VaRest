@@ -50,3 +50,15 @@ python3 "$tools/web/webrun.py" run --stage "$RUN/archive/Wasm" --fixture boot --
   --stop-after-ready 12 --chrome-arg=--enable-features=Vulkan --chrome-arg=--use-angle=vulkan
 python3 -IB Tools/browser/unreal.py check "$RUN/boot"
 ```
+
+## TURN reliability check
+
+`test-turn.py` opens two independent Chromium contexts per connection. It exchanges SDP through the test runner, rejects every non-relay candidate, and checks that binary messages return once and in order. The default `iceTransportPolicy` remains `all` for games. This test passes `relay` explicitly to the page adapter.
+
+Use an isolated coturn UDP listener on 127.0.0.1 port 18776, with a temporary long-term credential for user `varest` and realm `localhost`. Bind the relay to loopback, restrict peers to loopback and turn off external listeners. Loopback peers must only be allowed in this isolated test. Set `VAREST_TURN_PASSWORD` through the process environment. Install Playwright for Python with Chromium or point `PROBE_CHROME` to an existing Chromium executable.
+
+```sh
+python3 -IB Tools/browser/test-turn.py --cycles 10 --packets 512
+```
+
+This checks TURN routing and repeated teardown inside one machine. Real mobile network changes, background suspension and credential rotation require device runs.
