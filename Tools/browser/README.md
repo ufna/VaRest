@@ -23,3 +23,30 @@ The WebRTC test uses two local browser peers. The Unreal Automation case runs tw
 With Playwright and its Chromium installed, run `node Tools/browser/check-page.cjs` while the peer is listening. It checks a full page reload, account isolation, rejected delivery, credential handling, redirects and the payload limit. Add `--socketio` with the current reference peer on NODE_PATH to verify nested binary attachments and both acknowledgement directions against the official server. The lightweight admission and overflow checks in `node Tools/browser/test-adapter.cjs` require only Node.
 
 The module embeds the official [Socket.IO 4.8.4 browser distribution](https://socket.io/docs/v4/client-installation/). The MIT license ships alongside it. `python3 -IB Tools/browser/vendor-socketio.py` reproduces the scoped bundle from its pinned npm SHA-512. This is a maintainer operation. Games require neither npm nor a CDN.
+
+## Packaged UE 5.9 game
+
+WebRelay is a Wasm-only C++ game. It runs one sequence on the game thread using the public VaRestBrowser header. A profile GET, a binary WebSocket echo, a Socket.IO join acknowledgement and a WebRTC round trip between two local peers must all succeed. The peers exchange SDP in memory. The game prints the outcome in its viewport and the browser console.
+
+On Linux, point `UE` at a UE 5.9 source tree with a working editor, ShaderCompileWorker, UnrealPak, the Wasm platform and Emscripten 6.0.10. Set `RUN` to a new absolute directory outside the repository. Use a separate tree for this build. The engine's Wasm tools require Python with Brotli and Playwright installed.
+
+```sh
+python3 -IB Tools/browser/unreal.py prepare "$RUN/WebRelay"
+project="$RUN/WebRelay/WebRelay.uproject"
+tools="$UE/Engine/Platforms/Wasm/Build/Tools"
+bash "$UE/Engine/Build/BatchFiles/Linux/Build.sh" WebRelay Wasm Development -Project="$project"
+bash "$UE/Engine/Build/BatchFiles/RunUAT.sh" -nocompile -nocompileuat BuildCookRun \
+  -project="$project" -platform=Wasm -clientconfig=Development -skipbuildeditor -nocompileeditor \
+  -skipbuild -unrealexe="$UE/Engine/Binaries/Linux/UnrealEditor-Cmd" -cook -map=/Engine/Maps/Entry \
+  -stage -pak -iostore -package -archive -archivedirectory="$RUN/archive" -unattended -utf8output \
+  -AdditionalCookerOptions="-unattended -nopause -nosplash -nullrhi -NoSound -NoAnalytics"
+python3 "$tools/deploy/check_stage.py" "$RUN/archive/Wasm"
+```
+
+In a second terminal run `python3 -IB Tools/browser/unreal.py serve` from the repository. Port 18773 is shared with the standalone probe. Run one at a time. For a manual run use `bash "$RUN/archive/play-webrelay.sh"`. For automation set `PROBE_CHROME` to the Chromium executable and run both checks below. A successful engine boot alone does not check the networking result.
+
+```sh
+python3 "$tools/web/webrun.py" run --stage "$RUN/archive/Wasm" --fixture boot --out "$RUN/boot" \
+  --stop-after-ready 12 --chrome-arg=--enable-features=Vulkan --chrome-arg=--use-angle=vulkan
+python3 -IB Tools/browser/unreal.py check "$RUN/boot"
+```

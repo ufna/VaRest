@@ -1,0 +1,12 @@
+{
+    "FileVersion": 3,
+    "EngineAssociation": "5.9",
+    "DisableEnginePluginsByDefault": true,
+    "Modules": [
+        {"Name": "WebRelay", "Type": "Runtime", "LoadingPhase": "Default", "PlatformAllowList": ["Wasm"]}
+    ],
+    "Plugins": [
+        {"Name": "Cascade", "Enabled": true, "TargetAllowList": ["Editor"]},
+        {"Name": "VaRest", "Enabled": true, "PlatformAllowList": ["Wasm"]}
+    ]
+}
