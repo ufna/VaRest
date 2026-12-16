@@ -24,7 +24,12 @@ TSharedPtr<const VaRest::Http::FCacheEntry,ESPMode::ThreadSafe>
 VaRest::Http::FMemoryCache::Find(const FString& Key)
 {
     check(IsInGameThread());
-    if (auto* Found = Entries.Find(Key)) { (*Found)->LastUse = ++Sequence; return *Found; }
+    if (auto* Found = Entries.Find(Key))
+    {
+        if ((*Found)->DiskRevision && !*(*Found)->DiskRevision) { Remove(Key); return nullptr; }
+        (*Found)->LastUse = ++Sequence;
+        return *Found;
+    }
     return nullptr;
 }
 void VaRest::Http::FMemoryCache::Remove(const FString& Key)
@@ -32,8 +37,9 @@ void VaRest::Http::FMemoryCache::Remove(const FString& Key)
     check(IsInGameThread());
     if (const auto* Found = Entries.Find(Key)) UsedBytes -= (*Found)->Charge();
     Entries.Remove(Key);
+    Revisions.Invalidate(Key);
 }
-void VaRest::Http::FMemoryCache::Clear() { check(IsInGameThread()); Entries.Reset(); UsedBytes = 0; }
+void VaRest::Http::FMemoryCache::Clear() { check(IsInGameThread()); Entries.Reset(); Revisions.Clear(); UsedBytes = 0; }
 void VaRest::Http::FMemoryCache::Put(FCacheEntry Entry, int64 Capacity)
 {
     check(IsInGameThread());

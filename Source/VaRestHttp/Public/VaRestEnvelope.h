@@ -31,8 +31,7 @@ struct VARESTHTTP_API FVaRestEnvelopeResult
 
 /**
  * Spec 3.4: where a response's data and its success flag are. Per client (WithEnvelope), replaced per request (Envelope(),
- * NoEnvelope()); M5's asset holds one per API and per endpoint, so it is BlueprintType and its field names freeze then
- * (plan decision 27). Its success half judges a 2xx body (plan decision 9): FVaRestJson and struct results are unwrapped at
+ * NoEnvelope()). Its success half judges a 2xx body (plan decision 9): FVaRestJson and struct results are unwrapped at
  * DataPath and checked by the predicate, a void result is checked by the predicate alone, and raw results (FString,
  * TArray<uint8>, FVaRestResponse) and a body in a SaveTo() file get the body as it came. bParseErrorBodies is the error
  * half and reads every result type's 4xx/5xx body, raw results included.
@@ -43,32 +42,32 @@ struct VARESTHTTP_API FVaRestEnvelopeResult
  * array never match. So {"200"} accepts 200 and "200", and {"true"}
  * accepts true and "true": one envelope works for servers that send the same flag as a string or as a number.
  */
-USTRUCT(BlueprintType)
+USTRUCT()
 struct VARESTHTTP_API FVaRestEnvelope
 {
 	GENERATED_BODY()
 
 	/** Where the result is; empty = the whole body */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|Http")
+	UPROPERTY(EditAnywhere, Category = "VaRest|Http")
 	FString DataPath;
 
 	/** A value that says success ("ok", "Code"); empty = no predicate: every 2xx is a success */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|Http")
+	UPROPERTY(EditAnywhere, Category = "VaRest|Http")
 	FString SuccessPath;
 
 	/**
 	 * SuccessPath's value must be one of these, as MatchText renders it ("true", "200", "OK"); a 2xx whose value is not is
 	 * Kind=Server. Empty with a SuccessPath allows nothing: every response fails.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|Http")
+	UPROPERTY(EditAnywhere, Category = "VaRest|Http")
 	TArray<FString> SuccessValues;
 
 	/** FVaRestError::Message of a Kind=Server failure, and of a 4xx/5xx with bParseErrorBodies */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|Http")
+	UPROPERTY(EditAnywhere, Category = "VaRest|Http")
 	FString ErrorMessagePath;
 
 	/** FVaRestError::Code, the same way */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|Http")
+	UPROPERTY(EditAnywhere, Category = "VaRest|Http")
 	FString ErrorCodePath;
 
 	/**
@@ -78,7 +77,7 @@ struct VARESTHTTP_API FVaRestEnvelope
 	 * FVaRestError::Body (a SaveTo() error's is its first 4 KiB, read back from the file); a body that is not JSON has no
 	 * fields to read, and Message keeps its default.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|Http")
+	UPROPERTY(EditAnywhere, Category = "VaRest|Http")
 	bool bParseErrorBodies = false;
 
 	static FVaRestEnvelope DataAt(FStringView Path);

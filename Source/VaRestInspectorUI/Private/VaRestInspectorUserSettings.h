@@ -21,10 +21,15 @@ struct FVaRestInspectorUserSettings
 	static const FString& File() { return GEditorPerProjectIni; }
 	FVaRestInspectorUserSettings()
 	{
+		// Fit the first view into the default 62% split, including the scrollbar.
+		// A negative width denotes a hidden column with a usable width when shown.
+		constexpr int32 Defaults[] = {108, 72, 208, -200, 86, 80, 78, -90, -90, -200, 72, 86, -90, -90, -170};
+		static_assert(UE_ARRAY_COUNT(Defaults) == Count);
 		for (int32 I = 0; I < Count; ++I)
 		{
-			Widths[I] = I == 2 || I == 3 || I == 9 ? 200 : 90;
-			Hidden[I] = I == 8 || I == 9 || I == 12 || I == 13; Order[I] = I;
+			Widths[I] = FMath::Abs(Defaults[I]);
+			Hidden[I] = Defaults[I] < 0;
+			Order[I] = I;
 		}
 	}
 	void Load()

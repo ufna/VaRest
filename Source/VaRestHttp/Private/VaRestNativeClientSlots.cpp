@@ -504,6 +504,13 @@ void FNativeClientSlots::SweepQueueDrains(bool bAllowStoppingFlush)
 				continue;
 			if (Kept->IsStopped())
 				return;
+			if (Binding->Pause)
+			{
+				const auto Result = Row.Flush == EQueueFenceResult::Flushed ? EVaRestQueuePause::Flushed :
+					Row.Flush == EQueueFenceResult::Failed ? EVaRestQueuePause::Failed :
+					Row.Flush == EQueueFenceResult::NotAdmitted ? EVaRestQueuePause::NotAdmitted : EVaRestQueuePause::ShutdownDiscarded;
+				Binding->Pause->store(Result, std::memory_order_release);
+			}
 			Row.Phase = EDrainPhase::Cleaning;
 			Row.Binding.Reset();
 			Row.Queue.Reset();

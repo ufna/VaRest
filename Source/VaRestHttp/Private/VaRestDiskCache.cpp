@@ -474,7 +474,7 @@ bool VaRest::Http::FDiskCache::Find(FString Key,double Now,FDateTime Utc,FCacheR
     return bAccepted;
 }
 void VaRest::Http::FDiskCache::Remove(FString Key) { RequestMaintenance(true); }
-void VaRest::Http::FDiskCache::Clear() { RequestMaintenance(true); }
+void VaRest::Http::FDiskCache::Clear() { Revisions.Clear(); RequestMaintenance(true); }
 void VaRest::Http::FDiskCache::Put(FCacheEntry Entry,FPersistenceGuard Guard)
 {
     check(IsInGameThread());

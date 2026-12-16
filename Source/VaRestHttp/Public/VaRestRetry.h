@@ -10,33 +10,33 @@
 /**
  * Spec 4.1. A request is retried only when it is idempotent -- GET, HEAD, OPTIONS, PUT or DELETE, or marked Idempotent()
  * -- and its client or the request itself has an enabled policy: a client without WithRetry() does not retry (plan
- * decision 1). BlueprintType: M5's asset embeds it, and its field names freeze then (plan decision 27).
+ * decision 1).
  */
-USTRUCT(BlueprintType)
+USTRUCT()
 struct VARESTHTTP_API FVaRestRetryPolicy
 {
 	GENERATED_BODY()
 
 	/** Attempts after the first (spec 4.1: 3); 0 = no retry. A session replay after a refresh is not a retry (plan decision 2). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|Http", meta = (ClampMin = "0"))
+	UPROPERTY(EditAnywhere, Category = "VaRest|Http", meta = (ClampMin = "0"))
 	int32 MaxRetries = 3;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|Http")
+	UPROPERTY(EditAnywhere, Category = "VaRest|Http")
 	FVaRestBackoff Backoff;
 
 	/**
 	 * The statuses retried (spec 4.1). Only error statuses are read: a success (2xx) listed here has no effect, since a
 	 * success is never retried.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|Http")
+	UPROPERTY(EditAnywhere, Category = "VaRest|Http")
 	TArray<int32> RetryStatuses = { 408, 425, 429, 500, 502, 503, 504 };
 
 	/** No usable response: refused, reset, empty, or no data for the activity timeout */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|Http")
+	UPROPERTY(EditAnywhere, Category = "VaRest|Http")
 	bool bRetryConnectionErrors = true;
 
 	/** The attempt's total timeout passed */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|Http")
+	UPROPERTY(EditAnywhere, Category = "VaRest|Http")
 	bool bRetryTimeouts = true;
 
 	/**
@@ -44,11 +44,11 @@ struct VARESTHTTP_API FVaRestRetryPolicy
 	 * decision 11). Its first line is read; one the platform folded from several lines ("2, 5", Mac and iOS) is not a
 	 * delay, and the backoff applies.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|Http")
+	UPROPERTY(EditAnywhere, Category = "VaRest|Http")
 	bool bRespectRetryAfter = true;
 
 	/** Seconds (spec 4.1: 60) */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|Http", meta = (ClampMin = "0"))
+	UPROPERTY(EditAnywhere, Category = "VaRest|Http", meta = (ClampMin = "0"))
 	float MaxRetryAfter = 60.f;
 
 	/**
@@ -61,7 +61,7 @@ struct VARESTHTTP_API FVaRestRetryPolicy
 	 * time left fails as any timed-out attempt does (Kind=Timeout, detail TimedOut, bRetryable; or Connection, detail
 	 * ActivityTimeout, when its activity timeout ends it first), not as Deadline, though no retry follows it.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|Http", meta = (ClampMin = "0"))
+	UPROPERTY(EditAnywhere, Category = "VaRest|Http", meta = (ClampMin = "0"))
 	float Deadline = 0.f;
 
 	/** No retries */

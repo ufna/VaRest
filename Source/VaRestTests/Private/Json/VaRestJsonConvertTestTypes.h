@@ -106,7 +106,7 @@ struct FVaRestJsonTestEngineName
 };
 
 /**
- * A C++ field named like a Blueprint pin category: not an engine hardcoded name, but the editor's BlueprintGraph module
+ * A native name whose spelling differs when an editor module
  * registers "softobject" first (UEdGraphSchema_K2::PC_SoftObject, EdGraphSchema_K2.cpp:616), a packaged game lacks it
  */
 USTRUCT()
@@ -126,28 +126,27 @@ enum class EVaRestJsonTestColor : uint8
 	Blue
 };
 
-/** Cooked GUID-suffix fixtures: exercise rules without an editor/compiler dependency. */
 USTRUCT()
 struct FVaRestJsonTestRules
 {
 	GENERATED_BODY()
 
 	UPROPERTY()
-	int32 Always_1_00000000000000000000000000000001 = 7;
+	int32 Always = 7;
 	UPROPERTY()
-	int32 Omit_2_00000000000000000000000000000002 = 9;
+	int32 Omit = 9;
 	UPROPERTY()
-	int32 Null_3_00000000000000000000000000000003 = 11;
+	int32 Null = 11;
 	UPROPERTY()
-	int32 Decode_4_00000000000000000000000000000004 = 13;
+	int32 Decode = 13;
 	UPROPERTY()
-	int32 Ignore_5_00000000000000000000000000000005 = 15;
+	int32 Ignore = 15;
 	UPROPERTY()
-	TArray<uint8> Bytes_6_00000000000000000000000000000006;
+	TArray<uint8> Bytes;
 	UPROPERTY()
-	TArray<int32> Values_7_00000000000000000000000000000007;
+	TArray<int32> Values;
 	UPROPERTY()
-	EVaRestJsonTestColor Color_8_00000000000000000000000000000008 = EVaRestJsonTestColor::Blue;
+	EVaRestJsonTestColor Color = EVaRestJsonTestColor::Blue;
 	UPROPERTY()
 	TArray<EVaRestJsonTestColor> Colors;
 	UPROPERTY()

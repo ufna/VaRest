@@ -7,7 +7,7 @@
 #include <atomic>
 #include "VaRestSioCodec.generated.h"
 
-UENUM(BlueprintType)
+UENUM()
 enum class EVaRestSioArgs : uint8 { First, Positional, Array };
 
 /** Native codec limits, copied into every per-connection decoder. Session/heartbeat belong to the stage. */

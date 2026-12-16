@@ -40,7 +40,7 @@ struct FPlan
 	bool Struct(const UScriptStruct* Type, int32 Depth = 0)
 	{
 		// Native layouts have the caller's ordinary immutable lifetime contract. Reflected GTK qualification stays separate.
-		if (!Type || Type->IsA<UUserDefinedStruct>() || !Type->GetCppStructOps() || Depth >= MaxDepth || ClassifyStruct(Type) == ESpecialStruct::Json) return false;
+		if (!Type || !Type->GetCppStructOps() || Depth >= MaxDepth || ClassifyStruct(Type) == ESpecialStruct::Json) return false;
 		if (ClassifyStruct(Type) != ESpecialStruct::None || Ready.Contains(Type)) return true;
 		if (Visiting.Contains(Type)) return false;
 		Visiting.Add(Type); const auto Fields = GetFieldMap(Type, Options.Naming, Rules);

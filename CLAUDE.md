@@ -60,37 +60,9 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 ## Build & Test
 
-**The plugin builds inside a separate host project**, `/w/Unreal/VaRestHost` (not in this repo).
-Its `Plugins/VaRest` is a **symlink** to this checkout, so there is one working tree. That only
-works because this workstation builds without UBA detours (`bAllowUBAExecutor=false` in the user
-`BuildConfiguration.xml`); with detours on, UBA aborts on symlinked plugins
-(`cross-process rename-while-open`). Details: `docs/dev/host-project.md`.
-
-```bash
-# Build + run the whole VaRest automation suite (reads results from the run's log, not stdout)
-Tools/run_tests.sh                    # filter "VaRest"
-Tools/run_tests.sh VaRest.Json        # narrower filter
-Tools/run_tests.sh --no-build VaRest  # skip the build
-python3 -I Tools/testserver/selftest.py   # the HTTP test server's own tests (stdlib only)
-python3 -I Tools/testserver/ws_selftest.py  # the WebSocket test server's own tests (ws.py, the TLS listener; stdlib only)
-VAREST_EXTRA_ARGS=-llm Tools/run_tests.sh --no-build VaRest.Http.Stats.LlmTags  # the LLM attribution test: checks nothing without -llm
-Tools/run_tests.sh Probe.VaRest.Lws         # LWS 3.0 probe (WS W0): minutes long, host-dependent, outside the default ^VaRest filter
-Tools/run_tests.sh --no-build Probe.VaRest.Risky.Lws.StatusInConnectionError.Refused  # may crash: one case per run; also ConnectRefused, DnsFailure, NoUpgrade, TlsVerifyFailure, KilledPending
-# probe passport: every run deletes and rewrites <Host>/Saved/Logs/VaRestTests.log, so copy it after each probe run, then python3 -I Tools/lws_probe_passport.py --log <the copies> --out docs/passport/<date>-lws30-probe.md (full sequence: "Re-run" in docs/passport/2026-10-22-lws30-probe.md)
-
-# Build only (editor target)
-/w/Unreal/UnrealEngine/Engine/Build/BatchFiles/Linux/Build.sh \
-  VaRestHostEditor Linux Development -project=/w/Unreal/VaRestHost/VaRestHost.uproject
-
-# Monolithic game target -- a different code path; check it before a milestone lands
-/w/Unreal/UnrealEngine/Engine/Build/BatchFiles/Linux/Build.sh \
-  VaRestHost Linux Development -project=/w/Unreal/VaRestHost/VaRestHost.uproject
-```
-
-`Tools/run_tests.sh` starts `Tools/testserver/server.py` (python3, standard library) on a port the OS picks and passes
-`-VaRestTestServer=<url>` for the `VaRest.Integration.*` tests; it stops it on exit and the server leaves by itself if the
-runner dies. `VAREST_NO_TESTSERVER=1` runs without it (integration tests then fail, by design). Server log:
-`<Host>/Saved/Logs/VaRestTestServer.<runner pid>.log`.
+See [host and validation](docs/dev/host-project.md). Verify that the host uses this checkout
+and inspect the fresh action graph before a build. Run `Tools/run_tests.sh --no-build VaRest`
+against the separately built editor. Use the other filters in the guide for focused checks.
 
 WebSocket NoPCH/nonunity checks temporarily set `PCHUsage = PCHUsageMode.NoPCHs; bUseUnity = false;`
 in `VaRestWebSocket.Build.cs` and `VaRestTests.Build.cs`, then restore those exact edits. Always inspect
@@ -114,24 +86,19 @@ Record the limit: this verifies standalone translation units, **not NoPCH linkin
 - **`ShutdownModule` never runs** in an `Automation RunTests …; Quit` run.
 - **`exit 127` with no callstack is a stale engine module**; the message is on stderr.
 
-## Architecture Overview
+## Native networking contract
 
-VaRest 2 is being built on branch `v2`. The design is
-`docs/superpowers/specs/2026-10-18-varest2-core-design.md`, and implementation plans live in
-`docs/superpowers/plans/`.
+Read [the service example](docs/dev/first-look.md) and [ownership rules](docs/dev/varest2.md).
+Agents read the supplied contract directly, add game-owned C++ operations and verify a local success
+and failure. Keep the public SDK native. Blueprint adapters belong in the consuming game.
+VaRest 2 has no V1 redirects, editor graph nodes, API assets or schema code generation.
 
-| Module | Type | Role |
-| --- | --- | --- |
-| `VaRestJson` | Runtime | `FVaRestJson`: own arena DOM, RapidJSON (engine copy) as SAX reader + writer; `FVaRestJsonConvert` struct <-> JSON; `UVaRestJsonLibrary` BP JSON library (CustomThunk wildcards). Has a module class (`VaRestJsonModule.cpp`). Depends on Engine (public) |
-| `VaRestHttp` | Runtime | `FVaRestClient` and its `[[nodiscard]]` builder over a stage pipeline (offline queue, cache, retry, auth gate, attempt boundary, limiter, auth apply, log/redaction, transport), HTTP-thread completion with zero-copy JSON decode off the game thread, the envelope, the session and its single-flight refresh, the public redactor, the Inspector trace surface with excerpts, `stat VaRest`, `UVaRestHttpSettings`; M5 adds the `UVaRestApi` asset, `UVaRestHub` and async BP actions |
-| `VaRestWebSocket` | Runtime | VaRest's own WebSocket client transport on the engine-bundled libwebsockets 3.0 (W1): `IVaRestSocketTransport` and its LWS implementation -- one context and service thread per process, one ordered event queue per connection, VaRest's handshake rules, in-place fragments, the close rules, TLS with the engine's roots and pins -- and `FVaRestFakeSocketTransport`; W2-W5 add the socket, stages, hub and Blueprint surface. Never depends on the engine's `WebSockets` module |
-| `VaRest` | Runtime | the **v1 API at unchanged paths**, reimplemented as deprecated shims (removed in v3) |
-| `VaRestEditor` | UncookedOnly | K2 nodes, v1 and v2 (`K2Node_VaRestMakeJson`); drops the convert cache on Blueprint struct changes |
-| `VaRestEditorTools` | Editor | asset definition, validation, menus |
-| `VaRestTests` | UncookedOnly | test-only USTRUCTs, the `VaRest.Integration.*` suite against `Tools/testserver/`, `Bench.VaRest.Http.*`; never in a game target |
-
-Tag `v1-on-5.8` is v1 with the minimal UE 5.8 port and no behaviour change. The v1 compat
-fixture is authored from it.
+`VaRestJson` and `VaRestHttp` are the core, including cache and durable offline replay.
+`VaRestWebSocket` uses its platform transport and the Linux native owner where applicable.
+`VaRestSocketIO` depends on it. `VaRestInspector` and the desktop UI are optional.
+`VaRestWebRTC` provides native data channels. `VaRestBrowser` targets Wasm and embeds scripts from `Source/VaRestBrowser/Web/` at link time. See [realtime.md](docs/dev/realtime.md).
+`Tools/package_source.py` stages a consumer package. Test from the full checkout.
+Keep persisted settings and storage formats deliberate when changing native types.
 
 ## Conventions & Patterns
 
@@ -140,35 +107,17 @@ fixture is authored from it.
   the specific test fail, restore, and report both outcomes.
 - **Prefer enforcement by shape over enforcement by comment.** Make the wrong call fail to compile
   (`[[nodiscard]]` builders, private members reachable only through the correct path).
-- **Threading rule:** control plane on the game thread, data plane off it. Stage logic, callbacks
-  and BP events run on the game thread; parse/decode/disk IO run on `UE::Tasks`.
-- **v1 paths are frozen.** Never rename, move or change the signature of anything under
-  `Source/VaRest` or `Source/VaRestEditor` that v1 shipped; v1 projects load it by path.
-- **The v2 Blueprint-visible surface is frozen too** (from M2, 2026-10-21): `UVaRestJsonLibrary` function
-  names and *parameter names* (they are pin names in saved graphs), `MakeJsonInternal*`, `UK2Node_VaRestMakeJson`
-  and every `UENUM`/`USTRUCT` name under `/Script/VaRestJson` and `/Script/VaRestEditor`. A rename needs a
-  CoreRedirect in the same commit.
-- **`UVaRestHttpSettings` property names are frozen from M3**: they are persisted config keys
-  (`[/Script/VaRestHttp.VaRestHttpSettings]` in a project's ini). `FVaRestError`'s fields, `EVaRestErrorKind`,
-  `EVaRestPriority`, `EVaRestLogLevel` and `EVaRestQueryStyle` freeze with M5, when they become pin names.
-  `EVaRestJitter`, `FVaRestBackoff`, `FVaRestRetryPolicy`, `FVaRestEnvelope`, `EVaRestAuthMode`, `EVaRestApiKeyPlacement`,
-  `EVaRestRefreshStyle`, `EVaRestSessionChange` and `FVaRestBearerRefreshConfig` (M4a), with their `UPROPERTY` field names,
-  freeze with M5 too: M5's asset stores them. `EVaRestAuthRefreshOutcome` (`RefreshAuth`'s answer) is a plain C++ enum, not
-  a Blueprint type: it freezes only if M5 makes it a `UENUM`. A rename needs a CoreRedirect (or a config redirect) in the
-  same commit.
-- **The WebSocket enums freeze with W5**: `EVaRestSocketFrameKind`, `EVaRestSocketCloseBy` and `EVaRestSocketFailure`
-  (`/Script/VaRestWebSocket`, W1) and their enumerator names become pins and `FVaRestSocketClose` fields there. A rename
-  needs a CoreRedirect in the same commit.
+- **Threading rule**. Control operations run on the game thread. Parsing, decoding and disk
+  work use background tasks. The default completion thread is the game thread.
 - **Push back with sources** when a premise is wrong.
 
-## HTTP cache/offline milestone workflow
+## HTTP cache and offline workflow
 
-Product API and the M5 freeze/carry contract are in [cache-offline.md](docs/dev/cache-offline.md).
-The landed chain is custom Outer → Offline → Cache → Retry → AuthGate → boundary → limiter →
-AuthApply → custom PerAttempt → log → transport. M5 consumes the existing queue implementation:
-per-Hub connectivity/ScopeId, reflected queued results, account-aware asset queue names, endpoint
-bQueueWhenOffline, directory settings and cancel-plus-asynchronous-Flush teardown (handle false
-Flush admission explicitly). Core default scope 0 is process-wide, not GameInstance isolation.
+[Persistence and replay](docs/dev/cache-offline.md) covers the cache and queue contracts.
+The chain is custom Outer → Offline → Cache → Retry → AuthGate → boundary → limiter →
+AuthApply → custom PerAttempt → log → transport. Hub clients have independent reachability
+unless explicitly grouped. Standalone scope 0 uses the process default. Preserve queue identity,
+activation after login, and cancellation plus asynchronous flush. Handle false Flush admission.
 
 For each edited C++ version and native target, generate a fresh `-WriteOutdatedActions=<file>`
 graph and inspect every action, command, recursive response, unity member, link input and output

@@ -1,6 +1,7 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
 
 #include "VaRestInspectorViewModel.h"
+#include "VaRestInspectorBrief.h"
 #include "VaRestHttpTypes.h"
 #include "VaRestInspectorCurl.h"
 
@@ -9,6 +10,18 @@ namespace
 	using EText = VaRest::Inspector::View::EText;
 	FString Copy(FStringView Value, int32 Cap = 1024) { return FString(Value.Left(Cap)); }
 	FString Text(const FVaRestInspectorPacketView& Packet, EText Field) { return Copy(Packet.Text(Field)); }
+	FString InitiatorLabel(const FString& Object, const FString& Function, const FString& File, int32 Line)
+	{
+		FString Label = Object;
+		if (!Function.IsEmpty()) Label += (Label.IsEmpty() ? TEXT("") : TEXT(" / ")) + Function;
+		if (!File.IsEmpty())
+		{
+			if (!Label.IsEmpty()) Label += TEXT("\n");
+			Label += File;
+			if (Line > 0) Label += FString::Printf(TEXT(":%d"), Line);
+		}
+		return Label;
+	}
 	FString Body(const FVaRestInspectorPacketView& Packet)
 	{
 		if (!Packet.Fixed || Packet.Excerpt.IsEmpty()) return TEXT("(excerpt unavailable)");
@@ -89,6 +102,7 @@ bool FVaRestInspectorViewModel::Matches(const FVaRestInspectorRowModel& Row) con
  if (Scope.IsSet() && (!Row.bContextKnown || Row.ScopeId!=Scope.GetValue())) return false;
  if ((Kind==EVaRestInspectorKindFilter::Http && Row.Identity.Kind!=EVaRestInspectorRecordKind::Http)
   || (Kind==EVaRestInspectorKindFilter::WebSocket && Row.Method!=TEXT("WS")) || (Kind==EVaRestInspectorKindFilter::SocketIO && Row.Method!=TEXT("SIO"))
+  || (Kind==EVaRestInspectorKindFilter::WebRTC && Row.Method!=TEXT("RTC"))
   || (Kind==EVaRestInspectorKindFilter::Errors && !Row.bError) || (Kind==EVaRestInspectorKindFilter::Markers && Row.Identity.Kind!=EVaRestInspectorRecordKind::Marker)) return false;
  FVaRestInspectorFilterFields F;
  F.Id=Row.Identity.Id; F.ScopeId=Row.ScopeId; F.Bytes=Row.Bytes; F.Attempts=Row.Attempts; F.Status=Row.Status; F.Duration=Row.Duration;
@@ -170,13 +184,21 @@ bool FVaRestInspectorViewModel::Refresh(double Now)
 			if (Row->Initiator.IsEmpty()) Row->Initiator = Text(Source.Started, EText::OwnerPath);
 			if (Source.Kind==EVaRestInspectorRecordKind::Socket)
 			{
-				Row->Method=Source.SocketProtocol==TEXT("sio") || Source.SocketProtocol==TEXT("SocketIO") ? TEXT("SIO") : TEXT("WS");
+				Row->Method=Source.SocketProtocol==TEXT("sio") || Source.SocketProtocol==TEXT("SocketIO") ? TEXT("SIO") : Source.SocketProtocol==TEXT("WebRTC") ? TEXT("RTC") : TEXT("WS");
 				Row->Name=Source.SocketName.IsNone() ? Source.SocketProtocol.ToString() : Source.SocketName.ToString();
 				Row->Client=Source.SocketEntry.IsNone() ? Source.SocketProtocol.ToString() : Source.SocketEntry.ToString();
 				Row->Tag=Source.SocketProtocol.ToString();
+				if (Source.SocketProtocol==TEXT("WebRTC"))
+				{
+					Row->Name=FString::Printf(TEXT("Peer #%llu"),Source.RequestId);
+					Source.ForEachSocketAttempt([&](const FVaRestInspectorSocketAttemptView& A)
+					{
+						if (A.Opened.Fixed) Row->Name+=TEXT(" / ")+Text(A.Opened,EText::SocketProtocol);
+					});
+				}
 			}
 			Row->Started = Source.StartedAt; Row->Duration = Source.Total.bKnown ? Source.Total.Seconds : -1;
-			Row->Bytes = Source.WireBytesDown; Row->Attempts = Source.ObservedDispatches;
+			Row->Bytes = Source.DisplayBytes(); Row->Attempts = Source.ObservedDispatches;
 			Row->bError = Source.EndState == EVaRestInspectorEndState::Error; Row->bRunning = Source.EndState == EVaRestInspectorEndState::InFlight;
 			Row->bQueued = Source.EndState == EVaRestInspectorEndState::Queued;
 			Row->bCached = Source.Completed.Fixed && Source.Completed.Fixed->Scalars.bFromCache;
@@ -195,7 +217,7 @@ bool FVaRestInspectorViewModel::Refresh(double Now)
 				if (!Chain.IsEmpty() && Source.FinalStatus && Previous!=Source.FinalStatus) Chain+=TEXT("→")+LexToString(Source.FinalStatus);
 				if (Chain.Contains(TEXT("→"))) Values[0]=MoveTemp(Chain);
 				else if (Row->bError && !Source.FinalStatus && Source.Completed.Fixed) Values[0]=TEXT("failed: ")+Source.Completed.Fixed->Scalars.FailureDetail.ToString()+FString::Printf(TEXT(" (kind %d)"),int32(Source.Completed.Fixed->Scalars.ErrorKind));
-				if (AuthReplay) Values[6]+=TEXT(" · auth");
+				if (AuthReplay) Values[6]+=TEXT(" / auth");
 				const auto Lookup=Source.Completed.Fixed ? Source.Completed.Fixed->Scalars.CacheLookup : Source.Started.Fixed ? Source.Started.Fixed->Scalars.CacheLookup : EVaRestTraceCacheLookup::None;
 				const TCHAR* CacheNames[]={TEXT("—"),TEXT("miss"),TEXT("hit"),TEXT("disk"),TEXT("stale"),TEXT("304")}; Values[10]=CacheNames[FMath::Clamp(int32(Lookup),0,5)];
 				for (const auto& N:Source.Notes) if (N.Fixed)
@@ -210,11 +232,18 @@ bool FVaRestInspectorViewModel::Refresh(double Now)
 			Row->Tooltip=FText::FromString(FString::Printf(TEXT("%llu bytes up / %llu bytes down%s\n%llu older attempt details omitted%s"),Source.WireBytesUp,Source.WireBytesDown,Source.bWireBytesUnknown ? TEXT(" (some sizes unknown)") : TEXT(""),Source.OmittedDispatches,Source.bPartial ? TEXT("\nPartial capture") : TEXT("")));
 			if (Source.Kind==EVaRestInspectorRecordKind::Socket)
 			{
-				Values[0]=Source.SocketState.ToString();
+				Values[0]=Source.SocketProtocol==TEXT("WebRTC") && Source.bSocketReleased ? TEXT("Closed") : Source.SocketState.ToString();
 				if (Source.SocketCloseCode) Values[0]+=FString::Printf(TEXT(" %d"),Source.SocketCloseCode);
-				if (!Source.SocketFailure.IsNone()) Values[0]+=TEXT(" · ")+Source.SocketFailure.ToString();
+				if (!Source.SocketFailure.IsNone()) Values[0]+=TEXT(" / ")+Source.SocketFailure.ToString();
 				Values[5]=FString::Printf(TEXT("↓%llu ↑%llu"),Source.WireBytesDown,Source.WireBytesUp); Values[10].Reset(); Values[11].Reset();
 				if (Source.Total.bKnown && !Source.bSocketReleased) Values[4]=TEXT("≥ ")+Values[4];
+			}
+			if (Source.Kind == EVaRestInspectorRecordKind::Marker)
+			{
+				Values[0] = TEXT("Marker");
+				Values[4].Reset();
+				Values[5].Reset();
+				Values[6].Reset();
 			}
 			Row->OfflineBase=FText::FromString(Values[11]);
 			for (int32 Index = 0; Index < UE_ARRAY_COUNT(Values); ++Index) Row->Columns[Index] = FText::FromString(MoveTemp(Values[Index]));
@@ -230,7 +259,9 @@ bool FVaRestInspectorViewModel::Refresh(double Now)
 	ReadQueueLinks(); ReadLinks();
 	if (bStatsEnabled) ReadStats();
 	RefreshScopes(); Refilter(); const auto Diagnostics=Inspector->GetDiagnostics();
-	Status = FText::FromString(FString::Printf(TEXT("%d records · %d shown · %d omitted by view limits · observed ↑%llu / ↓%llu bytes%s · store %lld/%lld bytes · dropped %llu events · %s"), Total, Visible.Num(), Omitted, Diagnostics.ObservedBytesUp, Diagnostics.ObservedBytesDown, Diagnostics.bObservedBytesPartial ? TEXT(" (partial)") : TEXT(""), Diagnostics.StoreBytes, Diagnostics.EffectiveStoreLimit, Diagnostics.DroppedEvents, bCapturing ? TEXT("capturing") : TEXT("paused")));
+	CaptureWarning = Diagnostics.DroppedEvents ? FText::FromString(FString::Printf(
+		TEXT("Incomplete capture    /    Inspector skipped %llu events. This count does not measure network packet loss."), Diagnostics.DroppedEvents)) : FText();
+	Status = FText::FromString(FString::Printf(TEXT("%d records / %d shown / %d omitted by view limits / observed ↑%llu / ↓%llu bytes%s / store %lld/%lld bytes / dropped %llu events / %s"), Total, Visible.Num(), Omitted, Diagnostics.ObservedBytesUp, Diagnostics.ObservedBytesDown, Diagnostics.bObservedBytesPartial ? TEXT(" (partial)") : TEXT(""), Diagnostics.StoreBytes, Diagnostics.EffectiveStoreLimit, Diagnostics.DroppedEvents, bCapturing ? TEXT("capturing") : TEXT("paused")));
 	return true;
 }
 void FVaRestInspectorViewModel::Select(TSharedPtr<FVaRestInspectorRowModel> Row)
@@ -275,11 +306,11 @@ void FVaRestInspectorViewModel::ReadLinks()
   auto Option=MakeShared<FVaRestInspectorLinkOption>(); Option->TargetId=Target; Option->bAvailable=Target && Available;
   FString Label=L.bAuth ? Out ? FString(TEXT("Auth refresh")) : FString(TEXT("Parked request")) : Out ? FString(TEXT("Original queued request")) : FString(TEXT("Queue replay"));
   if (Target) Label+=FString::Printf(TEXT(" #%llu"),Target);
-  if (!L.QueueId.IsEmpty()) Label+=TEXT(" · ")+Copy(L.QueueId,256);
-  if (!Option->bAvailable) Label+=Out && L.bTargetEvicted ? TEXT(" · evicted") : Target ? TEXT(" · unavailable in this view") : TEXT(" · no request id from this process");
+  if (!L.QueueId.IsEmpty()) Label+=TEXT(" / ")+Copy(L.QueueId,256);
+  if (!Option->bAvailable) Label+=Out && L.bTargetEvicted ? TEXT(" / evicted") : Target ? TEXT(" / unavailable in this view") : TEXT(" / no request id from this process");
   Option->Label=FText::FromString(MoveTemp(Label)); LinkOptions.Add(MoveTemp(Option));
  });
- LinkStatus=FText::FromString(!Read ? FString(TEXT("Links are unavailable while capture is busy.")) : Omitted ? FString::Printf(TEXT("%d links · %d more omitted by view limit"),LinkOptions.Num(),Omitted) : LinkOptions.IsEmpty() ? FString(TEXT("No captured request links")) : FString::Printf(TEXT("%d request links"),LinkOptions.Num()));
+ LinkStatus=FText::FromString(!Read ? FString(TEXT("Links are unavailable while capture is busy.")) : Omitted ? FString::Printf(TEXT("%d links / %d more omitted by view limit"),LinkOptions.Num(),Omitted) : LinkOptions.IsEmpty() ? FString(TEXT("No captured request links")) : FString::Printf(TEXT("%d request links"),LinkOptions.Num()));
 }
 TSharedPtr<FVaRestInspectorRowModel> FVaRestInspectorViewModel::RevealRequest(uint64 Id)
 {
@@ -316,7 +347,7 @@ void FVaRestInspectorViewModel::ReadStats()
   Sum.DurationSum+=Item.DurationSum;
   for (int32 I=0;I<512;++I) Add(Sum.Histogram[I],Item.Histogram[I]);
   const FString Name=Item.bOverflow ? FString(TEXT("Unattributed overflow")) : Item.Endpoint.IsNone() ? Item.Key.Left(256) : Item.Endpoint.ToString();
-  FLine Line{Item.Completed,FString::Printf(TEXT("%s · scope %llu · client %llu: %llu completed, %llu errors, %llu attempts"),*Name,Item.ScopeId,Item.ClientId,Item.Completed,Item.Error,Item.Dispatches)};
+  FLine Line{Item.Completed,FString::Printf(TEXT("%s / scope %llu / client %llu: %llu completed, %llu errors, %llu attempts"),*Name,Item.ScopeId,Item.ClientId,Item.Completed,Item.Error,Item.Dispatches)};
   int32 At=0; while (At<Top.Num() && Top[At].Completed>=Line.Completed) ++At;
   if (At<32) { Top.Insert(MoveTemp(Line),At); if (Top.Num()>32) Top.Pop(EAllowShrinking::No); }
  });
@@ -334,12 +365,12 @@ void FVaRestInspectorViewModel::ReadStats()
    : Q.Kind==EVaRestInspectorQuantileKind::Zero ? FString(TEXT("0 ms")) : FString(TEXT("outside histogram range / saturated"));
  };
  const auto& D=Snapshot->GetDiagnostics();
- FString Out=FString::Printf(TEXT("Scope statistics · %d groups · independent of text filter and row eviction\n%llu started · %llu completed · %llu success · %llu errors (%.1f%%) · %llu queued · %llu canceled\n%llu dispatches · %llu retries · %llu auth replays · %llu memory/cache hits · %llu disk hits\nWire: %llu bytes up / %llu down%s\n%llu partial · %llu incomplete · %llu dropped\n"),Groups,Sum.Started,Sum.Completed,Sum.Success,Sum.Error,Sum.Completed ? double(Sum.Error)*100/double(Sum.Completed) : 0,Sum.Queued,Sum.Canceled,Sum.Dispatches,Sum.Retries,Sum.AuthReplays,Sum.CacheHit,Sum.CacheDisk,Sum.WireBytesUp,Sum.WireBytesDown,Sum.bWireBytesUnknown ? TEXT(" (some sizes unknown)") : TEXT(""),Sum.Partial,Sum.Incomplete,Sum.Dropped);
+ FString Out=FString::Printf(TEXT("Scope statistics / %d groups / independent of text filter and row eviction\n%llu started / %llu completed / %llu success / %llu errors (%.1f%%) / %llu queued / %llu canceled\n%llu dispatches / %llu retries / %llu auth replays / %llu memory/cache hits / %llu disk hits\nWire: %llu bytes up / %llu down%s\n%llu partial / %llu incomplete / %llu dropped\n"),Groups,Sum.Started,Sum.Completed,Sum.Success,Sum.Error,Sum.Completed ? double(Sum.Error)*100/double(Sum.Completed) : 0,Sum.Queued,Sum.Canceled,Sum.Dispatches,Sum.Retries,Sum.AuthReplays,Sum.CacheHit,Sum.CacheDisk,Sum.WireBytesUp,Sum.WireBytesDown,Sum.bWireBytesUnknown ? TEXT(" (some sizes unknown)") : TEXT(""),Sum.Partial,Sum.Incomplete,Sum.Dropped);
  Out+=TEXT("p50: ")+Quantile(Sum.Quantile(1,2))+TEXT("\np95: ")+Quantile(Sum.Quantile(95,100))+TEXT("\np99: ")+Quantile(Sum.Quantile(99,100));
- if (Sum.DurationCount && FMath::IsFinite(Sum.DurationSum)) Out+=FString::Printf(TEXT("\nMean %.3f ms · min %.3f ms · max %.3f ms"),Sum.DurationSum/double(Sum.DurationCount)*1000,Sum.DurationMin*1000,Sum.DurationMax*1000);
+ if (Sum.DurationCount && FMath::IsFinite(Sum.DurationSum)) Out+=FString::Printf(TEXT("\nMean %.3f ms / min %.3f ms / max %.3f ms"),Sum.DurationSum/double(Sum.DurationCount)*1000,Sum.DurationMin*1000,Sum.DurationMax*1000);
  if (Sum.bSaturated || Sum.bDurationCountsSaturated) Out+=TEXT("\nCounters or duration samples are saturated; ratios/quantiles may be incomplete.");
  if (Unattributed) Out+=TEXT("\nGlobal overflow cannot be attributed to this scope and is excluded.");
- Out+=FString::Printf(TEXT("\n\nGlobal capture budget: %lld / %lld bytes · peak %lld · pending %lld (peak %lld)\nLost %llu events / %llu bytes · %llu refused rows · %llu omitted metadata · %llu scopes · %llu stats groups\n"),D.StoreBytes,D.EffectiveStoreLimit,D.StorePeakBytes,D.PendingBytes,D.PendingPeakBytes,D.DroppedEvents,D.DroppedBytes,D.RefusedRows,D.MetadataOmitted,D.OmittedScopes,D.OmittedStatsGroups);
+ Out+=FString::Printf(TEXT("\n\nGlobal capture budget: %lld / %lld bytes / peak %lld / pending %lld (peak %lld)\nLost %llu events / %llu bytes / %llu refused rows / %llu omitted metadata / %llu scopes / %llu stats groups\n"),D.StoreBytes,D.EffectiveStoreLimit,D.StorePeakBytes,D.PendingBytes,D.PendingPeakBytes,D.DroppedEvents,D.DroppedBytes,D.RefusedRows,D.MetadataOmitted,D.OmittedScopes,D.OmittedStatsGroups);
  Out+=FString::Printf(TEXT("\n%d socket groups; counters survive row/frame eviction. Partial captures exclude unseen history. Recent duplicate identity windows are bounded.\n"),SocketGroups);
  if (bStatsPresentationOmitted) Out+=TEXT("Table presentation limit omitted groups.\n");
  Out+=TEXT("\nTop 32 endpoint/client groups by completions\n"); for (const auto& Line:Top) Out+=Line.Text+TEXT("\n");
@@ -347,7 +378,8 @@ void FVaRestInspectorViewModel::ReadStats()
 }
 void FVaRestInspectorViewModel::ReadDetails(const FVaRestInspectorRecordView& Row)
 {
-	if (Row.Kind==EVaRestInspectorRecordKind::Socket) { ReadSocketDetails(Row); return; }
+	if (Row.Kind==EVaRestInspectorRecordKind::Socket) { ReadSocketDetails(Row); Detail.Brief = FVaRestInspectorBrief::Capture(Row); return; }
+	Detail.Brief = FVaRestInspectorBrief::Capture(Row);
 	Detail.bSocket=false;
 	const auto* Last = Row.Dispatches.IsEmpty() ? nullptr : &Row.Dispatches.Last();
 	bool MissingAttempt = false;
@@ -359,25 +391,25 @@ void FVaRestInspectorViewModel::ReadDetails(const FVaRestInspectorRecordView& Ro
 		if (!Value) Value = MakeShared<FVaRestInspectorAttemptOption>(); Value->Id = Id; Value->Label = FText::FromString(MoveTemp(Label)); Options.Add(MoveTemp(Value));
 	};
 	AddOption(0, TEXT("Latest retained attempt"));
-	for (const auto& Item : Row.Dispatches) AddOption(Item.DispatchId, FString::Printf(TEXT("Attempt %d · dispatch %llu · status %d"), Item.Attempt, Item.DispatchId, Item.Ended.Fixed ? Item.Ended.Fixed->Scalars.Status : 0));
+	for (const auto& Item : Row.Dispatches) AddOption(Item.DispatchId, FString::Printf(TEXT("Attempt %d / dispatch %llu / status %d"), Item.Attempt, Item.DispatchId, Item.Ended.Fixed ? Item.Ended.Fixed->Scalars.Status : 0));
 	AttemptOptions = MoveTemp(Options);
-	Detail.AttemptLabel = FText::FromString(MissingAttempt ? TEXT("Selected attempt evicted; showing latest") : Last ? FString::Printf(TEXT("Attempt %d · dispatch %llu"), Last->Attempt, Last->DispatchId) : TEXT("No retained network attempt"));
+	Detail.AttemptLabel = FText::FromString(MissingAttempt ? TEXT("Selected attempt evicted; showing latest") : Last ? FString::Printf(TEXT("Attempt %d / dispatch %llu"), Last->Attempt, Last->DispatchId) : TEXT("No retained network attempt"));
 	const FVaRestInspectorPacketView Request = bRequestAsBuilt ? Row.Started : Last ? Last->Dispatched : Row.DispatchHistory == EVaRestInspectorDispatchHistory::KnownNeverDispatched ? Row.Started : FVaRestInspectorPacketView();
 	Detail.Curl = FVaRestInspectorCurl::Build(Row, MissingAttempt ? SelectedDispatch : Last ? Last->DispatchId : 0);
 	Detail.Url = Copy(Row.Started.Text(EText::Url), 8192); Detail.Id = LexToString(Row.RequestId);
-	Detail.Overview = FText::FromString(FString::Printf(TEXT("#%llu · %s\n%s %s\nScope: %s · Client: %s\nStatus: %d · Attempts: %llu\n%llu bytes sent · %llu bytes received\n%s\n%s"),
+	Detail.Overview = FText::FromString(FString::Printf(TEXT("#%llu / %s\n%s %s\nScope: %s / Client: %s\nStatus: %d / Attempts: %llu\n%llu bytes sent / %llu bytes received\n%s\n%s"),
 		Row.RequestId, *State(Row.EndState), *Text(Row.Started, EText::Verb), *Text(Row.Started, EText::Url), *Copy(Row.ScopeLabel), *Copy(Row.ClientLabel), Row.FinalStatus,
 		Row.ObservedDispatches, Row.WireBytesUp, Row.WireBytesDown, *Text(Row.Completed, EText::ErrorCode), *Text(Row.Completed, EText::ErrorMessage)));
 	const auto* Started = Row.Started.Fixed; const auto* Completed = Row.Completed.Fixed;
-	FString Metadata = FString::Printf(TEXT("\n\nContext known: %s · Scope #%llu · Client #%llu\nStart UTC: %s\nDuration: %s · Partial capture: %s · Metadata omitted: %s\n%llu older attempts omitted · wire byte sizes %s"),
+	FString Metadata = FString::Printf(TEXT("\n\nContext known: %s / Scope #%llu / Client #%llu\nStart UTC: %s\nDuration: %s / Partial capture: %s / Metadata omitted: %s\n%llu older attempts omitted / wire byte sizes %s"),
 		Row.bContextKnown ? TEXT("yes") : TEXT("no"), Row.ScopeId, Row.ClientId, Row.bStartUtcKnown ? *Row.StartUtc.ToIso8601() : TEXT("unknown"),
 		Row.Total.bKnown ? *FString::Printf(TEXT("%.3f ms"), Row.Total.Seconds * 1000) : TEXT("unknown"), Row.bPartial ? TEXT("yes") : TEXT("no"), Row.bMetadataOmitted ? TEXT("yes") : TEXT("no"), Row.OmittedDispatches, Row.bWireBytesUnknown ? TEXT("partly unknown") : TEXT("observed"));
-	if (Started) Metadata += TEXT("\nEndpoint: ") + Started->Scalars.Endpoint.ToString() + TEXT(" · Template: ") + Text(Row.Started, EText::PathTemplate)
-		+ TEXT("\nTag: ") + Started->Scalars.Tag.ToString() + TEXT(" · Cache policy: ") + Started->Scalars.CachePolicy.ToString()
-		+ FString::Printf(TEXT(" · Priority: %d\nFlags: 0x%02x · Idempotent %s · Queue when offline %s · No auth %s · Auth refresh %s"), int32(Started->Scalars.Priority), uint32(Started->Scalars.Flags),
+	if (Started) Metadata += TEXT("\nEndpoint: ") + Started->Scalars.Endpoint.ToString() + TEXT(" / Template: ") + Text(Row.Started, EText::PathTemplate)
+		+ TEXT("\nTag: ") + Started->Scalars.Tag.ToString() + TEXT(" / Cache policy: ") + Started->Scalars.CachePolicy.ToString()
+		+ FString::Printf(TEXT(" / Priority: %d\nFlags: 0x%02x / Idempotent %s / Queue when offline %s / No auth %s / Auth refresh %s"), int32(Started->Scalars.Priority), uint32(Started->Scalars.Flags),
 			EnumHasAnyFlags(Started->Scalars.Flags, EVaRestTraceRequestFlags::Idempotent) ? TEXT("yes") : TEXT("no"), EnumHasAnyFlags(Started->Scalars.Flags, EVaRestTraceRequestFlags::QueueWhenOffline) ? TEXT("yes") : TEXT("no"),
 			EnumHasAnyFlags(Started->Scalars.Flags, EVaRestTraceRequestFlags::NoAuth) ? TEXT("yes") : TEXT("no"), EnumHasAnyFlags(Started->Scalars.Flags, EVaRestTraceRequestFlags::AuthRefresh) ? TEXT("yes") : TEXT("no"));
-	if (Completed) Metadata += FString::Printf(TEXT("\nError kind: %d · Transport failure: %d · Detail: %s · Cancel reason: %d\nCache lookup: %d · From cache: %s · Response storage: %d"), int32(Completed->Scalars.ErrorKind), int32(Completed->Scalars.Failure), *Completed->Scalars.FailureDetail.ToString(), int32(Completed->Scalars.CancelReason), int32(Completed->Scalars.CacheLookup), Completed->Scalars.bFromCache ? TEXT("yes") : TEXT("no"), int32(Completed->Scalars.Storage));
+	if (Completed) Metadata += FString::Printf(TEXT("\nError kind: %d / Transport failure: %d / Detail: %s / Cancel reason: %d\nCache lookup: %d / From cache: %s / Response storage: %d"), int32(Completed->Scalars.ErrorKind), int32(Completed->Scalars.Failure), *Completed->Scalars.FailureDetail.ToString(), int32(Completed->Scalars.CancelReason), int32(Completed->Scalars.CacheLookup), Completed->Scalars.bFromCache ? TEXT("yes") : TEXT("no"), int32(Completed->Scalars.Storage));
 	Detail.Overview = FText::FromString(Detail.Overview.ToString() + Metadata);
 	Detail.RequestBody = TEXT("(request excerpt unavailable)");
 	Detail.RequestSource = {}; Detail.AttemptResponseSource = {};
@@ -395,13 +427,13 @@ void FVaRestInspectorViewModel::ReadDetails(const FVaRestInspectorRecordView& Ro
 		if (Params.Num() > 256) QueryRows += TEXT("(additional parameters omitted)\n");
 	}
 	if (QueryRows.IsEmpty()) QueryRows = TEXT("(none captured)\n");
-	Detail.Request = FText::FromString((bRequestAsBuilt ? FString(TEXT("As-built headers\n")) : Detail.AttemptLabel.ToString() + TEXT(" · dispatched headers\n")) + Detail.Url + TEXT("\n\nQuery parameters (URL encoded)\n") + QueryRows + TEXT("\nHeaders\n") + Headers(Request) + TEXT("\n") + Detail.RequestBody);
+	Detail.Request = FText::FromString((bRequestAsBuilt ? FString(TEXT("As-built headers\n")) : Detail.AttemptLabel.ToString() + TEXT(" / dispatched headers\n")) + Detail.Url + TEXT("\n\nQuery parameters (URL encoded)\n") + QueryRows + TEXT("\nHeaders\n") + Headers(Request) + TEXT("\n") + Detail.RequestBody);
 	const FString AttemptBody = Last && Last->ResponseExcerptState == EVaRestInspectorDetailState::Present ? Body(Last->ResponseExcerpt) : FString(TEXT("(attempt excerpt unavailable)"));
 	Detail.Response = FText::FromString(TEXT("Delivered response\n") + Headers(Row.Completed) + TEXT("\n") + Detail.ResponseBody
 		+ TEXT("\n\nSelected network attempt response\n") + Detail.AttemptLabel.ToString()
-		+ (Last && Last->Ended.Fixed ? FString::Printf(TEXT(" · status %d\n"), Last->Ended.Fixed->Scalars.Status) + Text(Last->Ended, EText::EffectiveUrl) + TEXT("\n") : FString(TEXT("\n"))) + (Last ? Headers(Last->Ended) : FString(TEXT("(no retained network attempt)\n"))) + TEXT("\n") + AttemptBody + TEXT("\n\nDecode / Envelope\n")
+		+ (Last && Last->Ended.Fixed ? FString::Printf(TEXT(" / status %d\n"), Last->Ended.Fixed->Scalars.Status) + Text(Last->Ended, EText::EffectiveUrl) + TEXT("\n") : FString(TEXT("\n"))) + (Last ? Headers(Last->Ended) : FString(TEXT("(no retained network attempt)\n"))) + TEXT("\n") + AttemptBody + TEXT("\n\nDecode / Envelope\n")
 		+ TEXT("Type: ") + (Row.Completed.Fixed ? Row.Completed.Fixed->Scalars.ResultType.ToString() : FString(TEXT("unknown")))
-		+ (Row.Decode.bKnown ? FString::Printf(TEXT(" · decode %.3f ms"), Row.Decode.Seconds * 1000) : FString(TEXT(" · decode time unknown")))
+		+ (Row.Decode.bKnown ? FString::Printf(TEXT(" / decode %.3f ms"), Row.Decode.Seconds * 1000) : FString(TEXT(" / decode time unknown")))
 		+ TEXT("\nData path: ") + Text(Row.Completed, EText::DataPath) + TEXT("\nPredicate: ") + Text(Row.Completed, EText::PredicatePath)
 		+ TEXT("\nExpected: ") + Text(Row.Completed, EText::Expected) + TEXT("\nActual: ") + Text(Row.Completed, EText::Actual)
 		+ TEXT("\nCode: ") + Text(Row.Completed, EText::EnvelopeCode) + TEXT("\nMessage: ") + Text(Row.Completed, EText::EnvelopeMessage));
@@ -410,13 +442,20 @@ void FVaRestInspectorViewModel::ReadDetails(const FVaRestInspectorRecordView& Ro
 	{ Warnings += TEXT("\n") + Copy(Row.Completed.Read(Pair.First), 512) + TEXT(": ") + Copy(Row.Completed.Read(Pair.Second), 1024); ++Displayed; }
 	if (Row.Completed.Fixed && Row.Completed.Fixed->Scalars.DecodeWarningCount > Displayed) Warnings += FString::Printf(TEXT("\n+%d more warnings not retained"), Row.Completed.Fixed->Scalars.DecodeWarningCount - Displayed);
 	Detail.Response = FText::FromString(Detail.Response.ToString() + TEXT("\n\nDecode warnings") + (Warnings.IsEmpty() ? FString(TEXT("\n(none retained)")) : Warnings));
-	FString Timing; Detail.Waterfall.Reset(); Detail.WaterfallBegin = TNumericLimits<double>::Max(); Detail.WaterfallEnd = -TNumericLimits<double>::Max();
+	FString Timing = Row.Total.bKnown ? FString::Printf(TEXT("Total %.2f ms    /    %llu attempts\n\n"), Row.Total.Seconds * 1000, Row.ObservedDispatches) : FString(TEXT("Total unavailable\n\n"));
+	Detail.Waterfall.Reset(); Detail.WaterfallBegin = TNumericLimits<double>::Max(); Detail.WaterfallEnd = -TNumericLimits<double>::Max();
 	for (const auto& Attempt : Row.Dispatches)
 	{
-		Timing += FString::Printf(TEXT("Attempt %d · dispatch %llu\n"), Attempt.Attempt, Attempt.DispatchId);
+		Timing += FString::Printf(TEXT("Attempt %d / dispatch %llu\n"), Attempt.Attempt, Attempt.DispatchId);
 		const FVaRestInspectorPhase* Phases[] = {&Attempt.Gap, &Attempt.Auth, &Attempt.Queued, &Attempt.Prepare, &Attempt.Send, &Attempt.Wait, &Attempt.Receive};
 		const TCHAR* Names[] = {TEXT("Gap"), TEXT("Auth"), TEXT("Queued"), TEXT("Prepare"), TEXT("Send"), TEXT("Wait"), TEXT("Receive")};
-		for (int32 Index = 0; Index < UE_ARRAY_COUNT(Phases); ++Index) Timing += Phases[Index]->bKnown ? FString::Printf(TEXT("  %s: %.3f ms\n"), Names[Index], Phases[Index]->Seconds * 1000) : FString::Printf(TEXT("  %s: unknown\n"), Names[Index]);
+		for (int32 Index = 0; Index < UE_ARRAY_COUNT(Phases); ++Index)
+		{
+			if (Attempt.bCombinedSendWait && Index == 4) continue;
+			const TCHAR* Label = Attempt.bCombinedSendWait && Index == 5 ? TEXT("Send + wait") : Names[Index];
+			if (Phases[Index]->bKnown) Timing += FString::Printf(TEXT("  %s: %.3f ms\n"), Label, Phases[Index]->Seconds * 1000);
+			else if (Index != 0 || Attempt.Attempt > 1) Timing += FString::Printf(TEXT("  %s: unavailable\n"), Label);
+		}
 		FVaRestInspectorWaterfallLane Lane; bool Unknown = false;
 		const double Starts[] = {Attempt.AttemptStart - Attempt.Gap.Seconds, Attempt.AttemptStart,
 			Attempt.Auth.bKnown ? Attempt.AttemptStart + Attempt.Auth.Seconds : Attempt.Prepare.bKnown ? Attempt.DispatchAt - Attempt.Prepare.Seconds - Attempt.Queued.Seconds : -1,
@@ -424,27 +463,40 @@ void FVaRestInspectorViewModel::ReadDetails(const FVaRestInspectorRecordView& Ro
 			Attempt.UploadDoneAt >= 0 ? Attempt.UploadDoneAt : Attempt.bCombinedSendWait ? Attempt.DispatchAt : -1, Attempt.StatusAt};
 		for (int32 Index = 0; Index < UE_ARRAY_COUNT(Phases); ++Index)
 		{
+			if (Attempt.bCombinedSendWait && Index == 4) continue;
 			const auto& Phase = *Phases[Index]; const double Start = Starts[Index];
 			if (!Phase.bKnown || !FMath::IsFinite(Phase.Seconds) || Phase.Seconds < 0 || !FMath::IsFinite(Start) || Start < 0) { Unknown = true; continue; }
 			if (Phase.Seconds <= 0) continue;
 			Lane.Segments.Add({Start, Phase.Seconds, static_cast<uint8>(Index)});
 			Detail.WaterfallBegin = FMath::Min(Detail.WaterfallBegin, Start); Detail.WaterfallEnd = FMath::Max(Detail.WaterfallEnd, Start + Phase.Seconds);
 		}
-		if (Attempt.bCombinedSendWait) Timing += TEXT("  Send/Wait are combined by the transport.\n");
-		Lane.Label = FText::FromString(FString::Printf(TEXT("Attempt %d%s"), Attempt.Attempt, Unknown ? TEXT(" ?") : TEXT(""))); Detail.Waterfall.Add(MoveTemp(Lane));
+		Timing += TEXT("\n");
+		Lane.Label = FText::FromString(FString::Printf(TEXT("Attempt %d%s"), Attempt.Attempt, Unknown ? TEXT(" (partial)") : TEXT(""))); Detail.Waterfall.Add(MoveTemp(Lane));
 	}
 	if (!FMath::IsFinite(Detail.WaterfallEnd - Detail.WaterfallBegin) || Detail.WaterfallEnd < Detail.WaterfallBegin) Detail.WaterfallBegin = Detail.WaterfallEnd = 0;
-	Timing += TEXT("\nTimeline (trace clock seconds)\n");
+	Timing += TEXT("\nTimeline / time since request start\n");
+	const auto Relative = [&Row](double Time)
+	{
+		return Row.bStartedAtKnown && Time >= Row.StartedAt ?
+			FString::Printf(TEXT("+%.2f ms"), (Time - Row.StartedAt) * 1000.) : FString(TEXT("—"));
+	};
 	const TCHAR* KindNames[] = {TEXT("Started"),TEXT("Dispatched"),TEXT("Attempt ended"),TEXT("Note"),TEXT("Completed"),TEXT("Excerpt"),TEXT("Scope"),TEXT("Client"),TEXT("Marker"),TEXT("Socket"),TEXT("Socket attempt"),TEXT("Socket frame"),TEXT("Socket note")};
-	for (const auto& Event : Row.Timeline) Timing += FString::Printf(TEXT("%.6f · %s · seq %llu · attempt %d · dispatch %llu · detail %d\n"), Event.Time, static_cast<int32>(Event.Kind)<UE_ARRAY_COUNT(KindNames) ? KindNames[static_cast<int32>(Event.Kind)] : TEXT("Unknown"), Event.Seq, Event.Attempt, Event.DispatchId, static_cast<int32>(Event.DetailState));
+	for (const auto& Event : Row.Timeline)
+	{
+		const auto EventIndex = static_cast<int32>(Event.Kind);
+		Timing += Relative(Event.Time) + TEXT("    /    ") + (EventIndex < UE_ARRAY_COUNT(KindNames) ? KindNames[EventIndex] : TEXT("Unknown"));
+		if (Event.Attempt > 0) Timing += FString::Printf(TEXT("    /    attempt %d"), Event.Attempt);
+		Timing += TEXT("\n");
+	}
 	const TCHAR* NoteNames[] = {TEXT("Cache revalidated"),TEXT("Cache stored"),TEXT("Cache served stale"),TEXT("Retry scheduled"),TEXT("Queued offline"),TEXT("Queue expired")};
-	for (const auto& Note : Row.Notes) if (Note.Fixed) Timing += FString::Printf(TEXT("%s · %.6f s · delay %.3f s · "), static_cast<int32>(Note.Fixed->Scalars.NoteKind)<UE_ARRAY_COUNT(NoteNames) ? NoteNames[static_cast<int32>(Note.Fixed->Scalars.NoteKind)] : TEXT("Unknown note"), Note.Fixed->Header.Time, Note.Fixed->Scalars.Delay) + Note.Fixed->Scalars.Reason.ToString() + TEXT(" ") + Text(Note, EText::QueueId) + TEXT("\n");
+	for (const auto& Note : Row.Notes) if (Note.Fixed) Timing += FString::Printf(TEXT("%s / %s / delay %.3f s / "), static_cast<int32>(Note.Fixed->Scalars.NoteKind)<UE_ARRAY_COUNT(NoteNames) ? NoteNames[static_cast<int32>(Note.Fixed->Scalars.NoteKind)] : TEXT("Unknown note"), *Relative(Note.Fixed->Header.Time), Note.Fixed->Scalars.Delay) + Note.Fixed->Scalars.Reason.ToString() + TEXT(" ") + Text(Note, EText::QueueId) + TEXT("\n");
 	if (Row.OmittedTimeline || Row.OmittedNotes) Timing += FString::Printf(TEXT("%llu older timeline entries / %llu notes omitted\n"), Row.OmittedTimeline, Row.OmittedNotes);
 	Detail.Timing = FText::FromString(MoveTemp(Timing));
 	Detail.ScriptObject = Text(Row.Started, EText::ScriptObject); Detail.ScriptFunction = Text(Row.Started, EText::ScriptFunction); Detail.SourceFile = Text(Row.Started, EText::SourceFile);
 	Detail.ScriptCodeOffset = Row.Started.Fixed ? Row.Started.Fixed->Scalars.ScriptCodeOffset : INDEX_NONE; Detail.SourceLine = Row.Started.Fixed ? Row.Started.Fixed->Scalars.SourceLine : 0;
-	Detail.Overview = FText::FromString(Detail.Overview.ToString() + TEXT("\n\nInitiator\n") + Detail.ScriptObject + TEXT("\n") + Detail.ScriptFunction
-		+ FString::Printf(TEXT(" (offset %d)\n"), Detail.ScriptCodeOffset) + Detail.SourceFile + FString::Printf(TEXT(":%d"), Detail.SourceLine));
+	const FString Origin = InitiatorLabel(Detail.ScriptObject, Detail.ScriptFunction, Detail.SourceFile, Detail.SourceLine);
+	if (!Origin.IsEmpty())
+		Detail.Overview = FText::FromString(Detail.Overview.ToString() + TEXT("\n\nInitiator\n") + Origin);
 }
 
 #include "VaRestInspectorSocketView.inl"

@@ -19,6 +19,7 @@ public:
     void Put(FCacheEntry Entry, FPersistenceGuard Guard);
     void Remove(FString Key);
     void Clear();
+    FCacheRevisions Revisions;
     uint64 GetEpoch() const { return Epoch; }
     bool IsQuarantined() const;
 private:

@@ -455,8 +455,8 @@ already be compiled (`:118-127`).
 
 * `default` → member default value for scalars, strings, enums (enumerator internal name), validated before it is
   written (§8.1). Array/object/date defaults go to the tooltip only.
-* Tooltip = description, then one generated line: `JSON: user_id · required · format: email · 1..64 chars ·
-  pattern ^[a-z]+$ · example: "neo"`, capped at 1 KiB. `deprecated: true` adds `[Deprecated]`.
+* Tooltip = description, then one generated line: `JSON: user_id / required / format: email / 1..64 chars /
+  pattern ^[a-z]+$ / example: "neo"`, capped at 1 KiB. `deprecated: true` adds `[Deprecated]`.
 * Struct tooltip = schema description + the source line (§5.2).
 * Member order = source order. The importer never reorders existing members.
 

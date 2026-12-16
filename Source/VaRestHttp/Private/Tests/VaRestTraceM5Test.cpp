@@ -116,7 +116,12 @@ bool FVaRestHttpM5StrictDefaultTest::RunTest(const FString& Parameters)
 	Observe(MoveTemp(BuiltBeforeChange), Strict).Send();
 	if (!TestTrue(TEXT("strict client default request completes"), Rig.Wait(Strict)))
 		return false;
-	TestTrue(TEXT("unset override resolves the immutable Send-time client default"), Strict->Error.Kind == EVaRestErrorKind::Decode && !Strict->Value.IsSet());
+	TestTrue(TEXT("a pre-existing builder retains lenient decode"), Strict->Value.IsSet() && Strict->Value->X == 2.0);
+	Answer();
+	auto Next = MakeOutcome<FVector>();
+	Observe(Rig.Client.Get<FVector>(TEXT("/next")), Next).Send();
+	if (!TestTrue(TEXT("a new builder uses the strict default"), Rig.Wait(Next) && Next->Error.Kind == EVaRestErrorKind::Decode && !Next->Value.IsSet()))
+		return false;
 	Answer();
 	auto Override = MakeOutcome<FVector>();
 	Observe(Rig.Client.Get<FVector>(TEXT("/override")).StrictDecode(false), Override).Send();
@@ -210,7 +215,7 @@ bool FVaRestHttpM5RulesSnapshotTest::RunTest(const FString& Parameters)
 		FVaRestJsonRules::UnregisterOwner(Owner.Get());
 	};
 	FVaRestJsonFieldRule Rule;
-	Rule.Field = FGuid(0, 0, 0, 1);
+	Rule.Field = TEXT("Value");
 	Rule.Json = TEXT("buildName");
 	TArray<FVaRestJsonFieldRule> Rules{Rule};
 	FString Error;
@@ -218,18 +223,23 @@ bool FVaRestHttpM5RulesSnapshotTest::RunTest(const FString& Parameters)
 		return false;
 	Rig.Client.WithJsonRules(FVaRestJsonRules::Snapshot(Owner.Get()));
 	FVaRestM5PolicyPayload Input;
-	Input.Value_1_00000000000000000000000000000001 = 17;
+	Input.Value = 17;
 	auto Built = Rig.Client.Post<FVaRestM5PolicyPayload>(TEXT("/rules")).Body(Input);
 	Rules[0].Json = TEXT("responseName");
 	if (!TestTrue(TEXT("response rules register"), FVaRestJsonRules::RegisterFields(Owner.Get(), FVaRestM5PolicyPayload::StaticStruct(), Rules, &Error)))
 		return false;
 	Rig.Client.WithJsonRules(FVaRestJsonRules::Snapshot(Owner.Get()));
-	Rig.Fake->Enqueue(FVaRestFakeResponse::Json(200, UTF8TEXT("{\"responseName\":42}")));
+	Rig.Fake->Enqueue(FVaRestFakeResponse::Json(200, UTF8TEXT("{\"buildName\":42,\"responseName\":77}")));
 	auto Outcome = MakeOutcome<FVaRestM5PolicyPayload>();
 	Observe(MoveTemp(Built), Outcome).Send();
 	if (!TestTrue(TEXT("real typed request completes"), Rig.Wait(Outcome)))
 		return false;
-	TestTrue(TEXT("response uses its Send-time immutable rules"), Outcome->Value.IsSet() && Outcome->Value->Value_1_00000000000000000000000000000001 == 42);
+	TestTrue(TEXT("response shares the body builder's rules"), Outcome->Value.IsSet() && Outcome->Value->Value == 42);
+	Rig.Fake->Enqueue(FVaRestFakeResponse::Json(200, UTF8TEXT("{\"buildName\":42,\"responseName\":77}")));
+	auto Next = MakeOutcome<FVaRestM5PolicyPayload>();
+	Observe(Rig.Client.Get<FVaRestM5PolicyPayload>(TEXT("/next")), Next).Send();
+	if (!TestTrue(TEXT("new request observes changed rules"), Rig.Wait(Next) && Next->Value.IsSet() && Next->Value->Value == 77))
+		return false;
 	const TArray<uint8> Body = Rig.Fake->ReadBody(0);
 	auto Parsed = FVaRestJson::Parse(TConstArrayView<uint8>(Body));
 	TestTrue(TEXT("body keeps its build-time rules across the later config change"), Parsed.HasValue() && Parsed.GetValue().Get(TEXT("buildName")).AsInt64() == 17 && !Parsed.GetValue().Get(TEXT("responseName")).IsValid());

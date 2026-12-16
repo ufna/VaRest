@@ -5,8 +5,6 @@
 
 #include "Tasks/Task.h"
 #include "UObject/Class.h"
-#include "UObject/Script.h"
-#include "UObject/Stack.h"
 #include "VaRestClientState.h"
 #include "VaRestHttpStats.h"
 #include "VaRestTraceExcerpts.h"
@@ -84,41 +82,6 @@ namespace VaRest::Http::TracePointsPrivate
 		return Out;
 	}
 
-#if DO_BLUEPRINT_GUARD
-	/**
-	 * IN-15: the top Blueprint frame when Send ran inside one. The tracker is per thread (a TThreadSingleton, Script.h:471;
-	 * TryGet, :479); each FFrame pushes itself on construction and pops on destruction (Stack.h:321, :164-169), so the
-	 * stack (GetCurrentScriptStack, Script.h:509-512) holds the frames being executed. Only for a send on the game
-	 * thread, inside the call.
-	 */
-	void ReadScriptFrame(FVaRestTraceInitiator& Who, const FVaRestRedactor& Redactor)
-	{
-		const FBlueprintContextTracker* Tracker = FBlueprintContextTracker::TryGet();
-		if (!Tracker)
-		{
-			return;
-		}
-		const TArrayView<const FFrame* const> Stack = Tracker->GetCurrentScriptStack();
-		if (Stack.Num() == 0 || !Stack.Last())
-		{
-			return;
-		}
-		const FFrame& Top = *Stack.Last();
-		if (Top.Object)
-		{
-			Who.ScriptObject = Redactor.ScrubText(Top.Object->GetPathName());
-		}
-		if (Top.Node)
-		{
-			Who.ScriptFunction = Redactor.ScrubText(Top.Node->GetName());
-			const uint8* Begin = Top.Node->Script.GetData();
-			if (Top.Code && Begin && Top.Code >= Begin && Top.Code <= Begin + Top.Node->Script.Num())
-			{
-				Who.ScriptCodeOffset = static_cast<int32>(Top.Code - Begin);
-			}
-		}
-	}
-#endif
 
 	void EmitOnGameThread(EVaRestTraceKind Kind, double Time, FVaRestTracePayload&& Payload)
 	{
@@ -159,12 +122,6 @@ void VaRest::Http::TracePoints::Started(FExchangeState& Ex)
 			Who.OwnerPath = Redactor.ScrubText(OwnerObject->GetPathName());
 		}
 	}
-#if DO_BLUEPRINT_GUARD
-	if (Ex.bSentOnGameThread)
-	{
-		ReadScriptFrame(Who, Redactor);
-	}
-#endif
 	FVaRestTraceStarted Payload = Describe(Ex);
 	if (FVaRestTrace::Wants(EVaRestTraceDetail::Headers))
 	{

@@ -32,7 +32,6 @@ public:
 	FVaRestSioSocket WithQuery(FString Key, FString Value);
 	FVaRestSioSocket WithHeader(FString Name, FString Value);
 	FVaRestSioSocket WithOrigin(TOptional<FString> Origin);
-	FVaRestSioSocket WithApi(UVaRestApi* Api);
 	FVaRestSioSocket WithClient(FVaRestClient Client);
 	FVaRestSioSocket WithBearer(TFunction<FString()> Token);
 	FVaRestSioSocket WithAuthPlacement(FVaRestSioAuthPlacement Placement);
@@ -58,6 +57,8 @@ public:
 	FVaRestSioSocket OnConnect(TFunction<void(const FVaRestSioConnect&)> Handler) { return OnConnect(nullptr, MoveTemp(Handler)); }
 	FVaRestSioSocket OnError(TFunction<void(const FVaRestError&)> Handler) { return OnError(nullptr, MoveTemp(Handler)); }
 	FVaRestSioSocket WithAuth(FVaRestJson Payload);
+	/** Controls the bound HTTP session during upgrade, refresh and namespace authentication.
+	 * Explicit game-provided headers, bearer providers and auth payloads remain the caller's responsibility. */
 	FVaRestSioSocket WithSessionAuth(bool bSend);
 	FVaRestSioSocket OnConnectAuth(const UObject* Owner, TFunction<void(FVaRestJson&, const FVaRestSioConnectContext&)> Handler);
 	FVaRestSioSocket ConnectErrorIf(TFunction<EVaRestSioRetry(const FVaRestSioConnectError&)> Predicate);
@@ -94,7 +95,6 @@ public:
 	template <typename... A> [[nodiscard]] FVaRestSioEmitWithAck EmitWithAck(FStringView Event, A&&... Args);
 private:
 	friend class FVaRestSio;
-	friend class UVaRestSioClient;
 	friend class FVaRestSioSocketWeak;
 	friend class FVaRestSioNamespace;
 	friend class FVaRestSioEmitWithAck;
@@ -125,6 +125,7 @@ public:
 	bool IsValid() const { return Socket.IsValid() && !Name.IsEmpty(); }
 	FStringView GetName() const { return Name; }
 	FVaRestSioNamespace WithAuth(FVaRestJson Payload);
+	/** Only controls this namespace's CONNECT payload. The shared upgrade is configured on the socket. */
 	FVaRestSioNamespace WithSessionAuth(bool bSend);
 	FVaRestSioNamespace WithConnectOnStart(bool bConnect);
 	FVaRestSioNamespace OnConnectAuth(const UObject* Owner, TFunction<void(FVaRestJson&, const FVaRestSioConnectContext&)> Handler);
@@ -215,8 +216,6 @@ public:
 	/** Explicit namespace overrides the URL path's code-first namespace selection. */
 	static FVaRestSioSocket Make(UVaRestSocketHub* Hub, FName Name, FStringView Url, FStringView Namespace);
 	static FVaRestSioSocket Find(UVaRestSocketHub* Hub, FName Name);
-	static FVaRestSioSocket Socket(const UObject* WorldContext, UVaRestApi* Api, FName Entry, FVaRestError& Error);
-	static FVaRestSioSocket Socket(UVaRestSocketHub* Hub, UVaRestApi* Api, FName Entry, FVaRestError& Error);
 private:
 	static bool InitializeOnGT(FVaRestSocket& Socket, FVaRestSioStageOptions Options, const UVaRestSioSettings& Settings);
 	static FVaRestSioSocket MakeOnGT(UVaRestSocketHub* Hub, FName Name, FStringView Url, TOptional<FString> Namespace);

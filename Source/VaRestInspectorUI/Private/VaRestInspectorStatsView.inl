@@ -43,21 +43,21 @@ void FVaRestInspectorViewModel::AddStatsRow(const FVaRestInspectorHttpStats& G)
  StatsQuantileCell(R,13,G.Quantile(1,2)); StatsQuantileCell(R,14,G.Quantile(95,100)); StatsQuantileCell(R,15,G.Quantile(99,100));
  if (G.DurationCount) StatsNumberCell(R,16,G.DurationMax*1000);
  StatsCountCell(R,19,G.Dropped); StatsCountCell(R,21,G.Partial); StatsCountCell(R,22,G.Incomplete);
- if (G.bSaturated || G.bDurationCountsSaturated) R.Columns[0].Text=FText::FromString(TEXT("HTTP · saturated"));
+ if (G.bSaturated || G.bDurationCountsSaturated) R.Columns[0].Text=FText::FromString(TEXT("HTTP / saturated"));
  AddStatsPresentation(Row);
 }
 void FVaRestInspectorViewModel::AddStatsRow(const FVaRestInspectorSocketStats& G)
 {
  auto Row=MakeShared<FVaRestInspectorStatsRowModel>(); auto& R=*Row;
- StatsTextCell(R,0,G.bOverflow ? TEXT("Socket overflow") : G.Protocol==TEXT("SocketIO") || G.Protocol==TEXT("sio") ? TEXT("Socket.IO") : TEXT("WebSocket"));
+ StatsTextCell(R,0,G.bOverflow ? TEXT("Socket overflow") : G.Protocol==TEXT("SocketIO") || G.Protocol==TEXT("sio") ? TEXT("Socket.IO") : G.Protocol==TEXT("WebRTC") ? TEXT("WebRTC") : TEXT("WebSocket"));
  if (G.bContextKnown) StatsCountCell(R,1,G.ScopeId);
- StatsTextCell(R,3,G.bOverflow ? FString(TEXT("Unattributed overflow")) : FString::Printf(TEXT("%s (#%llu)%s"),*G.Name.ToString(),G.SocketId,G.bReleased ? TEXT(" · released") : TEXT("")));
+ StatsTextCell(R,3,G.bOverflow ? FString(TEXT("Unattributed overflow")) : FString::Printf(TEXT("%s (#%llu)%s"),*G.Name.ToString(),G.SocketId,G.bReleased ? TEXT(" / released") : TEXT("")));
  StatsCountCell(R,4,G.Closed); StatsCountCell(R,5,G.Failures); if (G.Closed) StatsNumberCell(R,6,double(G.Failures)*100/double(G.Closed));
  StatsCountCell(R,7,G.Attempts); StatsCountCell(R,8,G.Reconnects); StatsCountCell(R,11,G.BytesUp); StatsCountCell(R,12,G.BytesDown);
  StatsCountCell(R,17,G.FramesIn); StatsCountCell(R,18,G.FramesOut); StatsCountCell(R,19,G.Drops);
  if (G.RttCount) StatsNumberCell(R,20,G.RttSum/double(G.RttCount)*1000);
  StatsCountCell(R,21,G.bPartial ? 1 : 0);
- if (G.bSaturated) R.Columns[0].Text=FText::FromString(R.Columns[0].Text.ToString()+TEXT(" · saturated"));
+ if (G.bSaturated) R.Columns[0].Text=FText::FromString(R.Columns[0].Text.ToString()+TEXT(" / saturated"));
  AddStatsPresentation(Row);
 }
 void FVaRestInspectorViewModel::SortStats(int32 Column,bool Ascending)

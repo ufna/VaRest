@@ -179,6 +179,18 @@ namespace VaRest::WebSocket::Lws
 		int32 OnVerifyServerCertificate(FService& Service, X509_STORE_CTX* Store, int32 PreverifyOk);
 		/** Service thread: append a data chunk and publish only complete, valid messages (spec 2.3) */
 		int32 OnReceive(FService& Service, lws* InWsi, const void* In, size_t Len);
+		int32 ReceiveChunk(FService& Service, const void* In, size_t Len, bool bBinary, bool bFinal, size_t Remaining);
+#if !VAREST_USE_PRIVATE_LWS3
+		// UE's LWS 3.0 cannot safely stop parsing midway through a packed client read.
+		// Only the service thread owns this tail, including offsets for zero-length frames.
+		struct FTailChunk { int32 Offset, Size; bool bBinary, bFinal, bPong; };
+		TArray<FTailChunk> ReadTail;
+		TArray<uint8> TailBytes;
+		int32 NextChunk = 0;
+		bool bSocketPaused = false;
+		void HoldChunk(FService& Service, const void* In, size_t Len, bool bBinary, bool bFinal, bool bPong);
+		void DrainReadTail(FService& Service, bool bPeerClosing = false);
+#endif
 		/** Service thread: a protocol failure (1007, 1009): VaRest closes the connection itself, By Transport (spec 2.3) */
 		void Fail(FService& Service, int32 Code, const TCHAR* Reason, EVaRestSocketFailure Failure);
 		void OnConnectionError(const void* In, size_t Len);

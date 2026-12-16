@@ -7,10 +7,9 @@
 
 #include "VaRestEngineSubsystem.generated.h"
 
-class UVaRestApi;
 class UVaRestHub;
 
-/** Startup owner for configured API assets/rules and the independent engine fallback Hub. */
+/** Startup owner for the independent engine fallback Hub. */
 UCLASS()
 class VARESTHTTP_API UVaRestEngineSubsystem : public UEngineSubsystem
 {
@@ -20,12 +19,9 @@ public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
 
-	const TArray<TObjectPtr<UVaRestApi>>& GetLoadedApis() const { return LoadedApis; }
 	UVaRestHub* GetHub() const { return Hub; }
 
 private:
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<UVaRestApi>> LoadedApis;
 	UPROPERTY(Transient)
 	TObjectPtr<UVaRestHub> Hub;
 };

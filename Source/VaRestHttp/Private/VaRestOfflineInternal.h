@@ -52,7 +52,6 @@ public:
 		TSharedPtr<FQueueBinding,ESPMode::ThreadSafe>* OutBinding=nullptr);
 	/** Pure target validation, shared by ordinary Join and the atomic managed switch before any revocation. */
 	static bool ValidateTarget(const FClientConfig& Config,FString& OutConfigError);
-    void Leave(uint64 ClientId);
 	void Leave(const TSharedPtr<FQueueBinding,ESPMode::ThreadSafe>& Binding,TSharedPtr<FNativeLifetimeControl,ESPMode::ThreadSafe> Control=nullptr);
     int32 Count() const;
 	bool IsLoadedOnGT() const { check(IsInGameThread());return bLoaded && !bStopped; }
@@ -77,6 +76,12 @@ public:
     const FString& GetDirectory() const { return Directory; }
     void AcceptCommitted(FQueueItem Item);
     void ScheduleReplay();
+    void SessionUpdated()
+    {
+        if (!bIdentityBlocked) return;
+        bIdentityBlocked = false;
+        ScheduleReplay();
+    }
 private:
 	enum class ECoordinatorPhase : uint8 { Initializing,Live,Draining,Fenced };
 	void BeginLastMemberDrain();
@@ -138,6 +143,7 @@ private:
     bool bStopped=false;
 	bool bStopCleanupActive=false;
     FVaRestTimerHandle ReplayRetryTimer;
+    bool bIdentityBlocked=false;
     double ReplayNotBefore=0;
     bool bLoaded=false,bReplayActive=false,bStorageFailed=false,bReplayScheduled=false,bProbeReplay=false,bFlushFailed=false;
 	FQueueMemberKey ReplayOwner;

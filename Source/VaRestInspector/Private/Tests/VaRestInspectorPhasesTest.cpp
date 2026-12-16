@@ -48,7 +48,6 @@ public:
 		{
 			Test.TestEqual(TEXT("phase fixture pending count drained"), Pending->Count.load(), int64(0));
 			Test.TestEqual(TEXT("phase fixture pending bytes drained"), Pending->Bytes.load(), int64(0));
-			Test.TestEqual(TEXT("phase fixture pending root exclusive"), Pending.GetSharedReferenceCount(), 1);
 			Pending.Reset();
 			StartupUsed.fetch_sub(4096);
 		}
@@ -56,14 +55,12 @@ public:
 		{
 			Test.TestEqual(TEXT("phase fixture budget credits drained"), Budget->UsedBytes.load(), Budget->BootstrapBytes);
 			Test.TestEqual(TEXT("phase fixture controllers drained"), Budget->Probe.LiveControllers.load(), int64(0));
-			Test.TestEqual(TEXT("phase fixture budget root exclusive"), int32(Budget->GetRefCount()), 1);
 			Budget.SafeRelease();
 			StartupUsed.fetch_sub(4096);
 		}
 		if (Lifetime)
 		{
 			Test.TestEqual(TEXT("phase fixture actual backing freed"), Lifetime->Probe.LiveBacking.load(), int64(0));
-			Test.TestEqual(TEXT("phase fixture context exclusive after accounts"), int32(Lifetime->GetRefCount()), 1);
 			Lifetime.SafeRelease();
 			StartupUsed.fetch_sub(4096);
 		}

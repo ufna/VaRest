@@ -16,7 +16,6 @@ struct FOwner
 {
 	FString Path;
 	TMap<FObjectKey, FVaRestJsonResolvedRules> Types;
-	TArray<FString> Folders;
 	uint64 Generation = 0;
 };
 
@@ -86,15 +85,15 @@ bool Normalize(const FVaRestJsonTypeRuleRegistration& Input, FVaRestJsonResolved
 		}
 		Rule.Enumerator = Canonical;
 	}
-	Out.Fields.Sort([](const FVaRestJsonFieldRule& A, const FVaRestJsonFieldRule& B) { return A.Field.ToString() < B.Field.ToString(); });
+	Out.Fields.Sort([](const FVaRestJsonFieldRule& A, const FVaRestJsonFieldRule& B) { return A.Field.LexicalLess(B.Field); });
 	Out.Enums.Sort([](const FVaRestJsonEnumRule& A, const FVaRestJsonEnumRule& B) { return A.Enumerator.LexicalLess(B.Enumerator); });
 	TArray<FString> WireNames;
 	for (int32 i = 0; i < Out.Fields.Num(); ++i)
 	{
 		const FVaRestJsonFieldRule& Rule = Out.Fields[i];
-		if (!Rule.Field.IsValid() || (i && Rule.Field == Out.Fields[i - 1].Field) || static_cast<uint8>(Rule.Presence) > static_cast<uint8>(EVaRestJsonPresence::Ignore) || (Rule.Presence != EVaRestJsonPresence::Ignore && WireNames.ContainsByPredicate([&](const FString& Wire) { return VaRest::Json::EqualWireText(Wire, Rule.Json); })))
+		if (Rule.Field.IsNone() || !CastChecked<UScriptStruct>(Input.Type)->FindPropertyByName(Rule.Field) || (i && Rule.Field == Out.Fields[i - 1].Field) || static_cast<uint8>(Rule.Presence) > static_cast<uint8>(EVaRestJsonPresence::Ignore) || (Rule.Presence != EVaRestJsonPresence::Ignore && WireNames.ContainsByPredicate([&](const FString& Wire) { return VaRest::Json::EqualWireText(Wire, Rule.Json); })))
 		{
-			return Refuse(OutError, TEXT("field rules require distinct valid GUIDs and distinct wire keys"));
+			return Refuse(OutError, TEXT("field rules require distinct native properties and distinct wire keys"));
 		}
 		if (Rule.Presence != EVaRestJsonPresence::Ignore)
 		{
@@ -124,7 +123,7 @@ bool Normalize(const FVaRestJsonTypeRuleRegistration& Input, FVaRestJsonResolved
 	return true;
 }
 
-void MergeDefaults(const TMap<FObjectKey, FOwner>& Owners, TMap<FObjectKey, FVaRestJsonResolvedRules>& Types, TArray<FString>& Folders)
+void MergeDefaults(const TMap<FObjectKey, FOwner>& Owners, TMap<FObjectKey, FVaRestJsonResolvedRules>& Types)
 {
 	TArray<const FOwner*> Ordered;
 	for (const auto& Pair : Owners)
@@ -135,10 +134,6 @@ void MergeDefaults(const TMap<FObjectKey, FOwner>& Owners, TMap<FObjectKey, FVaR
 	TMap<FObjectKey, FString> FirstOwner;
 	for (const FOwner* Owner : Ordered)
 	{
-		for (const FString& Folder : Owner->Folders)
-		{
-			Folders.AddUnique(Folder);
-		}
 		for (const auto& Pair : Owner->Types)
 		{
 			if (FVaRestJsonResolvedRules* Found = Types.Find(Pair.Key))
@@ -155,7 +150,6 @@ void MergeDefaults(const TMap<FObjectKey, FOwner>& Owners, TMap<FObjectKey, FVaR
 			}
 		}
 	}
-	Folders.Sort();
 }
 
 bool CopyOwner(const UObject* Owner, FOwner& Out, FString* OutError)
@@ -174,10 +168,9 @@ bool CopyOwner(const UObject* Owner, FOwner& Out, FString* OutError)
 }
 } // namespace VaRest::Json::RulesPrivate
 
-FVaRestJsonRuleSnapshot::FVaRestJsonRuleSnapshot(uint64 InId, TMap<FObjectKey, FVaRestJsonResolvedRules>&& InTypes, TArray<FString>&& InFolders)
+FVaRestJsonRuleSnapshot::FVaRestJsonRuleSnapshot(uint64 InId, TMap<FObjectKey, FVaRestJsonResolvedRules>&& InTypes)
 	: Id(InId)
 	, Types(MoveTemp(InTypes))
-	, Folders(MoveTemp(InFolders))
 {
 }
 
@@ -186,60 +179,8 @@ const FVaRestJsonResolvedRules* FVaRestJsonRuleSnapshot::Find(const UObject* Typ
 	return Type ? Types.Find(FObjectKey(Type)) : nullptr;
 }
 
-bool FVaRestJsonRuleSnapshot::ValidateRequiredTypeOnGT(const UObject* Type, FString& Error) const
-{
-	check(IsInGameThread());
-	if (!Type) return true;
-	if (const auto* Found = Find(Type))
-	{
-		if (Found->Error.IsEmpty()) return true;
-		Error = Found->Error;
-		return false;
-	}
-	const FString Path = Type->GetPathName();
-	for (const FString& Folder : Folders)
-	{
-		if (Path.StartsWith(Folder + TEXT("/"), ESearchCase::CaseSensitive))
-		{
-			Error = FString::Printf(TEXT("required JSON rules are not registered for %s"), *Path);
-			return false;
-		}
-	}
-	return true;
-}
-
-void FVaRestJsonRuleSnapshot::WarnIfMissing(const UObject* Type) const
-{
-#if !UE_BUILD_SHIPPING
-	if (!Type || Find(Type) || Folders.IsEmpty())
-	{
-		return;
-	}
-	const FString Path = Type->GetPathName();
-	for (const FString& Folder : Folders)
-	{
-		if (Path.StartsWith(Folder + TEXT("/"), ESearchCase::CaseSensitive))
-		{
-			static FCriticalSection WarningLock;
-			static TSet<FObjectKey> Warned;
-			bool bWarn = false;
-			{
-				FScopeLock Lock(&WarningLock);
-				bWarn = !Warned.Contains(FObjectKey(Type));
-				Warned.Add(FObjectKey(Type));
-			}
-			if (bWarn)
-			{
-				UE_LOG(LogVaRestJson, Warning, TEXT("No JSON rules registered for %s under TypesFolder %s"), *Path, *Folder);
-			}
-			return;
-		}
-	}
-#endif
-}
-
 bool FVaRestJsonRules::ReplaceOwnerRules(const UObject* Owner, TConstArrayView<FVaRestJsonTypeRuleRegistration> Registrations,
-	TConstArrayView<FString> TypesFolders, FString* OutError)
+	FString* OutError)
 {
 	using namespace VaRest::Json::RulesPrivate;
 	FOwner Previous;
@@ -262,16 +203,6 @@ bool FVaRestJsonRules::ReplaceOwnerRules(const UObject* Owner, TConstArrayView<F
 		}
 		Next.Types.Add(FObjectKey(Registration.Type), MoveTemp(Rules));
 	}
-	for (FString Folder : TypesFolders)
-	{
-		Folder.ReplaceInline(TEXT("\\"), TEXT("/"));
-		Folder.RemoveFromEnd(TEXT("/"));
-		if (!Folder.StartsWith(TEXT("/")) || Folder.Contains(TEXT("//")) || Folder.Contains(TEXT("..")) || Folder.Len() < 2)
-		{
-			return Refuse(OutError, TEXT("TypesFolders must be absolute content package folders"));
-		}
-		Next.Folders.AddUnique(MoveTemp(Folder));
-	}
 	FRegistry& Store = Registry();
 	TGuardValue<bool> Changing(Store.bChanging, true);
 	Store.Changing.Broadcast(); // before publication, and outside the lock: observers may take old snapshots
@@ -289,7 +220,7 @@ bool FVaRestJsonRules::ReplaceOwnerRules(const UObject* Owner, TConstArrayView<F
 
 namespace VaRest::Json::RulesPrivate
 {
-bool UpdateOne(const UObject* Owner, const FVaRestJsonTypeRuleRegistration* Registration, const FString* Folder, FString* OutError)
+bool UpdateOne(const UObject* Owner, const FVaRestJsonTypeRuleRegistration& Registration, FString* OutError)
 {
 	FOwner Existing;
 	if (!CopyOwner(Owner, Existing, OutError))
@@ -300,20 +231,13 @@ bool UpdateOne(const UObject* Owner, const FVaRestJsonTypeRuleRegistration* Regi
 	for (const auto& Pair : Existing.Types)
 	{
 		const UObject* Type = Pair.Key.ResolveObjectPtr(); // GT, never used by a worker snapshot
-		if (Type && (!Registration || Type != Registration->Type))
+		if (Type && Type != Registration.Type)
 		{
 			Batch.Add({Type, Pair.Value.Fields, Pair.Value.Enums});
 		}
 	}
-	if (Registration)
-	{
-		Batch.Add(*Registration);
-	}
-	if (Folder)
-	{
-		Existing.Folders.AddUnique(*Folder);
-	}
-	return FVaRestJsonRules::ReplaceOwnerRules(Owner, Batch, Existing.Folders, OutError);
+	Batch.Add(Registration);
+	return FVaRestJsonRules::ReplaceOwnerRules(Owner, Batch, OutError);
 }
 } // namespace VaRest::Json::RulesPrivate
 
@@ -322,7 +246,7 @@ bool FVaRestJsonRules::RegisterFields(const UObject* Owner, const UScriptStruct*
 	FVaRestJsonTypeRuleRegistration Registration;
 	Registration.Type = Struct;
 	Registration.Fields.Append(Rules.GetData(), Rules.Num());
-	return VaRest::Json::RulesPrivate::UpdateOne(Owner, &Registration, nullptr, OutError);
+	return VaRest::Json::RulesPrivate::UpdateOne(Owner, Registration, OutError);
 }
 
 bool FVaRestJsonRules::RegisterEnum(const UObject* Owner, const UEnum* Enum, TConstArrayView<FVaRestJsonEnumRule> Rules, FString* OutError)
@@ -330,12 +254,7 @@ bool FVaRestJsonRules::RegisterEnum(const UObject* Owner, const UEnum* Enum, TCo
 	FVaRestJsonTypeRuleRegistration Registration;
 	Registration.Type = Enum;
 	Registration.Enums.Append(Rules.GetData(), Rules.Num());
-	return VaRest::Json::RulesPrivate::UpdateOne(Owner, &Registration, nullptr, OutError);
-}
-
-bool FVaRestJsonRules::RegisterTypesFolder(const UObject* Owner, const FString& Folder, FString* OutError)
-{
-	return VaRest::Json::RulesPrivate::UpdateOne(Owner, nullptr, &Folder, OutError);
+	return VaRest::Json::RulesPrivate::UpdateOne(Owner, Registration, OutError);
 }
 
 void FVaRestJsonRules::UnregisterOwner(const UObject* Owner)
@@ -382,9 +301,8 @@ TSharedRef<const FVaRestJsonRuleSnapshot, ESPMode::ThreadSafe> FVaRestJsonRules:
 	if (!Store.Default)
 	{
 		TMap<FObjectKey, FVaRestJsonResolvedRules> Types;
-		TArray<FString> Folders;
-		MergeDefaults(Store.Owners, Types, Folders);
-		Store.Default = MakeShareable(new FVaRestJsonRuleSnapshot(Store.NextSnapshotId++, MoveTemp(Types), MoveTemp(Folders)));
+		MergeDefaults(Store.Owners, Types);
+		Store.Default = MakeShareable(new FVaRestJsonRuleSnapshot(Store.NextSnapshotId++, MoveTemp(Types)));
 	}
 	return Store.Default.ToSharedRef();
 }
@@ -408,8 +326,7 @@ TSharedRef<const FVaRestJsonRuleSnapshot, ESPMode::ThreadSafe> FVaRestJsonRules:
 		return Default;
 	}
 	TMap<FObjectKey, FVaRestJsonResolvedRules> Types;
-	TArray<FString> Folders;
-	MergeDefaults(Store.Owners, Types, Folders);
+	MergeDefaults(Store.Owners, Types);
 	if (const FOwner* Explicit = Store.Owners.Find(FObjectKey(Owner)))
 	{
 		for (const auto& Pair : Explicit->Types)
@@ -418,7 +335,7 @@ TSharedRef<const FVaRestJsonRuleSnapshot, ESPMode::ThreadSafe> FVaRestJsonRules:
 		}
 	}
 	TSharedRef<const FVaRestJsonRuleSnapshot, ESPMode::ThreadSafe> Result = MakeShareable(
-		new FVaRestJsonRuleSnapshot(Store.NextSnapshotId++, MoveTemp(Types), MoveTemp(Folders)));
+		new FVaRestJsonRuleSnapshot(Store.NextSnapshotId++, MoveTemp(Types)));
 	Store.Snapshots.Add(FObjectKey(Owner), Result);
 	return Result;
 }

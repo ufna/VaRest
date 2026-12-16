@@ -16,7 +16,6 @@
 #include "VaRestJsonReader.h"
 #include "RapidJsonIncludes.h"
 #include "JsonUtils/RapidJsonUtils.h"
-#include "StructUtils/UserDefinedStruct.h"
 
 namespace VaRest::Json::Convert::DecodePrivate
 {
@@ -405,7 +404,6 @@ bool CheckEnum(const UEnum* Enum, FDecodeContext& Context)
 			Context.bAborted = true;
 			return false;
 		}
-		Context.Rules->WarnIfMissing(Enum);
 		Context.CheckedEnums.Add(Enum);
 	}
 	return true;

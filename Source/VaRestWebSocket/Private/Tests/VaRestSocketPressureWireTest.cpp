@@ -2,7 +2,7 @@
 
 #include "CoreTypes.h"
 
-#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_LINUX
+#if WITH_DEV_AUTOMATION_TESTS && (PLATFORM_LINUX || PLATFORM_WINDOWS || PLATFORM_MAC)
 
 #include "VaRestSocketPressureWirePeer.h"
 #include "VaRestSocketPressureTesting.h"

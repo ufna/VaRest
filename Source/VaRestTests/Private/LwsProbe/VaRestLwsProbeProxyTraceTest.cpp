@@ -1,4 +1,5 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
+#if VAREST_WITH_LWS_PROBES
 
 #include "VaRestLwsProbe.h"
 
@@ -72,3 +73,4 @@ bool FVaRestProxyTraceLimitTest::RunTest(const FString& Parameters)
 	return true;
 }
 #endif
+#endif // VAREST_WITH_LWS_PROBES

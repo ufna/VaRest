@@ -246,6 +246,15 @@ class ServerTest(unittest.TestCase):
         status, headers, _ = self.call("GET", "/headers/set?Set-Cookie=sid%3Dx&X-A=1")
         self.assertEqual((status, headers["Set-Cookie"], headers["X-A"]), (200, "sid=x", "1"))
 
+    def test_profile_match(self):
+        status, _, profile = self.call_json("GET", "/profile")
+        self.assertEqual(status, 200)
+        body = dict(map=profile["displayName"], maxPlayers=profile["level"], ranked=profile["online"])
+        status, _, match = self.call_json("POST", "/matches", json.dumps(body))
+        self.assertEqual((status, match["players"], match["status"]), (201, 27, "Waiting"))
+        for bad in (dict(body, maxPlayers=0), dict(body, ranked=1), dict(body, maxPlayers=27.0)):
+            self.assertEqual(self.call("POST", "/matches", json.dumps(bad))[0], 422)
+
     def test_profile(self):
         _, _, profile = self.call_json("GET", "/json/profile")
         self.assertEqual(profile["id"], 9007199254740993)

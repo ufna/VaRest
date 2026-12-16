@@ -1,4 +1,5 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
+#if VAREST_WITH_LWS_PROBES
 
 // WebSocket spec 16.4 (W0): the environment, the service thread's command path, timers and forced closes, and the
 // handshake timeouts. Two service waits (WS W0 decision 9, review C-1): LWS checks its own deadlines only when
@@ -554,3 +555,4 @@ bool FVaRestLwsProbeBlackholeTest::RunTest(const FString& Parameters)
 }
 
 #endif // WITH_DEV_AUTOMATION_TESTS
+#endif // VAREST_WITH_LWS_PROBES

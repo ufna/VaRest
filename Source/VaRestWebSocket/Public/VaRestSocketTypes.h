@@ -6,8 +6,8 @@
 
 #include "VaRestSocketTypes.generated.h"
 
-/** A data message's kind (RFC 6455 5.6). W3's FVaRestSocketMessage carries it to Blueprints: it freezes with W5 */
-UENUM(BlueprintType)
+/** A data message's kind (RFC 6455 5.6). */
+UENUM()
 enum class EVaRestSocketFrameKind : uint8
 {
 	Text,
@@ -16,9 +16,9 @@ enum class EVaRestSocketFrameKind : uint8
 
 /**
  * Who ended a connection (WebSocket spec 2.5): the transport knows, so classification never infers it from the code
- * (E14). W2's FVaRestSocketClose::By: it freezes with W5.
+ * (E14).
  */
-UENUM(BlueprintType)
+UENUM()
 enum class EVaRestSocketCloseBy : uint8
 {
 	/** The app's Close(), or its last handle released */
@@ -35,9 +35,9 @@ enum class EVaRestSocketCloseBy : uint8
 
 /**
  * Why a connection never opened, or why the transport ended it (WebSocket spec 2.2, 2.3, 3.4, 22 A2). W2 classifies on
- * it (who, code, failure); it freezes with W5.
+ * it (who, code, failure).
  */
-UENUM(BlueprintType)
+UENUM()
 enum class EVaRestSocketFailure : uint8
 {
 	/** A close the app or the server asked for, or a drop (1006): Code and By say which */
@@ -82,11 +82,8 @@ enum class EVaRestSocketFailure : uint8
 
 namespace VaRest::WebSocket
 {
-	/**
-	 * Bytes before a frame's payload that the transport writes the frame header into: LWS_PRE, 16 on every target
-	 * (libwebsockets.h:4773: _LWS_PAD(4 + 10 + 2) on a 4- or 8-byte pointer); VaRestLwsService.cpp holds it with a static_assert
-	 */
-	inline constexpr int32 FrameHeadroom = 16;
+	/** Shared ABI across modules. LWS 5 needs 32 bytes and LWS 3 needs 16. */
+	inline constexpr int32 FrameHeadroom = 32;
 	/** RFC 6455 5.5: a control frame carries at most 125 bytes, so a close reason at most 123 after its code */
 	inline constexpr int32 MaxCloseReasonBytes = 123;
 }

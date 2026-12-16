@@ -163,6 +163,17 @@ bool VaRest::Http::CanonicalOrigin(FStringView Url,FString& OutOrigin)
     OutOrigin=Scheme+TEXT("://")+Host.ToLower()+TEXT(":")+LexToString(Port);
     return true;
 }
+bool VaRest::Http::CanSendCredentials(FStringView Url, const FVaRestHeaders& Headers, bool bSession)
+{
+    if (!bSession && !Headers.Contains(TEXT("Authorization")) && !Headers.Contains(TEXT("Proxy-Authorization"))
+        && !Headers.Contains(TEXT("Cookie")) && !Headers.Contains(TEXT("X-Api-Key")) && !Headers.Contains(TEXT("Api-Key")))
+        return true;
+    FString Origin;
+    if (!CanonicalOrigin(Url, Origin)) return false;
+    return Origin.StartsWith(TEXT("https://")) || Origin.StartsWith(TEXT("http://127.0.0.1:"))
+        || Origin.StartsWith(TEXT("http://[::1]:")) || Origin.StartsWith(TEXT("http://localhost:"));
+}
+
 bool VaRest::Http::SameOrigin(FStringView Left,FStringView Right)
 {
     FString A,B;

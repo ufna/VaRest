@@ -462,7 +462,7 @@ single socket frame. While the store is over budget or over a count, the oldest 
 * **Labels** come from `GetDebugStringForWorld` (F11) and are computed on the game thread from the scope's game
   instance. This is correct even before a net driver exists, because PIE sets the net mode early
   (`Runtime/Engine/Private/World.cpp:9612-9620`). When several PIE sessions are kept, the label is prefixed
-  with the session number ("PIE 3 · Client 1"). It is frozen when the scope closes.
+  with the session number ("PIE 3 / Client 1"). It is frozen when the scope closes.
 * **UI.** A scope selector, a Scope column, and a tint per PIE client.
 * **PIE start** (`PreBeginPIE`, F11) clears closed PIE scopes unless *Preserve log* is on. The Editor scope is
   never cleared by PIE.
@@ -507,7 +507,7 @@ Aggregates are kept independently of the rings, so they survive eviction. `Clear
 | -- offline (connection failed on #57) --                                 |                                 |
 | 101     WS     Chat              BP_Lobby:Begin    5m12s  ↓84KB  4       |                                 |
 +--------------------------------------------------------------------------+---------------------------------+
- 1 932 rows (184 shown) · ↓ 3.1 MiB ↑ 220 KiB · 12.4 MiB of 64 · 0 dropped · capturing
+ 1 932 rows (184 shown) / ↓ 3.1 MiB ↑ 220 KiB / 12.4 MiB of 64 / 0 dropped / capturing
 ```
 
 * The list and the details are split by an `SSplitter`.
@@ -532,7 +532,7 @@ and its cells update live (WS §12).
 | Client | client name | entry | hidden |
 | Duration | total | connected time | shown |
 | Size | ↓ response bytes (↑ in tooltip) | ↓/↑ | shown |
-| Attempts | `1`, `3`, `2·auth` | attempts | shown |
+| Attempts | `1`, `3`, `2/auth` | attempts | shown |
 | Cache | `—`, `miss`, `hit`, `disk`, `304`, `stale`, `stored` | — | shown |
 | Offline | `—`, `queued`, `queued→#88 ok/failed`, `replay of q-12`, `expired` | — | shown |
 | Tag | tag | — | hidden |
@@ -716,7 +716,7 @@ Chrome's import of these entries gets a manual check in the sockets milestone (�
 ### 5.2 cURL (bash)
 
 ```
-# VaRest Inspector · #57, attempt 2 · *** = redacted at capture
+# VaRest Inspector / #57, attempt 2 / *** = redacted at capture
 curl 'https://api.game.io/v1/orders?lang=en' -X POST \
   -H 'Authorization: ***' -H 'Content-Type: application/json' -H 'Idempotency-Key: 6f1c…' \
   --data-raw '{"item":"sword","qty":1}'

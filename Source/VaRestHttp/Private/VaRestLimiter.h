@@ -49,7 +49,7 @@ namespace VaRest::Http
 	private:
 		static constexpr int32 NumLevels = 4;
 
-		/** The queue a priority uses; a value outside the enum (a cast, a Blueprint byte) maps to Low (review Minor 2) */
+		/** The queue a priority uses; a value outside the enum (a cast) maps to Low (review Minor 2) */
 		static int32 LevelOf(EVaRestPriority Priority);
 
 		struct FEntry

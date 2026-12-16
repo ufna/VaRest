@@ -76,18 +76,4 @@ bool FClientState::PauseManagedQueue(FString& OutError)
 		ManagedLifetime.Control->ClientSlotsOnGT().DetachQueueBinding(ManagedLifetime, PreviousBinding, true);
 	return true; // existing active row becomes its drain; no third row is required just to revoke/pause B
 }
-
-int64 FClientState::ManagedQueuedCount(bool& bLoaded) const
-{
-	check(IsInGameThread());
-	bLoaded = false;
-	if (!ManagedLifetime.IsValid() || ManagedAdmissionIsClosed())
-		return 0;
-	const auto Current = GetConfig();
-	if (Current->ManagedQueueStatus != EManagedQueueStatus::Active || !Current->RegisteredQueue ||
-		!Current->QueueBinding || !Current->QueueBinding->AllowsEnqueue() || !Current->RegisteredQueue->IsLoadedOnGT())
-		return 0;
-	bLoaded = true;
-	return static_cast<int64>(Current->RegisteredQueue->Count());
-}
 } // namespace VaRest::Http

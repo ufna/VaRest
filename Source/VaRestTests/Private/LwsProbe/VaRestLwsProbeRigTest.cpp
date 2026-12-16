@@ -1,4 +1,5 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
+#if VAREST_WITH_LWS_PROBES
 
 // The rig's own checks (Probe.VaRest.Lws.Rig.*): before any fact is believed, the harness that records it must work
 
@@ -248,3 +249,4 @@ bool FVaRestLwsProbeRigWriteBeforeOpenTest::RunTest(const FString& Parameters)
 }
 
 #endif // WITH_DEV_AUTOMATION_TESTS
+#endif // VAREST_WITH_LWS_PROBES

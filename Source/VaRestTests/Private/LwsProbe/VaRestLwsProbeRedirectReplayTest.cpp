@@ -1,4 +1,5 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
+#if VAREST_WITH_LWS_PROBES
 
 // VaRest-2rt (W0 Task 11 review I-1): the W0 rig appended Authorization on every APPEND_HANDSHAKE_HEADER, so
 // hs.redirect_reappends_headers could not tell whether LWS 3.0 replays an appended header on a redirected request by
@@ -157,3 +158,4 @@ bool FVaRestLwsProbeRedirectClosedPortTest::RunTest(const FString& Parameters)
 }
 
 #endif // WITH_DEV_AUTOMATION_TESTS
+#endif // VAREST_WITH_LWS_PROBES

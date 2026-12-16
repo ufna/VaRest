@@ -288,7 +288,7 @@ bool FVaRestHttpPersistenceLifetimeTest::RunTest(const FString& Parameters)
 	const auto SendSnapshot = Ex.PersistenceGuard;
 	TestTrue(TEXT("waiting in actual limiter"), Ex.bInLimiterQueue);
 	TestEqual(TEXT("only blocker applied auth"), Auth->Calls, 1);
-	Rig.Client.SetBearerToken(TEXT("short-B"));
+	Rig.Client.SetBearerToken(TEXT("short-B"), true);
 	if (!TestEqual(TEXT("blocker really dispatched"), Rig.Fake->NumCalls(), 1)) { Rig.Client.CancelAll(); Rig.Drain(); return false; }
 	Rig.Fake->Complete(0, FVaRestFakeResponse::Text(200, TEXT("")));
 	if (!TestTrue(TEXT("B attempt launched"), PumpUntil([&Rig] { return Rig.Fake->NumCalls() == 2; }))) { Rig.Client.CancelAll(); Rig.Drain(); return false; }

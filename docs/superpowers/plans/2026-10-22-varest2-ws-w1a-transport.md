@@ -128,7 +128,7 @@ CLAUDE.md                                                       module row, free
 docs/superpowers/specs/2026-10-20-varest2-websocket-design.md   §1.2, §2.1, §2.2, §2.4, §2.5, §3.4, §6.3, §15, §16.2, §16.3, §18, D21, D24, §22.2 (T14)
 ```
 
-Task order: 1 module · 2 types · 3 seam, link, fake · 4 targets · 5 error strings · 6 service · 7 connect and the write path · 8 fragments, buffered amount, `Drained` · 9 close · 10 redirects · 11 connect deadline · 12 receive · 13 TLS · 14 coexistence and close-out. Tasks 1-6 are pure or LWS-only (no server); from Task 7 on, every integration test runs on ws and wss.
+Task order: 1 module / 2 types / 3 seam, link, fake / 4 targets / 5 error strings / 6 service / 7 connect and the write path / 8 fragments, buffered amount, `Drained` / 9 close / 10 redirects / 11 connect deadline / 12 receive / 13 TLS / 14 coexistence and close-out. Tasks 1-6 are pure or LWS-only (no server); from Task 7 on, every integration test runs on ws and wss.
 
 ---
 

@@ -44,6 +44,7 @@ private:
 	{
 		Unpublished,
 		RetainNetwork,
+		RetainIdentity,
 		RetainDetach,
 		Retire
 	};

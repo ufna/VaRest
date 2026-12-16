@@ -2,43 +2,103 @@
 
 #include "VaRestSocketPressureWirePeer.h"
 
-#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_LINUX
+#if WITH_DEV_AUTOMATION_TESTS && (PLATFORM_LINUX || PLATFORM_WINDOWS || PLATFORM_MAC)
 
-#include <arpa/inet.h>
+#include <chrono>
 #include <cerrno>
 #include <climits>
 #include <cstdio>
 #include <cstring>
+#if PLATFORM_WINDOWS
+#include "Windows/AllowWindowsPlatformTypes.h"
+THIRD_PARTY_INCLUDES_START
+#include <winsock2.h>
+#include <ws2tcpip.h>
+THIRD_PARTY_INCLUDES_END
+#include "Windows/HideWindowsPlatformTypes.h"
+#else
+#include <arpa/inet.h>
 #include <fcntl.h>
 #include <poll.h>
 #include <sys/socket.h>
-#include <time.h>
 #include <unistd.h>
+#endif
 
 namespace VaRestPressureWire
 {
 namespace
 {
 
+#if PLATFORM_WINDOWS
+int SocketError() { return WSAGetLastError(); }
+bool Interrupted() { return SocketError() == WSAEINTR; }
+bool WouldBlock() { return SocketError() == WSAEWOULDBLOCK; }
+void CloseSocket(FWireSocket Fd) { closesocket(Fd); }
+constexpr int SendFlags = 0;
+#else
+int SocketError() { return errno; }
+bool Interrupted() { return errno == EINTR; }
+bool WouldBlock() { return errno == EAGAIN || errno == EWOULDBLOCK; }
+void CloseSocket(FWireSocket Fd) { close(Fd); }
+#if PLATFORM_MAC
+constexpr int SendFlags = 0; // SO_NOSIGPIPE is set on each socket instead.
+#else
+constexpr int SendFlags = MSG_NOSIGNAL;
+#endif
+#endif
+
+// The worker owns its sockets. A loopback wake datagram interrupts its poll even
+// on Windows, where poll cannot wait on a pipe and socketpair is unavailable.
+bool MakeWakePair(FPeer& Peer)
+{
+#if PLATFORM_WINDOWS
+	Peer.WakeRead = socket(AF_INET, SOCK_DGRAM, 0);
+	Peer.WakeWrite = socket(AF_INET, SOCK_DGRAM, 0);
+	sockaddr_in Address{};
+	Address.sin_family = AF_INET;
+	Address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+	int Length = sizeof(Address);
+	auto* Addr = reinterpret_cast<sockaddr*>(&Address);
+	return Peer.WakeRead != NoSocket && Peer.WakeWrite != NoSocket &&
+		bind(Peer.WakeRead, Addr, Length) == 0 && getsockname(Peer.WakeRead, Addr, &Length) == 0 &&
+		connect(Peer.WakeWrite, Addr, Length) == 0;
+#else
+	int Pair[2];
+	if (socketpair(AF_UNIX, SOCK_STREAM, 0, Pair) != 0) return false;
+	Peer.WakeRead = Pair[0];
+	Peer.WakeWrite = Pair[1];
+	return true;
+#endif
+}
+
 void Fail(FPeer& Peer, EPeerFailure Failure)
 {
 	EPeerFailure Expected = EPeerFailure::None;
-	if (Peer.Failure.compare_exchange_strong(Expected, Failure, std::memory_order_acq_rel)) Peer.ErrorNumber.store(errno, std::memory_order_release);
+	if (Peer.Failure.compare_exchange_strong(Expected, Failure, std::memory_order_acq_rel)) Peer.ErrorNumber.store(SocketError(), std::memory_order_release);
 }
 
-bool Nonblocking(int Fd)
+bool Nonblocking(FWireSocket Fd)
 {
+#if PLATFORM_WINDOWS
+	u_long Enable = 1;
+	return ioctlsocket(Fd, FIONBIO, &Enable) == 0;
+#else
+#if PLATFORM_MAC
+	const int Enable = 1;
+	if (setsockopt(Fd, SOL_SOCKET, SO_NOSIGPIPE, &Enable, sizeof(Enable)) != 0) return false;
+#endif
 	const int Flags = fcntl(Fd, F_GETFL, 0);
 	return Flags >= 0 && fcntl(Fd, F_SETFL, Flags | O_NONBLOCK) == 0 && fcntl(Fd, F_SETFD, FD_CLOEXEC) == 0;
+#endif
 }
 
-void DrainWake(int Fd)
+void DrainWake(FWireSocket Fd)
 {
-	uint8_t Bytes[64];
+	char Bytes[64];
 	while (recv(Fd, Bytes, sizeof(Bytes), 0) > 0) {}
 }
 
-int Wait(FPeer& Peer, int Fd, short Events, double Until)
+int Wait(FPeer& Peer, FWireSocket Fd, short Events, double Until)
 {
 	for (;;)
 	{
@@ -47,8 +107,12 @@ int Wait(FPeer& Peer, int Fd, short Events, double Until)
 		if (Left <= 0.0) { Fail(Peer, EPeerFailure::Deadline); return -1; }
 		pollfd Fds[2]{{Fd, Events, 0}, {Peer.WakeRead, POLLIN, 0}};
 		const int Milliseconds = Left >= 1.0 ? 1000 : static_cast<int>(Left * 1000.0) + 1;
+#if PLATFORM_WINDOWS
+		const int Result = Fd == NoSocket ? WSAPoll(Fds + 1, 1, Milliseconds) : WSAPoll(Fds, 2, Milliseconds);
+#else
 		const int Result = poll(Fds, 2, Milliseconds);
-		if (Result < 0 && errno == EINTR) continue;
+#endif
+		if (Result < 0 && Interrupted()) continue;
 		if (Result < 0) { Fail(Peer, EPeerFailure::Poll); return -1; }
 		if (Fds[1].revents & POLLIN) DrainWake(Peer.WakeRead);
 		if (Peer.bStop.load(std::memory_order_acquire)) return 0;
@@ -58,16 +122,16 @@ int Wait(FPeer& Peer, int Fd, short Events, double Until)
 	}
 }
 
-bool SendAll(FPeer& Peer, int Fd, const uint8_t* Bytes, uint32_t Num, double Until)
+bool SendAll(FPeer& Peer, FWireSocket Fd, const uint8_t* Bytes, uint32_t Num, double Until)
 {
 	uint32_t Offset = 0;
 	while (Offset < Num && !Peer.bStop.load(std::memory_order_acquire))
 	{
 		if (NativeSeconds() >= Until) { Fail(Peer, EPeerFailure::Deadline); return false; }
-		const ssize_t Sent = send(Fd, Bytes + Offset, Num - Offset, MSG_NOSIGNAL);
+		const auto Sent = send(Fd, reinterpret_cast<const char*>(Bytes + Offset), Num - Offset, SendFlags);
 		if (Sent > 0) { Offset += static_cast<uint32_t>(Sent); Peer.ResponseBytes.store(Offset, std::memory_order_release); continue; }
-		if (Sent < 0 && errno == EINTR) continue;
-		if (Sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) { if (Wait(Peer, Fd, POLLOUT, Until) > 0) continue; return false; }
+		if (Sent < 0 && Interrupted()) continue;
+		if (Sent < 0 && WouldBlock()) { if (Wait(Peer, Fd, POLLOUT, Until) > 0) continue; return false; }
 		Fail(Peer, EPeerFailure::Write); return false;
 	}
 	return Offset == Num;
@@ -99,7 +163,7 @@ bool HasUpgradeToken(char* Value)
 	return false;
 }
 
-bool Handshake(FPeer& Peer, int Fd, double Until)
+bool Handshake(FPeer& Peer, FWireSocket Fd, double Until)
 {
 	uint32_t Used = 0;
 	for (;;)
@@ -107,7 +171,7 @@ bool Handshake(FPeer& Peer, int Fd, double Until)
 		if (Peer.bStop.load(std::memory_order_acquire)) return false;
 		if (NativeSeconds() >= Until) { Fail(Peer, EPeerFailure::Deadline); return false; }
 		if (Used == sizeof(Peer.Request) - 1) { Fail(Peer, EPeerFailure::Limit); return false; }
-		const ssize_t Got = recv(Fd, Peer.Request + Used, sizeof(Peer.Request) - 1 - Used, 0);
+		const auto Got = recv(Fd, Peer.Request + Used, int(sizeof(Peer.Request) - 1 - Used), 0);
 		if (Got > 0)
 		{
 			Used += static_cast<uint32_t>(Got); Peer.Request[Used] = 0;
@@ -115,8 +179,8 @@ bool Handshake(FPeer& Peer, int Fd, double Until)
 			if (std::strstr(Peer.Request, "\r\n\r\n")) break;
 			continue;
 		}
-		if (Got < 0 && errno == EINTR) continue;
-		if (Got < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) { if (Wait(Peer, Fd, POLLIN, Until) > 0) continue; return false; }
+		if (Got < 0 && Interrupted()) continue;
+		if (Got < 0 && WouldBlock()) { if (Wait(Peer, Fd, POLLIN, Until) > 0) continue; return false; }
 		Fail(Peer, EPeerFailure::Read); return false;
 	}
 	char Expected[160];
@@ -166,7 +230,7 @@ bool Handshake(FPeer& Peer, int Fd, double Until)
 	if (!Host || !Upgrade || !Connection || !Version || !Key) { Fail(Peer, EPeerFailure::Handshake); return false; }
 	Peer.bRequestReady.store(true, std::memory_order_release);
 	while (!Peer.bResponseReady.load(std::memory_order_acquire))
-		if (Wait(Peer, -1, 0, Until) <= 0) return false;
+		if (Wait(Peer, NoSocket, 0, Until) <= 0) return false;
 	if (Peer.ResponseLength == 0 || Peer.ResponseLength > sizeof(Peer.Response)) { Fail(Peer, EPeerFailure::Handshake); return false; }
 	return SendAll(Peer, Fd, reinterpret_cast<const uint8_t*>(Peer.Response), Peer.ResponseLength, Until);
 }
@@ -199,7 +263,7 @@ bool FinishCurrentFrame(const uint8_t* Bytes, uint32_t Num, uint32_t Offset, uin
 	return true;
 }
 
-void Exchange(FPeer& Peer, int Fd, double Until)
+void Exchange(FPeer& Peer, FWireSocket Fd, double Until)
 {
 	uint8_t Input[4110]{}, Control[127]{};
 	uint32_t Have = 0, ControlBytes = 0, ControlOffset = 0, TxBytes = 0, TxOffset = 0, Frames = 0;
@@ -216,17 +280,17 @@ void Exchange(FPeer& Peer, int Fd, double Until)
 		}
 		if (TxOffset < TxBytes)
 		{
-			const ssize_t Sent = send(Fd, Peer.Tx + TxOffset, TxBytes - TxOffset, MSG_NOSIGNAL);
+			const auto Sent = send(Fd, reinterpret_cast<const char*>(Peer.Tx + TxOffset), TxBytes - TxOffset, SendFlags);
 			if (Sent > 0) { TxOffset += static_cast<uint32_t>(Sent); Peer.TxSent.store(TxOffset, std::memory_order_release); }
-			else if (Sent < 0 && errno != EINTR && errno != EAGAIN && errno != EWOULDBLOCK) { Fail(Peer, EPeerFailure::Write); return; }
+			else if (Sent < 0 && !Interrupted() && !WouldBlock()) { Fail(Peer, EPeerFailure::Write); return; }
 		}
 		if (TxOffset == TxBytes && Command && Peer.TxCompleted.load(std::memory_order_relaxed) != Command)
 			Peer.TxCompleted.store(Command, std::memory_order_release);
 		if (TxOffset == TxBytes && ControlOffset < ControlBytes)
 		{
-			const ssize_t Sent = send(Fd, Control + ControlOffset, ControlBytes - ControlOffset, MSG_NOSIGNAL);
+			const auto Sent = send(Fd, reinterpret_cast<const char*>(Control + ControlOffset), ControlBytes - ControlOffset, SendFlags);
 			if (Sent > 0) ControlOffset += static_cast<uint32_t>(Sent);
-			else if (Sent < 0 && errno != EINTR && errno != EAGAIN && errno != EWOULDBLOCK) { Fail(Peer, EPeerFailure::Write); return; }
+			else if (Sent < 0 && !Interrupted() && !WouldBlock()) { Fail(Peer, EPeerFailure::Write); return; }
 			if (ControlOffset == ControlBytes)
 			{
 				if (Closing) { Peer.bCloseEchoed.store(true, std::memory_order_release); return; }
@@ -234,10 +298,10 @@ void Exchange(FPeer& Peer, int Fd, double Until)
 				ControlBytes = ControlOffset = 0;
 			}
 		}
-		const ssize_t Got = recv(Fd, Input + Have, sizeof(Input) - Have, 0);
+		const auto Got = recv(Fd, reinterpret_cast<char*>(Input + Have), int(sizeof(Input) - Have), 0);
 		if (Got > 0) Have += static_cast<uint32_t>(Got);
 		else if (Got == 0) { if (!Closing) Fail(Peer, EPeerFailure::Read); return; }
-		else if (errno != EINTR && errno != EAGAIN && errno != EWOULDBLOCK) { Fail(Peer, EPeerFailure::Read); return; }
+		else if (!Interrupted() && !WouldBlock()) { Fail(Peer, EPeerFailure::Read); return; }
 		while (Have >= 2)
 		{
 			const uint8_t Op = Input[0] & 15;
@@ -287,54 +351,54 @@ void Exchange(FPeer& Peer, int Fd, double Until)
 	}
 }
 
-void* Run(void* Argument)
+void Run(FPeer* Argument)
 {
-	FPeer& Peer = *static_cast<FPeer*>(Argument);
-	int Accepted = -1;
+	FPeer& Peer = *Argument;
+	FWireSocket Accepted = NoSocket;
 	const double HandshakeUntil = NativeSeconds() + 5.0;
 	while (!Peer.bStop.load(std::memory_order_acquire))
 	{
 		if (NativeSeconds() >= HandshakeUntil) { Fail(Peer, EPeerFailure::Deadline); break; }
 		sockaddr_in Address{}; socklen_t AddressBytes = sizeof(Address);
 		Accepted = accept(Peer.Listener, reinterpret_cast<sockaddr*>(&Address), &AddressBytes);
-		if (Accepted >= 0)
+		if (Accepted != NoSocket)
 		{
 			Peer.AcceptedTcp.store(1, std::memory_order_release);
 			if (Address.sin_family != AF_INET || ntohl(Address.sin_addr.s_addr) != INADDR_LOOPBACK || !Nonblocking(Accepted)) Fail(Peer, EPeerFailure::Accept);
 			break;
 		}
-		if (errno == EINTR) continue;
-		if (errno == EAGAIN || errno == EWOULDBLOCK) { if (Wait(Peer, Peer.Listener, POLLIN, HandshakeUntil) > 0) continue; break; }
+		if (Interrupted()) continue;
+		if (WouldBlock()) { if (Wait(Peer, Peer.Listener, POLLIN, HandshakeUntil) > 0) continue; break; }
 		Fail(Peer, EPeerFailure::Accept); break;
 	}
-	if (Accepted >= 0 && Peer.Failure.load(std::memory_order_acquire) == EPeerFailure::None && Handshake(Peer, Accepted, HandshakeUntil))
+	if (Accepted != NoSocket && Peer.Failure.load(std::memory_order_acquire) == EPeerFailure::None && Handshake(Peer, Accepted, HandshakeUntil))
 		Exchange(Peer, Accepted, NativeSeconds() + 120.0);
-	if (Accepted >= 0) close(Accepted);
-	if (Peer.Listener >= 0) close(Peer.Listener);
-	if (Peer.WakeRead >= 0) close(Peer.WakeRead);
+	if (Accepted != NoSocket) CloseSocket(Accepted);
+	if (Peer.Listener != NoSocket) CloseSocket(Peer.Listener);
+	if (Peer.WakeRead != NoSocket) CloseSocket(Peer.WakeRead);
 	Peer.bDone.store(true, std::memory_order_release);
-	return nullptr;
 }
 
 }
 
 double NativeSeconds()
 {
-	timespec Time{};
-	clock_gettime(CLOCK_MONOTONIC, &Time);
-	return static_cast<double>(Time.tv_sec) + static_cast<double>(Time.tv_nsec) / 1000000000.0;
+	return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
 bool StartPeer(FPeer& Peer, const char* Path)
 {
 	if (std::strlen(Path) >= sizeof(Peer.Path)) return false;
-	std::strcpy(Peer.Path, Path);
-	int Wake[2]{-1, -1};
+#if PLATFORM_WINDOWS
+	WSADATA Data{};
+	if (WSAStartup(MAKEWORD(2, 2), &Data) != 0) return false;
+	Peer.bWinsock = true;
+#endif
+	std::memcpy(Peer.Path, Path, std::strlen(Path) + 1);
 	Peer.Listener = socket(AF_INET, SOCK_STREAM, 0);
-	if (Peer.Listener < 0 || !Nonblocking(Peer.Listener) || socketpair(AF_UNIX, SOCK_STREAM, 0, Wake) != 0) { Fail(Peer, EPeerFailure::Setup); }
+	if (Peer.Listener == NoSocket || !Nonblocking(Peer.Listener) || !MakeWakePair(Peer)) { Fail(Peer, EPeerFailure::Setup); }
 	else
 	{
-		Peer.WakeRead = Wake[0]; Peer.WakeWrite = Wake[1];
 		sockaddr_in Address{}; Address.sin_family = AF_INET; Address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
 		socklen_t AddressBytes = sizeof(Address);
 		if (!Nonblocking(Peer.WakeRead) || !Nonblocking(Peer.WakeWrite)
@@ -345,29 +409,29 @@ bool StartPeer(FPeer& Peer, const char* Path)
 		{
 			Peer.Port = ntohs(Address.sin_port);
 			std::snprintf(Peer.Host, sizeof(Peer.Host), "127.0.0.1:%u", static_cast<unsigned>(Peer.Port));
-			const int Created = pthread_create(&Peer.Thread, nullptr, &Run, &Peer);
-			if (Created == 0) { Peer.bStarted = true; return true; }
-			Fail(Peer, EPeerFailure::Thread); Peer.ErrorNumber.store(Created, std::memory_order_release);
+			Peer.Thread = std::thread(&Run, &Peer);
+			Peer.bStarted = true;
+			return true;
 		}
 	}
 	// No worker exists on setup failure, so these descriptors still belong to this caller.
-	if (Peer.Listener >= 0) { close(Peer.Listener); Peer.Listener = -1; }
-	if (Peer.WakeRead >= 0) { close(Peer.WakeRead); Peer.WakeRead = -1; }
-	if (Peer.WakeWrite >= 0) { close(Peer.WakeWrite); Peer.WakeWrite = -1; }
+	if (Peer.Listener != NoSocket) { CloseSocket(Peer.Listener); Peer.Listener = NoSocket; }
+	if (Peer.WakeRead != NoSocket) { CloseSocket(Peer.WakeRead); Peer.WakeRead = NoSocket; }
+	if (Peer.WakeWrite != NoSocket) { CloseSocket(Peer.WakeWrite); Peer.WakeWrite = NoSocket; }
 	Peer.bDone.store(true, std::memory_order_release);
 	return false;
 }
 
 void WakePeer(FPeer& Peer)
 {
-	if (Peer.WakeWrite < 0 || Peer.bDone.load(std::memory_order_acquire)) return;
-	const uint8_t Byte = 1;
+	if (Peer.WakeWrite == NoSocket || Peer.bDone.load(std::memory_order_acquire)) return;
+	const char Byte = 1;
 	const double Until = NativeSeconds() + 0.1;
 	for (;;)
 	{
-		const ssize_t Wrote = send(Peer.WakeWrite, &Byte, 1, MSG_NOSIGNAL);
+		const auto Wrote = send(Peer.WakeWrite, &Byte, 1, SendFlags);
 		// EAGAIN already leaves a readable wake byte; other non-EINTR results also cover intentional peer exit.
-		if (Wrote >= 0 || errno != EINTR || Peer.bDone.load(std::memory_order_acquire)) return;
+		if (Wrote >= 0 || !Interrupted() || Peer.bDone.load(std::memory_order_acquire)) return;
 		if (NativeSeconds() >= Until) { Fail(Peer, EPeerFailure::Deadline); return; }
 	}
 }
@@ -384,11 +448,13 @@ void JoinPeer(FPeer& Peer)
 	if (Peer.bStarted && !Peer.bJoined)
 	{
 		CancelPeer(Peer);
-		const int Result = pthread_join(Peer.Thread, nullptr);
-		if (Result == 0) Peer.bJoined = true;
-		else { Fail(Peer, EPeerFailure::Thread); Peer.ErrorNumber.store(Result, std::memory_order_release); }
+		Peer.Thread.join();
+		Peer.bJoined = true;
 	}
-	if (Peer.WakeWrite >= 0) { close(Peer.WakeWrite); Peer.WakeWrite = -1; }
+	if (Peer.WakeWrite != NoSocket) { CloseSocket(Peer.WakeWrite); Peer.WakeWrite = NoSocket; }
+#if PLATFORM_WINDOWS
+	if (Peer.bWinsock) { WSACleanup(); Peer.bWinsock = false; }
+#endif
 }
 
 }

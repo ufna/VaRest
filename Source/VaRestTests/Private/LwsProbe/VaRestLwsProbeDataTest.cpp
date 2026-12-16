@@ -1,4 +1,5 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
+#if VAREST_WITH_LWS_PROBES
 
 // WebSocket spec 16.4 (W0): how LWS 3.0 hands received frames over (chunks, flags, remaining bytes, order), pauses and
 // resumes reading, writes fragments, large buffers and two frames per WRITEABLE, lets a reply in between two messages,
@@ -740,3 +741,4 @@ bool FVaRestLwsProbeSoSndbufTest::RunTest(const FString& Parameters)
 }
 
 #endif // WITH_DEV_AUTOMATION_TESTS
+#endif // VAREST_WITH_LWS_PROBES

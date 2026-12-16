@@ -9,12 +9,7 @@
 
 #include "VaRestHttpSettings.generated.h"
 
-class UVaRestApi;
-
-/**
- * Project defaults for every FVaRestClient (spec 5.5), read when a client is made. M3 holds what M3 reads; the rest of
- * spec 5.5 (retry, naming, cache and queue directories) arrives with M5. v1's UVaRestSettings stays in module VaRest.
- */
+/** New HTTP clients use these defaults. Hub clients also use the JSON field naming and storage paths below. */
 UCLASS(config = Engine, defaultconfig, meta = (DisplayName = "VaRest HTTP"))
 class VARESTHTTP_API UVaRestHttpSettings : public UDeveloperSettings
 {
@@ -64,12 +59,10 @@ public:
 	UPROPERTY(config, EditAnywhere, Category = "Requests", meta = (ClampMin = "0"))
 	int64 MaxJsonBytes = 32 * 1024 * 1024;
 
-	UPROPERTY(config, EditAnywhere, Category = "JSON")
+	/** Default for new Hub clients. Controls how USTRUCT fields are written to JSON. */
+	UPROPERTY(config, EditAnywhere, Category = "JSON", meta = (DisplayName = "Default JSON Field Naming",
+		ToolTip = "Sets how new Hub clients write USTRUCT fields to JSON.\nUserId becomes userId (Camel Case) or user_id (Snake Case).\nReads accept mixed naming. Explicit JSON keys stay unchanged.\nOverride per client with WithNaming or per request with Naming before Body."))
 	EVaRestJsonNaming Naming = EVaRestJsonNaming::CamelCase;
-
-	/** API assets loaded before game instances and explicitly included by the cook delegate. */
-	UPROPERTY(config, EditAnywhere, Category = "API Assets", meta = (Untracked))
-	TArray<TSoftObjectPtr<UVaRestApi>> Apis;
 
 	/** Relative to ProjectSavedDir exactly once. Absolute roots retain the native storage-root normalization. */
 	UPROPERTY(config, EditAnywhere, Category = "Storage")
@@ -79,29 +72,4 @@ public:
 	/** Explicit stable application profile; default PIE adds its own transient play-session partition. */
 	UPROPERTY(config, EditAnywhere, Category = "Storage")
 	FString StorageProfile = TEXT("Default");
-
-	/** Dynamic bridge admission counts. These are logical ownership/work limits, not process-RSS or latency promises. */
-	UPROPERTY(config, EditAnywhere, Category = "Dynamic Requests", meta = (ClampMin = "1", ClampMax = "256"))
-	int32 DynamicMaxPending = 64;
-	UPROPERTY(config, EditAnywhere, Category = "Dynamic Requests", meta = (ClampMin = "1", ClampMax = "256"))
-	int32 DynamicGlobalMaxPending = 256;
-	UPROPERTY(config, EditAnywhere, Category = "Dynamic Requests", meta = (ClampMin = "1"))
-	int64 DynamicMaxInputBytes = 32 * 1024 * 1024;
-	UPROPERTY(config, EditAnywhere, Category = "Dynamic Requests", meta = (ClampMin = "1"))
-	int64 DynamicMaxPendingInputBytes = 128 * 1024 * 1024;
-	/** Estimate-account admission allowance; actual DOM/allocator peak is a separate measurement. */
-	UPROPERTY(config, EditAnywhere, Category = "Dynamic Requests", meta = (ClampMin = "1"))
-	int64 DynamicParseAdmissionBytes = 128 * 1024 * 1024;
-	UPROPERTY(config, EditAnywhere, Category = "Dynamic Requests", meta = (ClampMin = "1"))
-	int64 DynamicMaxParseValues = 1000000;
-	UPROPERTY(config, EditAnywhere, Category = "Dynamic Requests", meta = (ClampMin = "1"))
-	int64 DynamicMaxParseWorkUnits = 8000000;
-	UPROPERTY(config, EditAnywhere, Category = "Dynamic Requests", meta = (ClampMin = "1"))
-	int64 DynamicMaxOutputBytes = 16 * 1024 * 1024;
-	UPROPERTY(config, EditAnywhere, Category = "Dynamic Requests", meta = (ClampMin = "1"))
-	int64 DynamicPendingOutputBytes = 128 * 1024 * 1024;
-	UPROPERTY(config, EditAnywhere, Category = "Dynamic Requests", meta = (ClampMin = "1"))
-	int64 DynamicMaxValues = 1000000;
-	UPROPERTY(config, EditAnywhere, Category = "Dynamic Requests", meta = (ClampMin = "1"))
-	int64 DynamicMaxWorkUnits = 8000000;
 };

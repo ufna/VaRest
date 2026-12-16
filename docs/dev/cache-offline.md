@@ -1,72 +1,44 @@
 # HTTP cache, durable offline queue and connectivity
 
-VaRest 2 caching and durable queueing are opt-in. Configure clients and send requests on the game thread. Keep the client alive for future queue replay and result subscriptions; a request handle is weak and does not provide that lifetime.
+Both features ship in every VaRest 2 package. Enable storage deliberately per service. Select eligible operations explicitly for offline delivery. This avoids saving unrelated responses and replaying unsafe writes.
 
-## Measured GT cost and disk-admission tradeoff
+## Configure a Hub client for the first login
 
-The Source438 Linux Editor measurements keep the policies above unchanged.
-Body-free queue normalization of an actual 65,536-byte record with 128 headers
-cost a median **0.562 / 4.489 / 35.461 ms on GT for 1 / 8 / 64 calls**. Each burst
-size used 31 samples after one excluded warm-up. These times sum only synchronous
-normalization calls; fixture preparation and assertions were outside timing.
-A burst can consume material GT time even when every record fits the cap.
-This is an observation, not a frame-time guarantee or a new limit.
-
-Two eligible warm disk keys hit 2/2 sequentially. With the first 112 MiB logical
-read reservation deliberately held under the 128 MiB executor budget, the second
-optional read refused: 1/2 hits and one labelled scripted fallback. This
-demonstrates the conservative admission tradeoff described in this guide, not a
-general workload hit rate or real-network measurement. The existing
-4097-control-intent batch cost **43.336 ms on GT**. Recovery trim of 4097 records
-submitted in 0.015989 ms and completed/drained in 66.310 ms; that interval includes
-IO, queueing and GT pumping, not pure disk-worker service time. Logical ownership
-returned to zero and owned test roots were removed.
-
-The queue's measured depth3/846 scanner units do not saturate the depth8/2048
-limits. Its 139,881 bytes of annotated additional backing do not measure full
-temporary allocation, RSS or 2 MiB saturation. No policy, default, numerical
-acceptance threshold or production optimization follows automatically. All seven
-cases passed with zero case/global errors and 641 retained warning lines; this
-finite Linux Editor result does not establish pristine output or other platforms.
-The development [passport](../passport/2026-11-04-varest2-development.md) records
-the producing version and build qualification. The separate quiet
-[JSON](../passport/2026-10-19-json-bench.md) and
-[HTTP](../passport/2026-10-21-http-request-path.md) passports were produced by
-Source436 binaries, not these Source438 test edits.
-
-## Configure a client
+**Use this example only for a new queue.** For pending writes, [restore the exported identity and check it before activation](using-varest.md#restore-an-authenticated-queue). An identity mismatch blocks the FIFO until the matching session returns. Subscribe to results before activation. Create the client on the game thread and retain it across calls. Set a stable storage profile on the Hub before creating its first client if the project needs multiple independent profiles. A default PIE host has a transient partition.
 
 ```cpp
 #include "VaRestAuth.h"
-#include "VaRestCache.h"
-#include "VaRestClient.h"
-#include "VaRestConnectivity.h"
-#include "VaRestJson.h"
-#include "VaRestOffline.h"
+#include "VaRestHub.h"
 
-auto Connectivity = FVaRestConnectivity::GetDefault();
-FVaRestCachePolicy CachePolicy = FVaRestCachePolicy::MemoryAndDisk();
-CachePolicy.DefaultTtlSeconds = 30;
-CachePolicy.bServeStaleOnError = true;
-FVaRestClient Api = FVaRestClient::Make(TEXT("https://api.example.com"));
-Api.WithConnectivity(Connectivity)
-   .WithAuth(FVaRestAuth::Bearer())
-   .WithCache(CachePolicy)
-   .WithOfflineQueue(TEXT("GameApi.Account42"));
-Api.SetBearerToken(TEXT("token supplied by the game")); // Replace from your login flow.
-Api.OnQueuedResult().AddLambda([](const FVaRestQueuedResult& Result)
+bool PrepareScoreQueue(UVaRestHub& Hub, FVaRestClient& Api,
+                       FStringView Account, FStringView Token, FString& Error)
 {
-    // Associate Result.QueueId with your nonsecret operation record.
-    // Result.Response.Body contains the raw replay response bytes.
-});
-Api.Post<void>(TEXT("/orders"))
-   .Body(FVaRestJson::Object().Set(TEXT("productId"), 42))
+    FString Name;
+    if (!Hub.MakeQueueName(TEXT("scores"), TEXT("prod"), Account, Name, Error))
+        return false;
+
+    Api.WithBearer(Token)
+       .WithCache(FVaRestCachePolicy::MemoryAndDisk())
+       .WithOfflineQueue(Name);
+    return Api.ActivateOfflineQueue(Error);
+}
+```
+
+The example assumes an existing client from that Hub and a valid signed-in token. Use an opaque stable account ID. The queue name includes service, profile, environment and account, with case-sensitive length-prefixed components. Never put a token in the queue name. On a restart, restore session identity before activating persisted authenticated work. See identity rules below.
+
+For a Hub client, selecting a new queue leaves it paused. Install credentials and subscribe to `OnQueuedResult()` before activation. A false result means admission failed. True with an empty error means the queue is registered. True with a busy error means the switch is pending while an old owner retires. Rechecking activation is safe. Pause with `PauseOfflineQueue(Error)` before logout and check its result. A standalone client registers immediately on `WithOfflineQueue`.
+
+```cpp
+Api.Post<void>(TEXT("/scores"))
+   .Body(FVaRestJson::Object().Set(TEXT("points"), 42))
    .Idempotent().QueueWhenOffline()
-   .OnQueued([](const FString& QueueId) { /* save the operation id */ })
+   .OnQueued([](const FString& QueueId) { /* persist the local operation ID */ })
    .Send();
 ```
 
-The example shows configuration inside an application-owned lifetime; retain `Api` beyond this startup block. The placeholder is not a credential to ship. A fresh bearer replacement does not restore a previous session identity merely because the token text or queue name matches. For same-account restart continuity, restore an unchanged trusted `ExportSession()` result using `ImportSession()`. The game owns secure storage of exported credentials; the queue does not persist them for you.
+Use this write only with server-side idempotency support. `OnQueued` confirms local admission. Later `OnQueuedResult()` reports the replay outcome and the raw response. The client must outlive those subscriptions.
+
+`Client.GetConnectivity()` returns the group responsible for that service. Hub clients start independently. Call `WithConnectivity(Hub.GetConnectivity().ToSharedRef())` on a live Hub to share its socket group deliberately. The Hub's own online signal describes that group alone.
 
 ## Cache policy and freshness
 
@@ -87,13 +59,13 @@ Strict nonnegative `max-age` takes precedence; invalid or conflicting repeated a
 - `must-revalidate` prevents offline stale use.
 - `bServeStaleOnError` permits Connection/Offline fallback, including a known-offline lookup. It does not hide Timeout, HTTP 4xx/5xx, Auth, Decode or Config failures, or override no-cache/must-revalidate.
 
-An unretainable replacement 200 or a failed best-effort write can leave an older retained generation available under its own freshness and opted-in stale policy. Mandatory no-store/Vary:* invalidation, explicit clear and capacity controls still apply.
+A replacement 200 with no-store or unsupported Vary invalidates the previous entry. Each conditional read observes its memory and shared disk revisions. A late 304 can satisfy its original caller but cannot roll back a replacement or restore an evicted entry. A failed best-effort disk write still requires normal recovery.
 
 A conditional wire 304 can return the captured representation as logical status 200 with `bFromCache=true`; its actual attempt still records 304. Allowed end-to-end metadata merges, excluding protected auth/session fields, Set-Cookie, hop-by-hop headers, Transfer-Encoding and stale Content-Length. GET length reflects retained bytes; HEAD preserves representation length. A 304 without a captured entry is an ordinary HTTP outcome.
 
 A 304 does **not** always renew TTL. A response without Cache-Control/Date/Age/Expires preserves parsed policy and its original age anchor, potentially requiring validation immediately again. Updates with unavailable inherited Cache-Control provenance or ambiguous/default-dependent policy can satisfy the current request while refusing future retention. Incomplete or invalid new age information retains a conservative old-age floor; entirely valid explicit Date/Age updates can replace it. A no-store 304 may satisfy the current request from captured bytes while invalidating stored copies. These conservative rules can cause extra validation or network misses.
 
-Stored bytes are decoded afresh for the request's result type, envelope and MaxJsonBytes limit. Identity/key are checked again before disk delivery and storage; account replacement strips old cache validators before dispatch. An old lookup may complete with fresh network bytes while declining retention after a generation/account change. A new resolved request can retain normally.
+Stored bytes are decoded afresh for the request's result type, envelope and MaxJsonBytes limit. Identity/key are checked again before disk delivery and storage; account replacement strips old cache validators before dispatch. A login change rejects a prior authenticated request before a new attempt or result delivery. A cache generation change can still allow a network response without retaining it. A new resolved request can retain normally.
 
 `ClearCache()` invalidates client memory immediately and schedules clearing the **currently configured** disk root/origin, even before its first lookup. Epochs and serial work prevent late writes/reads from undoing it. Mandatory invalidation and capacity maintenance can quarantine a namespace and retry on later access. Exhausting the bounded maintenance-intent account disables disk reuse for this process. A refused or failed clear is not a durable restart acknowledgment. Logout changes identity; it does not delete every account's stored data.
 
@@ -123,7 +95,7 @@ Replay selects the oldest live compatible client, retaining it only for the acti
 
 `FVaRestQueuedResult` contains QueueId, Tag, bSuccess, Response and Error. Successful raw replay bytes are in `Response.Body`; an error retains its existing response body. The current const-result adapter makes one owned response-buffer copy, outside the persistence executor's account. It is not a copy-free or total-memory guarantee.
 
-A scope mismatch retires the head as Auth; invalid origin/record as Config; expiry as Offline, without network. Connection/Offline retains the head and pauses replay; other final outcomes consume it. One FIFO runner starts the next item only after prior retirement. Reentrant admissions during load remain bounded and ordered behind older waiters. Load-to-admission handoff uses a bounded owned continuation only after the Load reservation releases; refusal makes storage unavailable without exposing partial recovery.
+An identity mismatch retains the head on disk, pauses replay and reports Auth with `bRetained`. A matching session change can resume replay with the same queue ID. Invalid origin or record fails with Config. Expiry reports Offline. These checks occur before network dispatch. Connection/Offline retains the head and pauses replay; other final outcomes consume it. One FIFO runner starts the next item only after prior retirement. Reentrant admissions during load remain bounded and ordered behind older waiters. Load-to-admission handoff uses a bounded owned continuation only after the Load reservation releases; refusal makes storage unavailable without exposing partial recovery.
 
 Replay is **at-least-once across crashes**. A crash after server success but before durable retirement can send the same operation again with the same key. No exactly-once remote execution is promised. QueueId is the durable link; `QueueReplayOf.OriginalRequestId` is zero in another process run rather than aliasing a reused numeric request id.
 
@@ -167,45 +139,34 @@ Offline probes default to 10 seconds and prefer eligible queue heads across ever
 
 `OnChanged()` is a narrow **synchronous GT observer** exception: state changes first; nested edges queue FIFO without recursive notification; final state reconciles probes. Request outcomes, OnQueued, OnQueuedResult and accepted Flush callbacks remain asynchronous relative to Send, Cancel, setters and connectivity transitions.
 
-## Configured API cook ownership
+## Historical performance observations
 
-`UVaRestHttpSettings::Apis` remains the configured soft API list. VaRest explicitly adds its API packages through ModifyCook, and normal-game startup loads and retains them before game instances. The array now uses standard `Untracked` metadata so importing its config does not create an independent engine startup cook root. This is an explicit enumeration policy, not a global NeverCook or a change to config values/runtime loading.
+Source438 measurements predate the native-only transition.
+Body-free queue normalization of an actual 65,536-byte record with 128 headers
+cost a median **0.562 / 4.489 / 35.461 ms on GT for 1 / 8 / 64 calls**. Each burst
+size used 31 samples after one excluded warm-up. These times sum only synchronous
+normalization calls; fixture preparation and assertions were outside timing.
+A burst can consume material GT time even when every record fits the cap.
+This is an observation, not a frame-time guarantee or a new limit.
 
-`Untracked` also omits that soft-reference edge from automatic asset-registry redirector/delete fixup. Runtime loading can follow an existing redirector; automatic settings maintenance after asset moves/deletion is not claimed equivalent. Keep the configured list current when reorganizing API assets.
+Two eligible warm disk keys hit 2/2 sequentially. With the first 112 MiB logical
+read reservation deliberately held under the 128 MiB executor budget, the second
+optional read refused: 1/2 hits and one labelled scripted fallback. This
+demonstrates the conservative admission tradeoff described in this guide, not a
+general workload hit rate or real-network measurement. The existing
+4097-control-intent batch cost **43.336 ms on GT**. Recovery trim of 4097 records
+submitted in 0.015989 ms and completed/drained in 66.310 ms; that interval includes
+IO, queueing and GT pumping, not pure disk-worker service time. Logical ownership
+returned to zero and owned test roots were removed.
 
-The metadata-corrected code399 settings-only packaged baseline now passes early FindObject, production ownership and default-options conversion before GEngine.Start with zero requests. The earlier code397 ModifyCook-removal control remains invalid: its four packages entered through StartupSoftObjectPath. New real controls use the same two maps/config/source assets: removing ModifyCook makes all four B packages absent from actual containers and cooked registry; removing runtime preload leaves all four present with the positive chunk hashes. Each normal Game then produces the intended early no-load failure71. Both source mutations are restored. Fresh normal build/restored positive remains required before full B acceptance.
-
-The settings-only B Linux Development sequence passes its normal positive, real ModifyCook-removal negative, independent runtime-preload-removal negative and restored positive. Current405 B again observes initial absence, production owner/FindObject/default conversion before GEngine.Start and zero requests with an unforced Game exit0; this finite B qualification does not establish Shipping B controls or other platforms.
-
-Actual authored endpoint A assets404 contain eight genuine native K2 nodes and correctly inherited API/default payload. Code405 passes three focused raw-body/native-opt-out/streaming regressions, ordinary prepared saved-Blueprint PIE with eight typed/raw/header/wire cases and normal EndPlayMap/Editor exit0, and a separately built/cooked Linux Development Game with the same eight cases and unforced exit0. The ordinary Linux Shipping producer22/0 and no-build cook/stage/archive also pass. Its packaged Game and strict peer perform all eight real requests and exit0 unforced, with every protected input unchanged. Ordinary Shipping logging is compiled out: typed/raw/header checks are inferred from matching native failure72/success0-after-eight exit control flow and wire evidence; individual CASE log messages are unavailable, and no logging override is used.
-
-Visible SDK/intentional warnings and older failed profiles remain recorded. Current Source409 packaged Development native scalar/array/map also passes three real requests: both types execute all six native operations, actual GC observes the same builder retaining its weak enum dependency with external strong owners0, and typed GT destruction precedes callbacks. Owned budgets reach0; explicit owned Root-registration retirement permits enum collection while plain shells remain, with the final three payload releases observed off GT. Omitting the Optional-only Leaf registration yields actual Config9 before HTTP/Game73/peer0; removing only that flag restores all three positives and unforced Game/peer0. Each interval preserves26164 inputs. Root aggregate43df1ad5 retains the exact evidence. Exact enum instance names are unobserved; positive pin markers alone do not prove necessity. The distinct production pin-omission control is still UNRUN, as are full held-worker/module-stop/G-COOKED-CLOSURE and other platforms. Shipping does not claim exact final native payload destruction. Reflected workers stay disabled. Source410 also fixes legacy URL-form fragment placement and OpenAPI same-source state preservation. Both fixes pass a fresh ordinary Linux Editor build and their two existing regression scenarios; Editor exits normally with only the two declared SDK metadata changes. Existing SDK/intentional warnings remain recorded. This does not qualify new Game/platform or full release behavior. Source411 also passes 133 JSON and two Linux LWS/DNS regressions, including the actual capped M7 fallback. Its unchanged-benchmark pilot misses the large-fixture speed gate, so typed decoding remains DOM by default. Source412 adds a narrow M7 budget fast path and a default-OFF Android provider route; its C#/UBT metadata check passes while C++/Android platform/lifecycle gates remain open. Source413 retains its normal build/135 regressions and finite required-pin omission/restored-positive interval; its under-load M7 pilot does not qualify adoption. Source414 retains five runtime passes and one failed held-worker interval. Source415 now qualifies the finite live-service held-worker case plus five regressions: two normal plugin actions exit0 and six actual Success/zero-error runtime gates, bound to Root proof 93a1819a. Source416 now passes its fresh four-action ordinary build and all 135 JSON/LWS/DNS regressions, with 13 actual warnings retained; native dc7c2ee0 and semantic bafac4b2 preserve their producing interval. Its single unchanged typed pilot c98546e9 passes native parity/int64/SAX/LLM0, with all 39,453 inputs unchanged, but observed small/large 1.176x/0.927x ratios miss >=1.5x under aggregate load 26.909 on 32 logical CPUs; no quiet or causal speed claim. Source417 now passes fresh two-action normal build (native0b9b9ec5), ordinary OpenApi+Compat16/0 (Root2f1c6306) and separate real public FactoryHeadless.SelectedPlan1/0 (Root43e8048c). Existing config and owned JSON/Content namespaces are checked unchanged/clean; warnings retained, no full O3/M6 acceptance. Source418 corrects terminal-dot URL directory slashes and required SocketIO invalid-namespace Config notification in four existing CPP files; new C++/regressions remain UNBUILT/UNRUN. Original-v1-authored Blueprint provenance work is separate VaRest-xsh.8, not established by the current-generated frozen fixture. Default DOM and Android OFF remain; whole closure/Goal stays OPEN. The earlier ColdSaved failures and failed-test default-Vulkan virtual-texture shutdown crash remain recorded; finite positives do not close whole Task14 or M5.
-
-## Trace and M5 integration freeze
-
-Started stays immediate, with actual cache policy and `bCacheLookupPending` during unresolved reads; snapshots show current state and Completed carries final CacheLookup and bFromCache independently. Cache hits have no transport attempt. Queued/stale/expiry notes before an attempt use the real RequestId and Attempt0, never an invented attempt. CacheStored means actual synchronous memory retention before Completed; best-effort disk writes neither delay successful delivery nor emit late request Notes. A disk-only stored response may have no CacheStored Note.
-
-`Completed.Response` adds final delivered status, separately gated/redacted headers, redacted effective URL/content type and a scalar body descriptor. BodyBytes is captured under the trace mask before decode consumes the body; it is independent of wire BytesDown. A wire304 may deliver200 with cached entity bytes and zero wire bytes. Memory describes a captured in-memory entity; Stream keeps unknown size (-1). A late sink that missed the scalar capture, a queued acknowledgement or a local completion with no response keeps unknown storage/size; absent response status is0. Empty cached EffectiveUrl remains empty. Cache/stale/304 delivered previews have no producer and remain unavailable; physical304 excerpts are not a substitute. No extra body copy is introduced.
-
-HTTP starts/ends/response excerpts carry public uint64 DispatchId from the existing captured uint32 dispatch serial (1..MAX_uint32). Pair physical events by RequestId+DispatchId, independently of Attempt and delivery order. Backlog/Discarded retain their promised response id; request/frame excerpts use0. The private generator and thirteen trace kinds remain unchanged.
-
-Durable replay request-body previews are disabled in O(1) before copy/preparation/announcement, including short secrets. Ordinary request and response excerpt/redactor behavior is unchanged. Cache/queue correctness does not require Inspector capture or body excerpts.
-
-The M5 consumer freeze preserves these exact names and fields:
-
-| Type / surface | Frozen spelling |
-| --- | --- |
-| `EVaRestCacheMode` | `None`, `Memory`, `MemoryAndDisk` |
-| `FVaRestCachePolicy` | `Mode: EVaRestCacheMode`, `MemoryBytes: int64`, `DiskBytes: int64`, `DefaultTtlSeconds: double`, `bServeStaleOnError: bool`; `Memory()`, `MemoryAndDisk()` |
-| `FVaRestOfflinePolicy` | `MaxQueued: int32`, `MaxAgeSeconds: double`, `MaxItemBytes: int64`, `MaxBodyBytes: int64` |
-| `FVaRestQueuedResult` (plain C++) | `QueueId: FString`, `Tag: FName`, `bSuccess: bool`, `Response: FVaRestResponse`, `Error: FVaRestError` |
-| Builder | `Body`, `Cache`, `NoCache`, `QueueWhenOffline`, `OnQueued`, `Idempotent`, `Send` |
-| Client | `Make`, `Post`, `WithAuth`, `SetBearerToken`, `WithCache`, `ClearCache`, `WithOfflineQueue`, `GetQueuedCount`, `FlushQueue`, `OnQueuedResult`, `WithConnectivity`, `WithHealthUrl`, `WithStorageDirectories` |
-| Optional auth contract | `GetIdentity`, `GetIdentityContractName`, existing `GetAuthName` semantics |
-
-M5 supplies reflected Hub/config wrappers, a reflected queued-result wrapper around the plain C++ response, asset-path default queue naming with explicit account isolation policy, endpoint `bQueueWhenOffline`, per-Hub connectivity/ScopeId and settings directory exposure. It preserves runtime readback and OnQueuedResult semantics, and implements Deinitialize cancellation plus asynchronous flush with false-admission handling. It consumes this one queue implementation.
-
-
-### Source300 continuation evidence
-
-The matching Source299 plugin build passed; ordinary wire diagnostics exposed a signed-short default header-pool overflow before TCP and an extensionless empty-frame suppression after Open. Source300 corrects those two private-LWS source paths and selects fresh archive006. Independent finite source reviews pass; private-C rebuild, matching plugin link and actual wire acceptance are pending. No test deadline/threshold or Host/native ownership gate is relaxed; whole release remains open.
+The queue's measured depth3/846 scanner units do not saturate the depth8/2048
+limits. Its 139,881 bytes of annotated additional backing do not measure full
+temporary allocation, RSS or 2 MiB saturation. No policy, default, numerical
+acceptance threshold or production optimization follows automatically. All seven
+cases passed with zero case/global errors and 641 retained warning lines; this
+finite Linux Editor result does not establish pristine output or other platforms.
+The development [passport](../passport/2026-11-04-varest2-development.md) records
+the producing version and build qualification. The separate quiet
+[JSON](../passport/2026-10-19-json-bench.md) and
+[HTTP](../passport/2026-10-21-http-request-path.md) passports were produced by
+Source436 binaries, not these Source438 test edits.

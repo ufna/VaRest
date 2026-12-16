@@ -4,7 +4,6 @@
 
 #include "Misc/ScopeRWLock.h"
 #include "Misc/StringBuilder.h"
-#include "StructUtils/UserDefinedStruct.h"
 #include "UObject/EnumProperty.h"
 #include "UObject/ObjectKey.h"
 #include "UObject/Package.h"
@@ -243,7 +242,6 @@ FFieldMapRef Build(const UScriptStruct* Struct, EVaRestJsonNaming Naming, const 
 		Map->Error = FString::Printf(TEXT("%s: %s"), *Struct->GetPathName(), *TypeRules->Error);
 		return Map;
 	}
-	Rules.WarnIfMissing(Struct);
 	for (const TPair<FName, FString>& Rename : StructRenames)
 	{
 		if (!FindFProperty<FProperty>(Struct, Rename.Key))
@@ -256,7 +254,7 @@ FFieldMapRef Build(const UScriptStruct* Struct, EVaRestJsonNaming Naming, const 
 	{
 		const FProperty* Property = *It;
 		// The flags FJsonObjectConverter skips by default (JsonObjectConverter.cpp:406-410), plus editor-only data:
-		// such a field exists in PIE and not in a cooked game, the divergence spec 2.4 rules out for BP struct names
+		// such a field exists in PIE and not in a cooked game
 		if (Property->HasAnyPropertyFlags(CPF_Deprecated | CPF_Transient | CPF_EditorOnly))
 		{
 			continue;
@@ -268,9 +266,8 @@ FFieldMapRef Build(const UScriptStruct* Struct, EVaRestJsonNaming Naming, const 
 			continue;
 		}
 		const bool bBool = Property->IsA<FBoolProperty>();
-		const FGuid Guid = TypeRules ? FieldGuid(Struct, Property) : FGuid();
-		const FVaRestJsonFieldRule* Rule = TypeRules && Guid.IsValid()
-											   ? TypeRules->Fields.FindByPredicate([&](const FVaRestJsonFieldRule& Candidate) { return Candidate.Field == Guid; })
+		const FVaRestJsonFieldRule* Rule = TypeRules
+											   ? TypeRules->Fields.FindByPredicate([&](const FVaRestJsonFieldRule& Candidate) { return Candidate.Field == Property->GetFName(); })
 											   : nullptr;
 		if (Rule && Rule->Presence == EVaRestJsonPresence::Ignore)
 		{
@@ -305,7 +302,7 @@ FFieldMapRef Build(const UScriptStruct* Struct, EVaRestJsonNaming Naming, const 
 #if WITH_CASE_PRESERVING_NAME
 		// Only this editor sees both casings of a field's FName. Warned only where the casing changes the key: every
 		// policy but AsIs turns ID, Id and id into one spelling, so a field id is news only under AsIs.
-		if (!Renamed && !Struct->IsA<UUserDefinedStruct>())
+		if (!Renamed)
 		{
 			const FString Declared = Property->GetName();
 			TStringBuilder<128> ComparisonSpelling;
@@ -324,7 +321,7 @@ FFieldMapRef Build(const UScriptStruct* Struct, EVaRestJsonNaming Naming, const 
 				}
 				else
 				{
-					// Authored is the declared spelling; an editor module claimed the letters first (Blueprint's
+					// Authored is the declared spelling; an editor module claimed the letters first (for instance,
 					// "softobject", EdGraphSchema_K2.cpp:616). A packaged game lacks that module but may have another.
 					const FString PackagedKey = ApplyNaming(Comparison, bBool, Naming);
 					if (!PackagedKey.Equals(JsonName, ESearchCase::CaseSensitive))
@@ -380,21 +377,6 @@ FFieldMapRef GetFieldMap(const UScriptStruct* Struct, EVaRestJsonNaming Naming,
 	}
 	Shared.Maps.Add(Key, Built);
 	return Built;
-}
-
-FGuid FieldGuid(const UScriptStruct* Struct, const FProperty* Property)
-{
-	if (Struct->ArePropertyGuidsAvailable())
-	{
-		return Struct->FindPropertyGuidFromName(Property->GetFName());
-	}
-	const FString Name = Property->GetName();
-	FGuid Guid;
-	if (Name.Len() > 33 && Name[Name.Len() - 33] == TEXT('_'))
-	{
-		FGuid::ParseExact(Name.Right(32), EGuidFormats::Digits, Guid);
-	}
-	return Guid;
 }
 
 const FVaRestJsonEnumRule* FindEnumRule(const UEnum* Enum, int64 Value, const FVaRestJsonRuleSnapshot& Rules)
@@ -525,7 +507,7 @@ int32 FFieldMap::Match(FUtf8StringView Key, uint32 KeyHash, FUtf8Scratch& Scratc
 		if (Found != INDEX_NONE && Fields[Found].Property->IsA<FBoolProperty>())
 		{
 			// Only a field whose b the policy dropped: a bool named Old does not answer to "bold". The spelling is the
-			// one ApplyNaming saw (AuthoredFieldName; a Blueprint name's GUID suffix never touches its first characters).
+			// one ApplyNaming saw (AuthoredFieldName).
 			TStringBuilder<128> PropertyName;
 			NamesPrivate::AppendAuthoredSpelling(Fields[Found].Property->GetFName(), PropertyName);
 			if (NamesPrivate::HasBoolPrefix(PropertyName.ToView()))
@@ -538,33 +520,8 @@ int32 FFieldMap::Match(FUtf8StringView Key, uint32 KeyHash, FUtf8Scratch& Scratc
 	return INDEX_NONE;
 }
 
-FString StripGuidSuffix(const FString& PropertyName)
-{
-	// UUserDefinedStruct::GetAuthoredNameForField, cooked branch (UserDefinedStruct.cpp:300-313), line for line
-	const int32 GuidStrLen = 32;
-	const int32 MinimalPostfixLen = GuidStrLen + 3;
-	if (PropertyName.Len() > MinimalPostfixLen)
-	{
-		const FString DisplayName = PropertyName.LeftChop(GuidStrLen + 1);
-		int32 FirstCharToRemove = -1;
-		if (DisplayName.FindLastChar(TCHAR('_'), FirstCharToRemove) && FirstCharToRemove > 0)
-		{
-			return DisplayName.Mid(0, FirstCharToRemove);
-		}
-	}
-	return PropertyName;
-}
-
 FString AuthoredFieldName(const UScriptStruct* Owner, const FProperty* Property)
 {
-	// Never Property->GetAuthoredName(): for a Blueprint struct it is the editor-only friendly name in editor builds
-	// (UserDefinedStruct.cpp:289-298) and the stripped name in cooked ones, so PIE and a packaged game would write
-	// different JSON (spec 2.4). The cooked algorithm runs everywhere instead. Its names carry a GUID, so only one
-	// casing of them exists and GetName() is the packaged game's spelling.
-	if (Owner && Owner->IsA<UUserDefinedStruct>())
-	{
-		return StripGuidSuffix(Property->GetName());
-	}
 	// The engine's casing for an engine name (every build has it), else the declared casing
 	TStringBuilder<128> Spelling;
 	NamesPrivate::AppendAuthoredSpelling(Property->GetFName(), Spelling);

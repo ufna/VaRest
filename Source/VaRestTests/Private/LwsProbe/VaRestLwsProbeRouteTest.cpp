@@ -1,4 +1,5 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
+#if VAREST_WITH_LWS_PROBES
 #include "VaRestLwsProbe.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "HAL/FileManager.h"
@@ -372,3 +373,4 @@ bool FVaRestRouteUnknownTokenTest::RunTest(const FString& Parameters)
 }
 
 #endif
+#endif // VAREST_WITH_LWS_PROBES

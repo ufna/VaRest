@@ -16,7 +16,7 @@ void FRequestSpecAccess::QueueManagedRefusal(FNativeInputBorrow&& Sender, FName 
 	const auto Control = Spec.State->GetManagedLifetime().Control;
 	Spec.NativeRefusalReason = Reason;
 	auto Notification = Sender.ForkBeforePublication();
-	auto Worker = Spec.bOnHttpThread && Spec.Handler && !Spec.Handler->RequiresGameThreadDelivery() ? Sender.ForkBeforePublication() : FNativeInputBorrow();
+	auto Worker = Spec.bOnHttpThread && Spec.Handler ? Sender.ForkBeforePublication() : FNativeInputBorrow();
 	const bool bReadyLive = Sender.PublishReady();
 	Sender.Finish(!bReadyLive);
 	Sender.Reset(); // all remaining payload access belongs to existing borrows and the Control-owned whole node
@@ -37,25 +37,8 @@ void FRequestSpecAccess::QueueManagedRefusal(FNativeInputBorrow&& Sender, FName 
 		Failed.Error.Message = Owned.NativeRefusalReason == TEXT("ClientClosed")
 			? TEXT("The managed client is closed; this request was not admitted")
 			: TEXT("Managed request capacity is exhausted; this request was not admitted");
-		if (Owned.Handler->GetCompletionPolicy()==EResultCompletionPolicy::LaterFrame)
-		{
-			TUniqueFunction<void()> Deliver=[Borrow=MoveTemp(Held),Control,Tags]() mutable {
-				auto& Input=Borrow.Get();
-				if (!Control->IsStopped() && !FClientState::IsShuttingDown() && Input.Handler &&
-					(!Input.bHasOwner || Input.Owner.IsValid()))
-				{
-					VAREST_LLM_SCOPE_SENDER(Tags);
-					Input.Handler->Finalize(*Input.NativeRefusalFinish);
-					if (!Control->IsStopped() && !FClientState::IsShuttingDown() && (!Input.bHasOwner || Input.Owner.IsValid())) Input.Handler->Deliver(*Input.NativeRefusalFinish);
-				}
-				Input.Handler.Reset();Input.NativeRefusalFinish.Reset();
-			};
-			// The same preborrowed whole input is now owned by the reserved GTK frame, including suppression/drop.
-			Owned.Handler->DeferCompletionOnGT(Deliver);
-			return;
-		}
 		// No exchange or resolved URL exists. Do not consult current configuration or expose an unadmitted raw path.
-		if (!Owned.bOnHttpThread || Owned.Handler->RequiresGameThreadDelivery())
+		if (!Owned.bOnHttpThread)
 		{
 			{
 				VAREST_LLM_SCOPE_SENDER(Tags);
@@ -118,7 +101,7 @@ FVaRestRequestHandle FRequestSpecAccess::SendManaged(TUniquePtr<FRequestSpec>&& 
 	auto& Input = Claim.Input();
 	Payload->Exchange = MakeShared<FVaRestExchange, ESPMode::ThreadSafe>();
 	auto& Ex = Internals(*Payload->Exchange);
-	Payload->SendConfig = Input.State->SnapshotForSend(Ex.QueueCapture, Input.bQueueWhenOffline);
+	Payload->SendConfig = Input.State->SnapshotForSend(Ex.QueueCapture, Input.bQueueWhenOffline, Ex.Login);
 	Ex.Managed = Payload->Reference();
 	Ex.RequestId = Input.PresetRequestId != 0 ? Input.PresetRequestId : FVaRestTrace::NewRequestId();
 	Ex.ClientId = Input.State->GetClientId();
@@ -131,24 +114,14 @@ FVaRestRequestHandle FRequestSpecAccess::SendManaged(TUniquePtr<FRequestSpec>&& 
 	if (Control->IsStopped())
 		return Handle; // all EXISTING authorities settle native discarded; no late Enter/notification/service lookup
 	if (IsInGameThread())
-		EnterManaged(MoveTemp(Handoff), true);
+		EnterManaged(MoveTemp(Handoff));
 	else
-		UE::Tasks::Launch(TEXT("VaRest.ManagedEnter"), [Entering = MoveTemp(Handoff)]() mutable { EnterManaged(MoveTemp(Entering), false); }, UE::Tasks::ETaskPriority::Normal, UE::Tasks::EExtendedTaskPriority::GameThreadNormalPri);
+		UE::Tasks::Launch(TEXT("VaRest.ManagedEnter"), [Entering = MoveTemp(Handoff)]() mutable { EnterManaged(MoveTemp(Entering)); }, UE::Tasks::ETaskPriority::Normal, UE::Tasks::EExtendedTaskPriority::GameThreadNormalPri);
 	// No payload/registration/reference dereference after publishing Enter: GT may already have completed/reclaimed it.
 	return Handle;
 }
 
-void FRequestSpecAccess::EnterManaged(FNativeLogicalTailLease&& Handoff, FNativeLogicalTailLease&& Completion,
-	FNativeLogicalTailLease&& DeliveryWorker, bool bSentOnGT)
-{
-	check(IsInGameThread() && Handoff.IsHeld());
-	auto* Payload = Handoff.ManagedPayloadOnGT();
-	check(Payload);
-	Payload->ParkCompletionOnGT(MoveTemp(Completion), MoveTemp(DeliveryWorker));
-	EnterManaged(MoveTemp(Handoff), bSentOnGT);
-}
-
-void FRequestSpecAccess::EnterManaged(FNativeLogicalTailLease&& Handoff, bool bSentOnGT)
+void FRequestSpecAccess::EnterManaged(FNativeLogicalTailLease&& Handoff)
 {
 	check(IsInGameThread() && Handoff.IsHeld());
 	const auto Control = Handoff.Reference().Control;
@@ -158,7 +131,6 @@ void FRequestSpecAccess::EnterManaged(FNativeLogicalTailLease&& Handoff, bool bS
 		return;
 	const auto Entering = Payload->Exchange.ToSharedRef();
 	auto& Ex = Internals(*Entering);
-	Ex.bSentOnGameThread = bSentOnGT;
 	if (Ex.State->GetManagedLifetime().Gate->IsClosed())
 	{
 		Ex.CancelReason = EVaRestCancelReason::User;

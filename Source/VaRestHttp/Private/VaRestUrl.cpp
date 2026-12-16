@@ -512,7 +512,7 @@ void VaRest::Http::AddQueryValues(TArray<TPair<FString, FString>>& Query, FStrin
 		return;
 	}
 	// Review M2: each value is encoded on its own and the delimiter is written literally (RFC 6570 form expansion,
-	// OpenAPI 3 style=form explode=false), so ["a,b","c"] is "a%2Cb,c", not the ambiguous "a%2Cb%2Cc". The pair type has
+	// comma-separated values), so ["a,b","c"] is "a%2Cb,c", not the ambiguous "a%2Cb%2Cc". The pair type has
 	// no room for a flag, so every value after the first is a pair whose key is a marker (see CsvMarker); values are
 	// stored as given.
 	const TCHAR Marker = Style == EVaRestQueryStyle::Csv ? UrlPrivate::CsvMarker : Style == EVaRestQueryStyle::Ssv ? UrlPrivate::SsvMarker : UrlPrivate::PipesMarker;
@@ -553,4 +553,3 @@ bool VaRest::Http::IsValidHeaderValue(FStringView Value)
 	}
 	return true;
 }
-

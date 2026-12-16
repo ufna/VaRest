@@ -2,7 +2,6 @@
 
 #include "VaRestInspector.h"
 #include "VaRestInspectorExportService.h"
-#include "VaRestInspectorExportAction.h"
 #include "VaRestInspectorConsole.h"
 
 #include "CoreGlobals.h"
@@ -228,7 +227,7 @@ public:
  FVaRestInspectorExportTask ExportHar(FString Path,const FVaRestInspectorExportOptions& Options) override
  { return VaRest::Inspector::Export::BeginOnGT(*this,MoveTemp(Path),Options); }
 private:
- void StopExports() { VaRest::Inspector::Console::StopOnGT(); UVaRestInspectorExportAction::ShutdownAllOnGT(); VaRest::Inspector::Export::StopOnGT(); }
+ void StopExports() { VaRest::Inspector::Console::StopOnGT(); VaRest::Inspector::Export::StopOnGT(); }
  FDelegateHandle ExportPreExit;
  FVaRestInspectorChanged Changed;
 #if VAREST_WITH_INSPECTOR

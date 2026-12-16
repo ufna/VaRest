@@ -37,6 +37,8 @@ not an integer or is out of its range 400 ({"error", "name", ...}); each closes 
   ANY  /redirect?to=<path>  302 to that path, with a JSON body of its own ({"redirect": "body-must-not-leak"}) that a
                             client following the redirect must never deliver
   ANY  /headers/set?<Name>=<Value>&...        200 {} with each pair as a response header
+  GET  /profile             demo player DTO for the typed match flow
+  POST /matches             201 for the expected typed projection, 422 on mismatch
   GET  /json/profile        the FVaRestHttpTestProfile fixture (camelCase keys; an id above 2^53; no "score")
   ANY  /slowread?chunk=N&interval_ms=M        reads the request body N bytes at a time, M ms apart (TCP backpressure
                             slows the client's upload, so upload progress can be watched), then {"received": bytes}
@@ -355,6 +357,19 @@ def route_profile(h, match):
     h.send_json(200, PROFILE)
 
 
+def route_demo_profile(h, match):
+    h.send_json(200, {"displayName": "Alex Demo", "level": 27, "online": True})
+
+
+def route_demo_match(h, match):
+    value = read_json(h)
+    expected = {"map": "Alex Demo", "maxPlayers": 27, "ranked": True}
+    if value != expected or type(value["maxPlayers"]) is not int or type(value["ranked"]) is not bool:
+        h.send_json(422, {"error": "expected map, maxPlayers and ranked from profile"})
+        return
+    h.send_json(201, {"id": "match-42", "status": "Waiting", "players": value["maxPlayers"]})
+
+
 def fixture_path(name):
     """The file /fixture/<name> may serve, or None (review M3): a plain file directly in FIXTURES_DIR, never through a
     symlink, "..", an absolute name or a separator"""
@@ -571,6 +586,8 @@ ROUTES = [
     (("GET",), r"/chunked", route_chunked),
     (ANY, r"/redirect", route_redirect),
     (ANY, r"/headers/set", route_headers_set),
+    (("GET",), r"/profile", route_demo_profile),
+    (("POST",), r"/matches", route_demo_match),
     (("GET",), r"/json/profile", route_profile),
     (("GET",), r"/fixture/([A-Za-z0-9_.-]+)", route_fixture),
     (ANY, r"/retry-after/(\d+)", route_retry_after),

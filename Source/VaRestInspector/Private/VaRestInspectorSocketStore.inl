@@ -52,10 +52,10 @@ void FStore::VisitSocketAttempts(const void* Source,TFunctionRef<void(const FVaR
  const auto& Row=*static_cast<const FRow*>(Source);
  for (int32 I=0;I<Row.NumSocketAttempts;++I) { FPacketFixed Fallback[3]; const auto View=SocketAttemptView(Row.SocketAttempts[I]->Value,Row.Key.Id,Fallback); Visitor(View); }
 }
-void FStore::VisitSocketFrames(const void* Source,TFunctionRef<void(const FVaRestInspectorSocketFrameView&)> Visitor)
+void FStore::VisitSocketFrames(const void* Source,TFunctionRef<void(const FVaRestInspectorSocketFrameView&)> Visitor,bool bNewestFirst)
 {
  const auto& Row=*static_cast<const FRow*>(Source);
- for (int32 I=0;I<Row.SocketFrames.Num();++I) { FPacketFixed Fallback; const auto View=SocketFrameView(Row.SocketFrames.At(I),Row.Key.Id,Fallback); Visitor(View); }
+ for (int32 I=0;I<Row.SocketFrames.Num();++I) { FPacketFixed Fallback; const auto View=SocketFrameView(Row.SocketFrames.At(bNewestFirst ? Row.SocketFrames.Num()-1-I : I),Row.Key.Id,Fallback); Visitor(View); }
 }
 void FStore::VisitSocketChannels(const void* Source,TFunctionRef<void(const FVaRestInspectorPacketView&)> Visitor)
 {
@@ -112,7 +112,7 @@ bool FStore::ApplySocketFrame(FRow& Row,FPacket& Packet)
  const FPacketFixed Fixed=Packet.Fixed(); const auto& S=Fixed.Scalars;
  if (!S.FrameId || S.SocketBytes<0) { Increment(State.ContractViolations); return false; }
  if (IsKeyRetained(FRowKey(ERowKeyKind::SocketFrame,S.FrameId))) return true;
- for (int32 I=Row.SocketFrames.Num()-1;I>=0;--I) if (Row.SocketFrames.At(I).Id==S.FrameId) return true;
+ if (Row.SocketFrames.Contains(S.FrameId)) return true;
  const auto Omit=[&] { AddObservation(Row.Value.SocketFramesOmitted,1,Row.Value.bCountersSaturated); AddObservation(State.MetadataOmitted,1,State.bLossCountersSaturated); RetainKey(FRowKey(ERowKeyKind::SocketFrame,S.FrameId),nullptr,false,Row.Value.ScopeId,Row.Value.bContextKnown); return false; };
  if (S.SocketDirection==EVaRestTraceSocketDirection::In) { AddObservation(Row.Value.SocketFramesIn,1,Row.Value.bCountersSaturated); AddObservation(Row.Value.WireBytesDown,uint64(S.SocketBytes),Row.Value.bCountersSaturated); }
  else { AddObservation(Row.Value.SocketFramesOut,1,Row.Value.bCountersSaturated); AddObservation(Row.Value.WireBytesUp,uint64(S.SocketBytes),Row.Value.bCountersSaturated); }
@@ -131,8 +131,8 @@ bool FStore::ApplySocketFrame(FRow& Row,FPacket& Packet)
    break;
   }
  }
- auto* Slot=Row.SocketFrames.Add(Budget,Limits.MaxFramesPerSocket); if (!Slot) return Omit();
- Slot->Id=S.FrameId; Slot->AttemptId=S.SocketAttemptId; Slot->Seq=Fixed.Header.Seq; Slot->Time=Fixed.Header.Time; Slot->Bytes=S.SocketBytes; Slot->Direction=S.SocketDirection; Slot->Kind=S.SocketFrameKind;
+ auto* Slot=Row.SocketFrames.Add(Budget,Limits.MaxFramesPerSocket,S.FrameId); if (!Slot) return Omit();
+ Slot->AttemptId=S.SocketAttemptId; Slot->Seq=Fixed.Header.Seq; Slot->Time=Fixed.Header.Time; Slot->Bytes=S.SocketBytes; Slot->Direction=S.SocketDirection; Slot->Kind=S.SocketFrameKind;
  Slot->State=SocketExcerptState(S);
  if (Full && FStorePacketOwner::TryTake(Packet,Budget,Budget->Lifetime->Allocator,Slot->Metadata))
  { if (Fixed.Header.bMetadataOmitted && !S.bExcerptPending) Slot->State=EVaRestInspectorDetailState::MetadataOmitted; }
@@ -169,7 +169,7 @@ bool FStore::ApplySocketAttempt(FRow& Row,FPacket& Packet)
   Row.Value.SocketState=TEXT("Connecting"); Row.Value.bPinned=true; Row.Value.EndState=EVaRestInspectorEndState::InFlight; Row.Value.bSocketReady=false; break;
  case EVaRestTraceSocketAttemptPhase::Open:
   if (!Slot->HasOpened) { Slot->HasOpened=true; Slot->OpenedAt=SourceTimeKnown ? Fixed.Header.Time : -1; Slot->ConnectMs=S.SocketConnectMs; TakePacket(Row,Packet,Slot->Opened); }
-  Row.Value.SocketState=TEXT("Connected"); Row.Value.bPinned=true; Row.Value.bSocketReady=Row.Value.SocketProtocol!=TEXT("sio") && Row.Value.SocketProtocol!=TEXT("SocketIO"); Row.Value.EndState=EVaRestInspectorEndState::InFlight; Row.Value.FinalStatus=101; Row.Value.SocketFailure=NAME_None; break;
+  Row.Value.SocketState=TEXT("Connected"); Row.Value.bPinned=true; Row.Value.bSocketReady=Row.Value.SocketProtocol!=TEXT("sio") && Row.Value.SocketProtocol!=TEXT("SocketIO"); Row.Value.EndState=EVaRestInspectorEndState::InFlight; Row.Value.FinalStatus=Row.Value.SocketProtocol==TEXT("WebRTC") ? 0 : 101; Row.Value.SocketFailure=NAME_None; break;
  case EVaRestTraceSocketAttemptPhase::Closed:
   if (!Slot->HasClosed)
   {
@@ -181,7 +181,11 @@ bool FStore::ApplySocketAttempt(FRow& Row,FPacket& Packet)
   }
   Row.Value.SocketState=S.bSocketReconnect ? FName(TEXT("Reconnecting")) : S.bSocketGaveUp ? FName(TEXT("GaveUp")) : FName(TEXT("Closed"));
   Row.Value.bPinned=S.bSocketReconnect; Row.Value.bSocketReady=false; Row.Value.SocketCloseCode=S.SocketCloseCode; Row.Value.SocketFailure=S.FailureDetail; Row.Value.FinalStatus=S.Status;
-  Row.Value.EndState=S.bSocketReconnect ? EVaRestInspectorEndState::InFlight : S.ErrorKind!=EVaRestErrorKind::None ? EVaRestInspectorEndState::Error : EVaRestInspectorEndState::Success; break;
+  // The socket records an explicit local Close as Canceled, even for code 1000.
+  if (S.bSocketReconnect) Row.Value.EndState=EVaRestInspectorEndState::InFlight;
+  else if (S.ErrorKind==EVaRestErrorKind::Canceled) Row.Value.EndState=EVaRestInspectorEndState::Canceled;
+  else Row.Value.EndState=S.ErrorKind!=EVaRestErrorKind::None ? EVaRestInspectorEndState::Error : EVaRestInspectorEndState::Success;
+  break;
  }
  Row.Value.Total={Row.SocketClosedSeconds,Row.bSocketClosedSecondsKnown}; Touch(Row); return true;
 }
@@ -257,7 +261,7 @@ void FStore::ObserveSocketStats(const FPacketFixed& Fixed)
  else if (Fixed.Header.Kind==EVaRestTraceKind::SocketNote && !Fixed.Header.bSnapshot)
  {
   if (S.SocketNoteKind==EVaRestTraceSocketNoteKind::SendDropped && S.SocketCount>0) Add(V.Drops,uint64(S.SocketCount));
-  if (S.SocketNoteKind==EVaRestTraceSocketNoteKind::Ping && FMath::IsFinite(S.SocketRtt) && S.SocketRtt>=0 && S.SocketRtt<=1e12)
+  if ((S.SocketNoteKind==EVaRestTraceSocketNoteKind::Ping || S.SocketNoteKind==EVaRestTraceSocketNoteKind::Peer) && FMath::IsFinite(S.SocketRtt) && S.SocketRtt>=0 && S.SocketRtt<=1e12)
   {
    if (V.RttCount<MAX_uint64 && FMath::IsFinite(V.RttSum+S.SocketRtt)) { ++V.RttCount; V.RttSum+=S.SocketRtt; }
    else V.bSaturated=true;
@@ -325,7 +329,7 @@ bool FStore::ApplySocketPacket(FPacket& Packet)
   if (S.SocketNoteKind==EVaRestTraceSocketNoteKind::SendDropped && S.SocketCount>0) AddObservation(Row->Value.SocketDroppedFrames,uint64(S.SocketCount),Row->Value.bCountersSaturated);
   if (S.SocketNoteKind==EVaRestTraceSocketNoteKind::Flow) Row->Value.bSocketReadPaused=S.bSocketPaused;
   if (S.SocketNoteKind==EVaRestTraceSocketNoteKind::Backpressure) { Row->Value.bSocketBackpressure=S.bSocketHigh; Row->Value.SocketPendingBytes=S.SocketPendingBytes; }
-  if (S.SocketNoteKind==EVaRestTraceSocketNoteKind::Ping) Row->Value.SocketRtt=S.SocketRtt;
+  if (S.SocketNoteKind==EVaRestTraceSocketNoteKind::Ping || (S.SocketNoteKind==EVaRestTraceSocketNoteKind::Peer && S.SocketRtt>=0)) Row->Value.SocketRtt=S.SocketRtt;
   if (S.SocketNoteKind==EVaRestTraceSocketNoteKind::Channel && Packet.Text(EText::SocketChannel)==TEXT("/")) Row->Value.bSocketReady=S.SocketChannelState==EVaRestTraceSocketChannelState::Up;
   bool Replaced=false; const int32 ChannelSlot=S.SocketNoteKind==EVaRestTraceSocketNoteKind::Channel ? PrepareSocketChannel(*Row,Packet.Text(EText::SocketChannel),Replaced) : INDEX_NONE;
   uint64 Serial=0; const auto StateOfNote=ApplyNote(*Row,Packet,Serial);

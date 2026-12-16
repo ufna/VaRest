@@ -26,10 +26,20 @@ TArray<FVaRestJsonFieldRule> Fields()
 	TArray<FVaRestJsonFieldRule> Rules;
 	const TCHAR* Names[] = {TEXT("ExactCase"), TEXT("omit"), TEXT("nullableDefault"), TEXT("decode"),
 		TEXT("ignore"), TEXT("bytes"), TEXT("values"), TEXT("color")};
+	const FName FieldsByName[] = {
+		GET_MEMBER_NAME_CHECKED(FVaRestJsonTestRules, Always),
+		GET_MEMBER_NAME_CHECKED(FVaRestJsonTestRules, Omit),
+		GET_MEMBER_NAME_CHECKED(FVaRestJsonTestRules, Null),
+		GET_MEMBER_NAME_CHECKED(FVaRestJsonTestRules, Decode),
+		GET_MEMBER_NAME_CHECKED(FVaRestJsonTestRules, Ignore),
+		GET_MEMBER_NAME_CHECKED(FVaRestJsonTestRules, Bytes),
+		GET_MEMBER_NAME_CHECKED(FVaRestJsonTestRules, Values),
+		GET_MEMBER_NAME_CHECKED(FVaRestJsonTestRules, Color)};
+	static_assert(UE_ARRAY_COUNT(Names) == UE_ARRAY_COUNT(FieldsByName));
 	for (int32 i = 0; i < UE_ARRAY_COUNT(Names); ++i)
 	{
 		FVaRestJsonFieldRule Rule;
-		Rule.Field = FGuid(0, 0, 0, i + 1);
+		Rule.Field = FieldsByName[i];
 		Rule.Json = Names[i];
 		Rules.Add(MoveTemp(Rule));
 	}
@@ -104,23 +114,23 @@ bool FVaRestJsonRulesFieldsTest::RunTest(const FString& Parameters)
 	FOwner Owner;
 	TestTrue(TEXT("register fields"), FVaRestJsonRules::RegisterFields(Owner.Get(), FVaRestJsonTestRules::StaticStruct(), Fields()));
 	FVaRestJsonTestRules Value;
-	Value.Bytes_6_00000000000000000000000000000006 = {0, 1, 255};
+	Value.Bytes = {0, 1, 255};
 	const FVaRestJson Json = FVaRestJsonConvert::ToJson(Value);
-	TestEqual(TEXT("GUID supplies an exact case-sensitive wire key"), Json[TEXT("ExactCase")].AsInt(), 7);
+	TestEqual(TEXT("Native property maps to an exact case-sensitive wire key"), Json[TEXT("ExactCase")].AsInt(), 7);
 	TestFalse(TEXT("authored default is omitted"), Json[TEXT("omit")].IsValid());
 	TestTrue(TEXT("authored default becomes null"), Json[TEXT("nullableDefault")].IsNull());
 	TestFalse(TEXT("decode-only is not encoded"), Json[TEXT("decode")].IsValid());
 	TestFalse(TEXT("ignored field is not encoded"), Json[TEXT("ignore")].IsValid());
 	TestEqualSensitive(TEXT("field base64"), Json[TEXT("bytes")].AsString(), FString(TEXT("AAH/")));
-	Value.Omit_2_00000000000000000000000000000002 = 10;
+	Value.Omit = 10;
 	TestEqual(TEXT("a non-default value is retained"), FVaRestJsonConvert::ToJson(Value)[TEXT("omit")].AsInt(), 10);
-	Value.Values_7_00000000000000000000000000000007 = {3, 4};
+	Value.Values = {3, 4};
 	FVaRestJsonDecodeReport Report;
 	const FVaRestJson Input = FVaRestJson::Object().Set(TEXT("decode"), 20).Set(TEXT("ignore"), 99).Set(TEXT("values"), FVaRestJson::Null());
 	TestTrue(TEXT("decode rules"), FVaRestJsonConvert::JsonToStruct(Input, FVaRestJsonTestRules::StaticStruct(), &Value, {}, &Report));
-	TestEqual(TEXT("decode-only accepts input"), Value.Decode_4_00000000000000000000000000000004, 20);
-	TestEqual(TEXT("ignored field keeps its current value"), Value.Ignore_5_00000000000000000000000000000005, 15);
-	TestEqual(TEXT("nullable null preserves a container"), Value.Values_7_00000000000000000000000000000007.Num(), 2);
+	TestEqual(TEXT("decode-only accepts input"), Value.Decode, 20);
+	TestEqual(TEXT("ignored field keeps its current value"), Value.Ignore, 15);
+	TestEqual(TEXT("nullable null preserves a container"), Value.Values.Num(), 2);
 	FVaRestJsonConvertOptions Options;
 	Options.BytesWriter = [](TConstArrayView<uint8>, FVaRestJson& Replacement) {
 		Replacement = FVaRestJson::From(TEXT("attachment"));
@@ -163,11 +173,11 @@ bool FVaRestJsonRulesEnumsTest::RunTest(const FString& Parameters)
 	}
 	FVaRestJsonDecodeReport Report;
 	TestTrue(TEXT("mapped wire decode"), FVaRestJsonConvert::JsonToStruct(FVaRestJson::Object().Set(TEXT("color"), TEXT("green-wire")), FVaRestJsonTestRules::StaticStruct(), &Value, {}, &Report));
-	TestEqual(TEXT("mapped enum result"), Value.Color_8_00000000000000000000000000000008, EVaRestJsonTestColor::Green);
+	TestEqual(TEXT("mapped enum result"), Value.Color, EVaRestJsonTestColor::Green);
 	FVaRestJsonConvertOptions Strict;
 	Strict.bStrict = true;
 	TestFalse(TEXT("unset has no authored-name reverse match"), FVaRestJsonConvert::JsonToStruct(FVaRestJson::Object().Set(TEXT("color"), TEXT("Blue")), FVaRestJsonTestRules::StaticStruct(), &Value, Strict, &Report));
-	TestEqual(TEXT("refused enum leaves current value"), Value.Color_8_00000000000000000000000000000008, EVaRestJsonTestColor::Green);
+	TestEqual(TEXT("refused enum leaves current value"), Value.Color, EVaRestJsonTestColor::Green);
 	return true;
 }
 
@@ -190,7 +200,7 @@ bool FVaRestJsonRulesExactWireTest::RunTest(const FString& Parameters)
 	Rules[1].Json = TEXT("wire");
 	TestTrue(TEXT("case-distinct keys within one owner are valid"), FVaRestJsonRules::RegisterFields(A.Get(), Type, Rules));
 	FVaRestJsonTestRules Value;
-	Value.Omit_2_00000000000000000000000000000002 = 10;
+	Value.Omit = 10;
 	const FVaRestJson Json = FVaRestJsonConvert::ToJson(Value);
 	TestEqual(TEXT("uppercase key retains its own field"), Json[TEXT("Wire")].AsInt(), 7);
 	TestEqual(TEXT("lowercase key retains its own field"), Json[TEXT("wire")].AsInt(), 10);
@@ -385,7 +395,7 @@ bool FVaRestJsonRulesUnicodeNamespaceTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("singleton native map key survives"), Decoded.ByColor.OrderIndependentCompareEqual(Value.ByColor));
 
 	FVaRestJsonFieldRule Field;
-	Field.Field = FGuid::NewGuid();
+	Field.Field = TEXT("Always");
 	Field.Json.AppendChar(TCHAR(0xD800));
 	TestFalse(TEXT("field keys obey the same stable Unicode publication rule"), FVaRestJsonRules::RegisterFields(Owner.Get(), FVaRestJsonTestRules::StaticStruct(), TArray<FVaRestJsonFieldRule>{Field}, &Error));
 	return true;
@@ -399,7 +409,7 @@ bool FVaRestJsonRulesPublicationTest::RunTest(const FString& Parameters)
 	using namespace VaRestJsonRulesTest;
 	FOwner Owner;
 	FVaRestJsonTestRules Value;
-	Value.Color_8_00000000000000000000000000000008 = EVaRestJsonTestColor::Red;
+	Value.Color = EVaRestJsonTestColor::Red;
 	Value.Colors = {EVaRestJsonTestColor::Red};
 	const FString Baseline = FVaRestJsonConvert::ToJson(Value).ToString();
 	TestTrue(TEXT("register fields"), FVaRestJsonRules::RegisterFields(Owner.Get(), FVaRestJsonTestRules::StaticStruct(), Fields()));
@@ -422,6 +432,8 @@ bool FVaRestJsonRulesPublicationTest::RunTest(const FString& Parameters)
 	Invalid[1].Field = Invalid[0].Field;
 	FString Error;
 	TestFalse(TEXT("duplicate field identities refuse the entire update"), FVaRestJsonRules::RegisterFields(Owner.Get(), FVaRestJsonTestRules::StaticStruct(), Invalid, &Error));
+	Invalid[1].Field = TEXT("UnknownProperty");
+	TestFalse(TEXT("unknown native field is refused"), FVaRestJsonRules::RegisterFields(Owner.Get(), FVaRestJsonTestRules::StaticStruct(), Invalid, &Error));
 	TestEqual(TEXT("invalid batch publishes no generation"), FVaRestJsonRules::GetDefaultGeneration(), BeforeInvalid);
 	TestEqualSensitive(TEXT("invalid batch keeps prior rules"), FVaRestJsonConvert::ToJson(Value)[TEXT("color")].AsString(), FString(TEXT("new-red")));
 	FVaRestJsonRules::UnregisterOwner(Owner.Get());
@@ -442,7 +454,7 @@ bool FVaRestJsonRulesTransactionStateTest::RunTest(const FString& Parameters)
 		++ChangingCalls;
 		TestTrue(TEXT("before-publication callbacks are inside the actual transaction"), FVaRestJsonRules::IsChangingOnGameThread());
 		TestFalse(TEXT("notification cannot interleave another owner publication"),
-			FVaRestJsonRules::RegisterTypesFolder(Owner.Get(), TEXT("/Game/VaRestTransactionReentry")));
+			FVaRestJsonRules::RegisterFields(Owner.Get(), FVaRestJsonTestRules::StaticStruct(), Fields()));
 	});
 	const auto ChangedHandle=FVaRestJsonRules::OnRulesChanged().AddLambda([&] {
 		++ChangedCalls;

@@ -868,7 +868,7 @@ bool FVaRestHttpAuthQueuedTest::RunTest(const FString& Parameters)
 		}
 		if (Half == 0)
 		{
-			Rig.Client.SetBearerToken(TEXT("new-token-123456"));
+			Rig.Client.SetBearerToken(TEXT("new-token-123456"), true);
 		}
 		else
 		{
@@ -962,7 +962,7 @@ bool FVaRestHttpAuthAppliedRedactedTest::RunTest(const FString& Parameters)
 		Abandon(Rig);
 		return false;
 	}
-	Rig.Client.SetBearerToken(Token);
+	Rig.Client.SetBearerToken(Token, true);
 	Rig.Client.SetSessionHeader(TEXT("X-Session-ID"), SessionId);
 	// Attached once the client knows both values: what reaches this sink after AuthApply is what the row is about (the
 	// Started event, written at Enter, held a value nobody had declared a secret yet)
@@ -994,7 +994,7 @@ bool FVaRestHttpAuthAppliedRedactedTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("no log line holds the token or the session header's value"), bLeaked);
 	TestTrue(TEXT("... the outcome line shows the token as ***"), Capture.Contains(TEXT("/late?q=*** -> 404")));
 	TestTrue(TEXT("... and the echoed header as ***"), Capture.Contains(TEXT("<   X-Echo: ***")));
-	TestTrue(TEXT("the error: Kind Http 404"), Late->Error.Kind == EVaRestErrorKind::Http && Late->Error.HttpStatus == 404);
+	TestTrue(TEXT("logout hides the HTTP error from the next login"), Late->Error.Kind == EVaRestErrorKind::Auth && Late->Error.HttpStatus == 0);
 	TestFalse(TEXT("... its URL scrubs the token"), Late->Error.Url.Contains(Token));
 	const TArray<FString> Traced = TraceStrings(*Scoped.Recorder, LateHandle.GetId());
 	TestEqual(TEXT("the trace has the attempt and the end"), Scoped.Recorder->KindsOf(LateHandle.GetId()), FString(TEXT("Dispatched,Ended,Completed")));
@@ -1182,7 +1182,7 @@ bool FVaRestHttpAuthRetryTest::RunTest(const FString& Parameters)
 		Abandon(Rig);
 		return false;
 	}
-	Rig.Client.SetBearerToken(First);
+	Rig.Client.SetBearerToken(First, true);
 	Rig.Fake->Complete(0, Json(200));
 	if (!TestTrue(TEXT("attempt 1 sent"), PumpUntil([&Rig] { return Rig.Fake->NumCalls() == 2; })))
 	{
@@ -1195,8 +1195,7 @@ bool FVaRestHttpAuthRetryTest::RunTest(const FString& Parameters)
 		Abandon(Rig);
 		return false;
 	}
-	Rig.Client.ClearSession();
-	Rig.Client.SetBearerToken(Second);
+	Rig.Client.SetBearerToken(Second, true);
 	Rig.Clock->Advance(1.0);
 	if (!TestTrue(TEXT("attempt 2 sent"), PumpUntil([&Rig] { return Rig.Fake->NumCalls() == 3; })))
 	{
@@ -1217,7 +1216,7 @@ bool FVaRestHttpAuthRetryTest::RunTest(const FString& Parameters)
 	FlushRedactionPipe();
 	TestEqualSensitive(TEXT("the retry's call carries the key once, after the request's own pairs"), Rig.Fake->GetCall(2).Request.Url,
 		FString(TEXT("https://api.test/r?q=tok-first-123456&app_ref=api-key-value-1234")));
-	TestTrue(TEXT("two attempts, the last a 404"), Retried->Error.Kind == EVaRestErrorKind::Http && Retried->Error.HttpStatus == 404 && Retried->Error.Attempts == 2);
+	TestTrue(TEXT("logout protects both attempts"), Retried->Error.Kind == EVaRestErrorKind::Auth && Retried->Error.HttpStatus == 0 && Retried->Error.Attempts == 2);
 	const TArray<FString> Lines = Capture.GetLines();
 	TestFalse(TEXT("no log line holds either token"),
 		Lines.ContainsByPredicate([&First, &Second](const FString& Line) { return Line.Contains(First) || Line.Contains(Second); }));
@@ -2292,7 +2291,7 @@ bool FVaRestHttpAuthGameChangesTest::RunTest(const FString& Parameters)
 		return false;
 	}
 	const int32 BeforeLogin = Rig.Fake->NumCalls();
-	Rig.Client.SetBearerToken(TEXT("game-access-123456"));
+	Rig.Client.SetBearerToken(TEXT("game-access-123456"), true);
 	// Concurrency review I-1: the waiters resume from a later game-thread task, so nothing is dispatched inside the call
 	TestEqual(TEXT("decision 3: A's replay is not dispatched inside SetBearerToken()"), Rig.Fake->NumCalls(), BeforeLogin);
 	TestTrue(TEXT("A replays with the game's token"), Rig.Wait(A) && A->SuccessCalls.load() == 1);
@@ -2547,12 +2546,33 @@ bool FVaRestHttpAuthReplayBodyTest::RunTest(const FString& Parameters)
 {
 	using namespace VaRest::Http::Testing;
 	using namespace VaRest::Http::AuthTestPrivate;
-	// Plan decision 8: a body is moved into the engine unless something may send it again. A POST is not retried (spec 4.1),
-	// but an auth that can refresh may replay it, so Resolve copies its body and the replay sends the same bytes
+	// A 401 alone cannot authorize a second write. Explicitly idempotent writes retain their body for replay.
+	{
+		FTestRig Once;
+		const auto OnceAuth = HandRig(Once);
+		Once.Client.WithRetry(FVaRestRetryPolicy::Exponential().WithDeadline(3.f));
+		auto Rejected = MakeOutcome<FVaRestJson>();
+		Observe(Once.Client.Post(TEXT("/p")).Body(TEXT("{}")), Rejected).Send();
+		if (!TestTrue(TEXT("ordinary POST returns 401 without refreshing or replaying"),
+			Once.Wait(Rejected) && Rejected->Error.HttpStatus == 401 && OnceAuth->Refreshes == 0 && Once.Fake->NumCalls() == 1))
+		{
+			Abandon(Once);
+			return false;
+		}
+		auto Single = MakeOutcome<FVaRestJson>();
+		Observe(Once.Client.Post(TEXT("/p")).Idempotent().NoRetry().Body(TEXT("{}")), Single).Send();
+		if (!TestTrue(TEXT("NoRetry prevents a second write on 401 and keeps the deadline"),
+			Once.Wait(Single) && Single->Error.HttpStatus == 401 && OnceAuth->Refreshes == 0 &&
+			Once.Fake->NumCalls() == 2 && Once.Fake->GetCall(1).Request.Timeout == 3.f))
+		{
+			Abandon(Once);
+			return false;
+		}
+	}
 	FTestRig Rig;
 	const TSharedRef<FHandAuth, ESPMode::ThreadSafe> Auth = HandRig(Rig);
 	auto Posted = MakeOutcome<FVaRestJson>();
-	Observe(Rig.Client.Post(TEXT("/p")).Body(TEXT("{\"name\":\"value\"}")), Posted).Send();
+	Observe(Rig.Client.Post(TEXT("/p")).Idempotent().Body(TEXT("{\"name\":\"value\"}")), Posted).Send();
 	if (!TestTrue(TEXT("the POST parked on its 401"), PumpUntil([&Rig] { return Rig.Fake->NumCalls() == 1; }) && Rig.Drain() && Auth->IsPending()))
 	{
 		Abandon(Rig);
@@ -2567,6 +2587,9 @@ bool FVaRestHttpAuthReplayBodyTest::RunTest(const FString& Parameters)
 	const TArray<uint8> First = Rig.Fake->ReadBody(0);
 	const TArray<uint8> Replayed = Rig.Fake->ReadBody(1);
 	TestTrue(TEXT("the replay sent the same body"), First.Num() > 0 && First == Replayed);
+	const FString Key = Rig.Fake->GetCall(0).Request.Headers.Get(TEXT("Idempotency-Key"));
+	TestTrue(TEXT("one operation key across auth replay"), !Key.IsEmpty()
+		&& Key.Equals(Rig.Fake->GetCall(1).Request.Headers.Get(TEXT("Idempotency-Key")), ESearchCase::CaseSensitive));
 	return true;
 }
 
@@ -3002,7 +3025,7 @@ bool FVaRestHttpAuthParkEndLineTest::RunTest(const FString& Parameters)
 		// A known expiry within the lead: the request parks before its first attempt (spec 4.2, "proactively"). The game's
 		// new access token ends a refresh still in flight (Ready; only a new one does, M4a final review B3), so each park
 		// starts its own.
-		Rig.Client.SetSession(FString::Printf(TEXT("park-access-%d-123456"), ++Parks), TEXT("old-refresh-123456"), ExpiresIn);
+		Rig.Client.SetSession(FString::Printf(TEXT("park-access-%d-123456"), ++Parks), TEXT("old-refresh-123456"), ExpiresIn, true);
 		const int32 Before = Auth->Refreshes;
 		OutHandle = Observe(Rig.Client.Get(Path), Outcome).Send();
 		return Rig.Drain() && Auth->IsPending() && Auth->Refreshes == Before + 1 && Rig.Fake->NumCalls() == 0;
@@ -3104,7 +3127,7 @@ bool FVaRestHttpAuthNewerCredentialsTest::RunTest(const FString& Parameters)
 		Abandon(Rig);
 		return false;
 	}
-	Rig.Client.SetBearerToken(TEXT("new-access-123456"));
+	Rig.Client.SetBearerToken(TEXT("new-access-123456"), true);
 	Rig.Fake->Complete(0, Json(401));
 	if (!TestTrue(TEXT("its 401 replays with the new token, and succeeds"), Rig.Wait(Outcome) && Outcome->SuccessCalls.load() == 1))
 	{
@@ -3135,11 +3158,11 @@ bool FVaRestHttpAuthSameTokenWriteTest::RunTest(const FString& Parameters)
 	FTestRig Rig;
 	const TSharedRef<FHandAuth, ESPMode::ThreadSafe> Auth = HandRig(Rig);
 	const uint32 Before = Rig.Client.GetSession().CredentialGeneration;
-	Rig.Client.SetSession(TEXT("old-access-123456"), TEXT("old-refresh-123456"), 3600.0);
+	Rig.Client.SetSession(TEXT("old-access-123456"), TEXT("old-refresh-123456"), 3600.0, true);
 	TestEqual(TEXT("SetSession with a new expiry only: no new credential"), Rig.Client.GetSession().CredentialGeneration, Before);
-	Rig.Client.SetBearerToken(TEXT("old-access-123456"));
+	Rig.Client.SetBearerToken(TEXT("old-access-123456"), true);
 	TestEqual(TEXT("SetBearerToken of the same token (its expiry now unknown): no new credential"), Rig.Client.GetSession().CredentialGeneration, Before);
-	Rig.Client.SetSession(TEXT("old-access-123456"), TEXT("old-refresh-123456"), 3600.0);
+	Rig.Client.SetSession(TEXT("old-access-123456"), TEXT("old-refresh-123456"), 3600.0, true);
 	TestTrue(TEXT("ImportSession of the live session (with its expiry): imported, no new credential"), Rig.Client.ImportSession(Rig.Client.ExportSession())
 		&& Rig.Client.GetSession().CredentialGeneration == Before);
 
@@ -3152,7 +3175,7 @@ bool FVaRestHttpAuthSameTokenWriteTest::RunTest(const FString& Parameters)
 		Abandon(Rig);
 		return false;
 	}
-	Rig.Client.SetSession(TEXT("old-access-123456"), TEXT("old-refresh-123456"), 1800.0);
+	Rig.Client.SetSession(TEXT("old-access-123456"), TEXT("old-refresh-123456"), 1800.0, true);
 	Rig.Fake->Complete(0, Json(401));
 	PumpUntil([Auth, Held] { return Auth->IsPending() || Held->IsDone(); });
 	TestTrue(TEXT("its 401 starts a refresh; the refused token is not replayed"), Auth->IsPending() && Auth->Refreshes == 1 && Rig.Fake->NumCalls() == 1);
@@ -3171,7 +3194,7 @@ bool FVaRestHttpAuthSameTokenWriteTest::RunTest(const FString& Parameters)
 		Abandon(Parked);
 		return false;
 	}
-	Parked.Client.SetSession(TEXT("old-access-123456"), TEXT("old-refresh-123456"), 3600.0);
+	Parked.Client.SetSession(TEXT("old-access-123456"), TEXT("old-refresh-123456"), 3600.0, true);
 	TestTrue(TEXT("the same token written again does not end the refresh"), State->IsRefreshing() && !Waiting->IsDone());
 	Hand->Answer(FVaRestAuthRefreshResult::Refreshed(TEXT("new-access-123456")));
 	TestTrue(TEXT("... the parked request replays with the refresh's token, and succeeds"), Parked.Wait(Waiting) && Waiting->SuccessCalls.load() == 1
@@ -3205,7 +3228,7 @@ bool FVaRestHttpAuthRefreshTokenOnlyTest::RunTest(const FString& Parameters)
 	auto First = MakeOutcome<FVaRestJson>();
 	const FVaRestRequestHandle FirstHandle = Observe(Rig.Client.Get(TEXT("/b")), First).Send();
 	Rig.Clock->Advance(0.25);
-	Rig.Client.SetSession(TEXT(""), TEXT("game-refresh-123456"));
+	Rig.Client.SetSession(TEXT(""), TEXT("game-refresh-123456"), 0, true);
 	if (!TestTrue(TEXT("the game's refresh token ends that refresh; both park behind a new one from it"), PumpUntil([Auth] { return Auth->Refreshes == 2; })
 		&& Auth->IsPending() && Auth->LastRefreshToken.Equals(TEXT("game-refresh-123456"), ESearchCase::CaseSensitive)))
 	{
@@ -3238,7 +3261,7 @@ bool FVaRestHttpAuthRefreshTokenOnlyTest::RunTest(const FString& Parameters)
 		Abandon(Kept);
 		return false;
 	}
-	Kept.Client.SetSession(TEXT(""), TEXT("old-refresh-123456"));
+	Kept.Client.SetSession(TEXT(""), TEXT("old-refresh-123456"), 0, true);
 	Kept.Drain();
 	TestTrue(TEXT("the access token dropped, the refresh token the same: still the one refresh"), Hand->Refreshes == 1 && Hand->IsPending() && !Waiting->IsDone());
 	Hand->Answer(FVaRestAuthRefreshResult::Refreshed(TEXT("new-access-123456")));
@@ -3477,7 +3500,7 @@ bool FVaRestHttpAuthProactiveFailedTest::RunTest(const FString& Parameters)
 			Abandon(Rig);
 			return false;
 		}
-		Rig.Client.SetSession(TEXT("old-access-123456"), TEXT("old-refresh-123456"), 20.0);
+		Rig.Client.SetSession(TEXT("old-access-123456"), TEXT("old-refresh-123456"), 20.0, true);
 		auto Proactive = MakeOutcome<FVaRestJson>();
 		Observe(Rig.Client.Get(TEXT("/d")), Proactive).Send();
 		Rig.Fake->Complete(0, Json(401));
@@ -3679,7 +3702,7 @@ bool FVaRestHttpAuthOAuthFormTest::RunTest(const FString& Parameters)
 {
 	using namespace VaRest::Http::Testing;
 	using namespace VaRest::Http::AuthTestPrivate;
-	// OpenAPI N15 / 7.7: an oauth2 password or client-credentials flow refreshes with RFC 6749 6
+	// 7.7: an oauth2 password or client-credentials flow refreshes with RFC 6749 6
 	FVaRestBearerRefreshConfig Config;
 	Config.RefreshPath = TEXT("/auth/token");
 	Config.Style = EVaRestRefreshStyle::OAuth2Form;
@@ -4829,9 +4852,9 @@ bool FVaRestHttpAuthReplayBodiesTest::RunTest(const FString& Parameters)
 	auto Parts = MakeOutcome<FVaRestJson>();
 	auto File = MakeOutcome<FVaRestJson>();
 	auto Posted = MakeOutcome<FVaRestJson>();
-	Observe(Rig.Client.Post(TEXT("/parts")).Body(FVaRestMultipart().AddField(TEXT("f"), TEXT("v")).AddFile(TEXT("file"), PartFile)), Parts).Send();
+	Observe(Rig.Client.Post(TEXT("/parts")).Idempotent().Body(FVaRestMultipart().AddField(TEXT("f"), TEXT("v")).AddFile(TEXT("file"), PartFile)), Parts).Send();
 	Observe(Rig.Client.Put(TEXT("/file")).BodyFile(UploadFile), File).Send();
-	Observe(Rig.Client.Post(TEXT("/json")).Body(FVaRestJson::Object().Set(TEXT("a"), 1)), Posted).Send();
+	Observe(Rig.Client.Post(TEXT("/json")).Idempotent().Body(FVaRestJson::Object().Set(TEXT("a"), 1)), Posted).Send();
 	if (!TestTrue(TEXT("all complete"), PumpUntil([Parts, File, Posted] { return Parts->IsDone() && File->IsDone() && Posted->IsDone(); }) && Rig.Drain()))
 	{
 		Abandon(Rig);
@@ -5308,7 +5331,7 @@ bool FVaRestHttpGoldenParkFailedTest::RunTest(const FString& Parameters)
 	Rig.Client.WithRetry(Retry);
 	FScopedTraceRecorder Scoped(EVaRestTraceDetail::Metadata);
 	auto First = MakeOutcome<FVaRestJson>();
-	const uint64 A = Observe(Rig.Client.Get(TEXT("/first")).NoRetry(), First).Send().GetId();
+	const uint64 A = Observe(Rig.Client.Get(TEXT("/first")).Retry(FVaRestRetryPolicy::Disabled()), First).Send().GetId();
 	if (!TestTrue(TEXT("A's 401 started a refresh"), PumpUntil([&Rig] { return Rig.Fake->NumCalls() == 1; }) && Rig.Drain() && Auth->IsPending()))
 	{
 		Abandon(Rig);

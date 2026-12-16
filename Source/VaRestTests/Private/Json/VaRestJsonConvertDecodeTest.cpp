@@ -545,7 +545,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FVaRestJsonDecodePropertyTest, "VaRest.Json.Con
 bool FVaRestJsonDecodePropertyTest::RunTest(const FString& Parameters)
 {
 	using namespace VaRestJsonConvertDecodeTest;
-	// JsonToProperty reads the shapes PropertyToJson writes (the BP wildcard nodes' pair), a C-style array included
+	// JsonToProperty reads the shapes PropertyToJson writes, a C-style array included
 	const UScriptStruct* Struct = FVaRestJsonTestAll::StaticStruct();
 	FVaRestJsonTestAll Source;
 	Source.FixedArray[0] = 7;

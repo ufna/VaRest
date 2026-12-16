@@ -604,7 +604,7 @@ A socket shares an HTTP client's session with `WithApi(GameApi)` (resolved throu
 | `bEnabled` | true | |
 | `MaxAttempts` | 0 = unlimited | consecutive failed attempts since the last stable connection |
 | `BaseDelay`, `Multiplier`, `MaxDelay` | 0.5 s, 2, 30 s | exponential backoff, the core's formula (core §4.1) |
-| `Jitter` | Full | `Full` (uniform 0..d) or `Ratio(r)` (d·(1±r), socket.io-client's style) |
+| `Jitter` | Full | `Full` (uniform 0..d) or `Ratio(r)` (d×(1±r), socket.io-client's style) |
 | `StableAfter` | 5 s | the attempt counter resets only after a connection stayed open this long |
 | `bStopOnNormalClose` | false | make a server's clean 1000 terminal |
 | `TerminalCloseCodes`, `ReconnectCloseCodes` | empty | overrides |

@@ -4,14 +4,21 @@
 
 #include "CoreTypes.h"
 
-#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_LINUX
+#if WITH_DEV_AUTOMATION_TESTS && (PLATFORM_LINUX || PLATFORM_WINDOWS || PLATFORM_MAC)
 
 #include <atomic>
 #include <cstdint>
-#include <pthread.h>
+#include <thread>
 
 namespace VaRestPressureWire
 {
+
+#if PLATFORM_WINDOWS
+using FWireSocket = uintptr_t;
+#else
+using FWireSocket = int;
+#endif
+constexpr FWireSocket NoSocket = static_cast<FWireSocket>(-1);
 
 enum class EPeerFailure : uint32_t { None, Setup, Accept, Deadline, Poll, Read, Write, Handshake, Frame, Limit, Thread };
 
@@ -19,9 +26,12 @@ enum class EPeerFailure : uint32_t { None, Setup, Accept, Deadline, Poll, Read, 
 struct FPeer final
 {
 	static constexpr uint32_t TxCapacity = 256 * 1024;
-	int Listener = -1, WakeRead = -1, WakeWrite = -1;
+	FWireSocket Listener = NoSocket, WakeRead = NoSocket, WakeWrite = NoSocket;
 	uint16_t Port = 0;
-	pthread_t Thread{};
+#if PLATFORM_WINDOWS
+	bool bWinsock = false;
+#endif
+	std::thread Thread;
 	bool bStarted = false, bJoined = false; // GT only
 	char Path[96]{}, Host[64]{}, Request[8193]{}, Key[25]{}, Response[512]{};
 	uint8_t Tx[TxCapacity]{};

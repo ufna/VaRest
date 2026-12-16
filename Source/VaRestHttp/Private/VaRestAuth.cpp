@@ -238,6 +238,11 @@ namespace VaRest::Http::AuthPrivate
                 { if (Continue()) OnOutcome(LocalFailure(TEXT("QueueIdentity"))); return; }
             }
 			if (!Continue()) return;
+			if (Ex.Login.Changed())
+			{
+				OnOutcome(LocalFailure(Ex.State->GetSessionData().HasAccessToken() ? TEXT("SessionCleared") : TEXT("NoCredentials")));
+				return;
+			}
 			CheckConditionalIdentity(Ex);
 			if (!Continue()) return;
 			// First, before the configuration check and the session: the refresh request (plan decision 23) and NoAuth() -- a

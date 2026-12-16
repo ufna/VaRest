@@ -177,7 +177,7 @@ void UVaRestSioState::RetireOnGT()
 	check(IsInGameThread()); if (bRetired) return; bRetired = true;
 	const auto PendingAcks = Acks; for (const auto& Pair : PendingAcks) Pair.Value->Retire(); Acks.Reset(); Codec.Reset();
 	auto Clear = [](auto& List) { for (const auto& Entry : List) { Entry->bActive = false; Entry->Function = nullptr; } List.Reset(); };
-	Clear(AnyConnect); Clear(AnyConnectError); Clear(AnyDisconnect); Clear(AnyEvent); BlueprintClient.Reset();
+	Clear(AnyConnect); Clear(AnyConnectError); Clear(AnyDisconnect); Clear(AnyEvent);
 	// A UObject becoming unreachable is insufficient: the Core Hub stops HTTP before a later GC may run.
 	// Retire every user capture synchronously while its socket stage is being destroyed on GT.
 	for (const auto& Row : Namespaces)

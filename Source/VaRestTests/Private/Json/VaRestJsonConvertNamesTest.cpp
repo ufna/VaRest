@@ -73,24 +73,6 @@ bool FVaRestJsonConvertNamingTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FVaRestJsonConvertUserStructNameTest, "VaRest.Json.Convert.UserStructNameAlgorithm",
-	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
-
-bool FVaRestJsonConvertUserStructNameTest::RunTest(const FString& Parameters)
-{
-	using VaRest::Json::Convert::StripGuidSuffix;
-	// The cooked-build algorithm of UUserDefinedStruct::GetAuthoredNameForField (UserDefinedStruct.cpp:300-313)
-	TestEqualSensitive(TEXT("Name_<n>_<guid>"), StripGuidSuffix(TEXT("Score_3_0123456789ABCDEF0123456789ABCDEF")), FString(TEXT("Score")));
-	TestEqualSensitive(TEXT("underscores inside the name survive"), StripGuidSuffix(TEXT("My_Var_12_0123456789ABCDEF0123456789ABCDEF")), FString(TEXT("My_Var")));
-	TestEqualSensitive(TEXT("a short (C++) name is untouched"), StripGuidSuffix(TEXT("Score")), FString(TEXT("Score")));
-	TestEqualSensitive(TEXT("35 characters or fewer are untouched"), StripGuidSuffix(TEXT("A_0123456789ABCDEF0123456789ABCDEF")), FString(TEXT("A_0123456789ABCDEF0123456789ABCDEF")));
-	TestEqualSensitive(TEXT("no '_' after position 0 keeps the whole name"), StripGuidSuffix(TEXT("_12_0123456789ABCDEF0123456789ABCDEF")), FString(TEXT("_12_0123456789ABCDEF0123456789ABCDEF")));
-	TestEqualSensitive(TEXT("C++ struct fields use the property name"),
-		VaRest::Json::Convert::AuthoredFieldName(FVaRestJsonTestNaming::StaticStruct(), FindFProperty<FProperty>(FVaRestJsonTestNaming::StaticStruct(), TEXT("URLPath"))),
-		FString(TEXT("URLPath")));
-	return true;
-}
-
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FVaRestJsonConvertEngineNameTest, "VaRest.Json.Convert.EngineNameCase",
 	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
 
@@ -145,7 +127,7 @@ bool FVaRestJsonConvertEditorNameTest::RunTest(const FString& Parameters)
 	TestEqualSensitive(TEXT("a C++ name keeps its declared spelling"), AuthoredFieldName(Struct, SoftProperty), FString(TEXT("SoftObject")));
 #if WITH_CASE_PRESERVING_NAME
 	// Every policy's key differs from what "softobject" gives, so each of the four map builds warns once -- when this
-	// process registered "softobject" first (an editor with BlueprintGraph loaded), the case this test is about
+	// process registered "softobject" first, the case this test is about
 	TStringBuilder<64> Comparison;
 	SoftProperty->GetFName().GetComparisonNameEntry()->AppendNameToString(Comparison);
 	if (Comparison.ToView().Equals(TEXT("softobject"), ESearchCase::CaseSensitive))

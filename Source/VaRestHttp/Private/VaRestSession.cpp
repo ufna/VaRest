@@ -1,6 +1,7 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
 
 #include "VaRestSession.h"
+#include "VaRestOfflineInternal.h"
 
 #include "Tasks/Task.h"
 #include "VaRestAuth.h"
@@ -146,6 +147,7 @@ void VaRest::Http::FClientState::RunSessionChange(TFunctionRef<void(FClientState
 		// Nested -- a listener's change, or a change inside a change: the outer call delivers what this one queued
 		return;
 	}
+	if (Queue && !ManagedAdmissionIsClosed()) Queue->SessionUpdated();
 	TGuardValue<bool> Delivering(Session.bDelivering, true);
 	// Concurrency review I-2: by index, since listeners queue more while this runs; each event reaches every listener
 	// before the next one goes out
@@ -235,12 +237,30 @@ void VaRest::Http::FClientState::AnnounceSession(EVaRestSessionChange Change, ui
 void VaRest::Http::FClientState::SetTokensByGame(const FString& AccessToken, const FString* RefreshToken, double ExpiresInSeconds, double LifetimeSeconds, bool bSameIdentity, const FGuid* IdentityOverride)
 {
 	const uint32 CredentialsBefore = Session.Data.CredentialGeneration;
+	const bool bDifferentToken = !Session.Data.AccessToken.Equals(AccessToken, ESearchCase::CaseSensitive);
+	const bool bReplace = !bSameIdentity && !IdentityOverride && bDifferentToken;
+	const FString EmptyRefresh;
+	if (bReplace && !RefreshToken) RefreshToken = &EmptyRefresh;
+	if (bReplace && (Session.Data.HasAccessToken() || Session.Data.HasRefreshToken()))
+	{
+		TArray<TPair<FName, FString>> Retired;
+		for (const auto& Pair : Session.Data.Headers) Retired.Emplace(SessionPrivate::HeaderSlot(Pair.Key), FString());
+		Session.Data.Headers = {};
+		if (!Retired.IsEmpty()) SetSecrets(Retired);
+	}
+	const FGuid OldIdentity = Session.Data.IdentityId;
+	if ((IdentityOverride && OldIdentity != *IdentityOverride) || bReplace)
+		LoginVersion->fetch_add(1, std::memory_order_release);
 	const bool bNewRefreshToken = RefreshToken && !Session.Data.RefreshToken.Equals(*RefreshToken, ESearchCase::CaseSensitive);
 	// Import selected this only after validating every existing field, even when tokens are unchanged.
 	if (IdentityOverride) Session.Data.IdentityId = *IdentityOverride;
 	if (UpdateTokens(AccessToken, RefreshToken, ExpiresInSeconds, LifetimeSeconds))
 	{
-		if (!IdentityOverride && !bSameIdentity) Session.Data.IdentityId = FGuid::NewGuid();
+		if (!IdentityOverride && !bSameIdentity)
+		{
+			Session.Data.IdentityId = FGuid::NewGuid();
+			if (!bReplace) LoginVersion->fetch_add(1, std::memory_order_release);
+		}
 		if (!AccessToken.IsEmpty() && Session.Data.CredentialGeneration != CredentialsBefore)
 		{
 			// Plan decision 3: the game's credentials end a refresh in flight -- its waiters go on with them (Ready), and the
@@ -317,6 +337,7 @@ void VaRest::Http::FClientState::ClearSession()
 	const uint32 Generation = Data.Generation + 1;
 	// M4a final review B3: the access token's value changes only when there was one
 	const uint32 CredentialGeneration = Data.CredentialGeneration + (Data.HasAccessToken() ? 1 : 0);
+	LoginVersion->fetch_add(1, std::memory_order_release);
 	Data = FVaRestSessionData();
 	Data.Generation = Generation;
 	Data.CredentialGeneration = CredentialGeneration;
@@ -347,6 +368,7 @@ void VaRest::Http::FClientState::ExpireSessionNow(uint64 CauseRequestId, FString
 		// M4a final review B3: the access token's value changes only when there was one
 		++Data.CredentialGeneration;
 	}
+	LoginVersion->fetch_add(1, std::memory_order_release);
 	Data.IdentityId = FGuid::NewGuid();
 	Data.AccessToken.Reset();
 	Data.RefreshToken.Reset();

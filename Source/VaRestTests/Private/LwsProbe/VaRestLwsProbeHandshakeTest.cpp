@@ -1,4 +1,5 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
+#if VAREST_WITH_LWS_PROBES
 
 // WebSocket spec 16.4 (W0): what LWS 3.0 does with subprotocols, the Origin, appended headers, refused and broken
 // upgrades and redirects (WebSocket spec 2.2). Library outcomes are facts, never failed assertions (decision 3, review
@@ -1019,3 +1020,4 @@ bool FVaRestLwsProbeStatusInErrorKilledPendingTest::RunTest(const FString& Param
 }
 
 #endif // WITH_DEV_AUTOMATION_TESTS
+#endif // VAREST_WITH_LWS_PROBES

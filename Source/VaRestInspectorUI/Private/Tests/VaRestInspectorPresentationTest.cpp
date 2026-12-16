@@ -2,6 +2,7 @@
 #include "VaRestInspector.h"
 #if WITH_DEV_AUTOMATION_TESTS && VAREST_WITH_INSPECTOR
 #include "VaRestInspectorBodyViewModel.h"
+#include "VaRestInspectorViewModel.h"
 #include "VaRestInspectorFilter.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
@@ -89,6 +90,50 @@ bool FVaRestInspectorFilterPresentationTest::RunTest(const FString& Parameters)
  Filter.SetText(TEXT("larger-than:nan")); TestFalse(TEXT("nonfinite quantity is refused"),Filter.Matches(Row));
  Filter.SetText(TEXT("scope:0")); Row.bContextKnown=false; Row.ScopeId=0;
  TestFalse(TEXT("unknown scope does not become known process scope zero"),Filter.Matches(Row));
+ return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FVaRestInspectorHistoryTest, "VaRest.Inspector.UI.LongConnection",
+ EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
+bool FVaRestInspectorHistoryTest::RunTest(const FString& Parameters)
+{
+ FVaRestInspectorViewModel Model;
+ FVaRestInspectorRecordView Row;
+ Row.Kind=EVaRestInspectorRecordKind::Socket;
+ Row.SocketProtocol=TEXT("WebRTC");
+ Row.WireBytesUp=12000;
+ Row.SocketFramesRetained=5200;
+ Row.bStartedAtKnown=true;
+ Row.StartedAt=100;
+ Row.SocketFrameReader=[](const void*, TFunctionRef<void(const FVaRestInspectorSocketFrameView&)> Visit, bool bReverse)
+ {
+  VaRest::Inspector::View::FPacketFixed Data{};
+  Data.Scalars.SocketFrameKind=EVaRestTraceSocketFrameKind::Binary;
+  Data.Scalars.SocketBytes=4;
+  for (int32 I=0;I<5200;++I)
+  {
+   FVaRestInspectorSocketFrameView Frame;
+   Frame.FrameId=bReverse?5200-I:I+1;
+   Data.Header.Seq=Frame.FrameId;
+   Data.Header.Time=100+double(Frame.FrameId)/1000;
+   Frame.Metadata.Fixed=&Data;
+   Frame.Excerpt.Fixed=&Data;
+   Frame.ExcerptState=EVaRestInspectorDetailState::Present;
+   Visit(Frame);
+  }
+ };
+ FVaRestInspectorFilter Filter;
+ Filter.SetText(TEXT("larger-than:10k"));
+ TestTrue(TEXT("outbound bytes count towards the size filter"), Filter.Matches(Row));
+ Model.SelectFrame(5200);
+ Model.ReadSocketDetails(Row);
+ if (!TestTrue(TEXT("bounded nonempty view"), Model.Frames().Num()>0 && Model.Frames().Num()<=5000)) return false;
+ TestEqual(TEXT("latest retained record is reachable"), Model.Frames().Last()->Id, uint64(5200));
+ TestTrue(TEXT("metadata is distinct from captured content"), Model.Details().FrameOverview.ToString().Contains(TEXT("metadata only")));
+ Model.SetFrameFilter(TEXT("id:3"));
+ Model.ReadSocketDetails(Row);
+ if (!TestEqual(TEXT("search reaches past the view limit"), Model.Frames().Num(),1)) return false;
+ TestEqual(TEXT("search found old message"), Model.Frames()[0]->Id,uint64(3));
  return true;
 }
 #endif

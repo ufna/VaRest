@@ -4,25 +4,24 @@
 
 #include "CoreMinimal.h"
 #include "VaRestEnvelope.h"
-#include "VaRestJsonWriterInternal.h"
 #include "VaRestJsonRedact.h"
 #include "VaRestSocketMessage.h"
 #include "VaRestSocketCodec.generated.h"
 
-UENUM(BlueprintType)
+UENUM()
 enum class EVaRestSocketIdFormat : uint8 { String, Number };
 
-USTRUCT(BlueprintType)
+USTRUCT()
 struct VARESTWEBSOCKET_API FVaRestSocketRouting
 {
 	GENERATED_BODY()
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket") FString RouteField = TEXT("type");
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket") FVaRestEnvelope Envelope;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket") FString IdField;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket") EVaRestSocketIdFormat IdFormat = EVaRestSocketIdFormat::String;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket") FString ReplyRoute;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket") bool bDecodeBinaryAsJson = false;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket") bool bJsonRpc = false;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket") FString RouteField = TEXT("type");
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket") FVaRestEnvelope Envelope;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket") FString IdField;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket") EVaRestSocketIdFormat IdFormat = EVaRestSocketIdFormat::String;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket") FString ReplyRoute;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket") bool bDecodeBinaryAsJson = false;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket") bool bJsonRpc = false;
 	static FVaRestSocketRouting ByField(FString RouteField);
 	static FVaRestSocketRouting JsonRpc();
 	FVaRestSocketRouting DataAt(FString Path) const;

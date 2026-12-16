@@ -1,7 +1,9 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
 
 #include "VaRestInspectorUI.h"
+#include "Misc/MessageDialog.h"
 #include "VaRestInspectorViewModel.h"
+#include "VaRestInspectorBrief.h"
 #include "VaRestInspectorUserSettings.h"
 #include "VaRestInspectorSettings.h"
 #include "SVaRestInspectorWaterfall.h"
@@ -43,9 +45,6 @@
 #if WITH_EDITOR
 #include "Editor.h"
 #include "ISettingsModule.h"
-#include "EdGraph/EdGraphNode.h"
-#include "Kismet2/KismetDebugUtilities.h"
-#include "Kismet2/KismetEditorUtilities.h"
 #include "SourceCodeNavigation.h"
 #include "ToolMenus.h"
 #endif
@@ -65,7 +64,7 @@ namespace
 	using FScope = TSharedPtr<FVaRestInspectorScopeOption>;
 	using FAttempt = TSharedPtr<FVaRestInspectorAttemptOption>;
 	using FFrame = TSharedPtr<FVaRestInspectorFrameRowModel>;
-	const FName FrameColumns[] = {TEXT("Id"), TEXT("Dir"), TEXT("Clock"), TEXT("Kind"), TEXT("Channel"), TEXT("Route"), TEXT("MsgId"), TEXT("Protocol"), TEXT("Bytes"), TEXT("Lane"), TEXT("Attachments")};
+	const FName FrameColumns[] = {TEXT("Id"), TEXT("Dir"), TEXT("Time (s)"), TEXT("Kind"), TEXT("Channel"), TEXT("Route"), TEXT("MsgId"), TEXT("Protocol"), TEXT("Bytes"), TEXT("Lane"), TEXT("Attachments")};
 	using FStatsRow = TSharedPtr<FVaRestInspectorStatsRowModel>;
 	const FName StatsColumns[] = {TEXT("Type"),TEXT("Scope"),TEXT("Client"),TEXT("Key / socket"),TEXT("Completed / closed"),TEXT("Errors"),TEXT("Error %"),TEXT("Attempts"),TEXT("Retries / reconnects"),TEXT("Auth replays"),TEXT("Cache hits"),TEXT("Bytes up"),TEXT("Bytes down"),TEXT("p50 ms"),TEXT("p95 ms"),TEXT("p99 ms"),TEXT("Max ms"),TEXT("Frames in"),TEXT("Frames out"),TEXT("Drops"),TEXT("Avg RTT ms"),TEXT("Partial"),TEXT("Incomplete")};
 	static_assert(UE_ARRAY_COUNT(StatsColumns) == FVaRestInspectorStatsRowModel::ColumnCount);
@@ -107,7 +106,23 @@ namespace
 		{
 			int32 Index = 0; for (; Index < UE_ARRAY_COUNT(ColumnIds); ++Index) if (ColumnIds[Index] == Column) break;
 			if (Index >= UE_ARRAY_COUNT(ColumnIds)) return SNew(STextBlock);
-			return SNew(STextBlock).Text_Lambda([Value = Row, Index] { return Value->Columns[Index]; }).ToolTipText_Lambda([Value = Row] { return Value->Tooltip; });
+			return SNew(STextBlock)
+				.Clipping(EWidgetClipping::ClipToBounds).OverflowPolicy(ETextOverflowPolicy::Ellipsis)
+				.Text_Lambda([Value = Row, Index] { return Value->Columns[Index]; })
+				.ColorAndOpacity_Lambda([Value = Row, Index]() -> FSlateColor
+				{
+					if (Index == 0)
+					{
+						if (Value->bError) return FLinearColor(1.f, .38f, .29f);
+						if (Value->bQueued || Value->Attempts > 1) return FLinearColor(1.f, .76f, .26f);
+						if (Value->bCached) return FLinearColor(.35f, .88f, .77f);
+					}
+					return FSlateColor::UseForeground();
+				})
+				.ToolTipText_Lambda([Value = Row, Index]
+				{
+					return FText::Format(INVTEXT("{0}\n{1}"), Value->Columns[Index], Value->Tooltip);
+				});
 		}
 	private: FRow Row;
 	};
@@ -140,18 +155,23 @@ namespace
 					{ if (auto Panel = Weak.Pin()) { Panel->StatsSort = Index; Panel->bStatsSortAscending = Mode != EColumnSortMode::Descending; Panel->Model->SortStats(Index, Panel->bStatsSortAscending); Panel->StatsList->RequestListRefresh(); } }));
 			}
 			auto FrameHeader = SNew(SHeaderRow).CanSelectGeneratedColumn(true);
-			for (int32 Index = 0; Index < UE_ARRAY_COUNT(FrameColumns); ++Index)
+			MessageHeader = FrameHeader;
+			for (int32 Index : {0, 1, 3, 8, 4, 2, 5, 6, 7, 9, 10})
 				{
-				FrameWidths[Index] = Index == 3 || Index == 5 ? 160.f : 90.f;
+				constexpr float Widths[] = {52, 43, 76, 110, 82, 122, 76, 82, 55, 85, 100};
+				FrameWidths[Index] = Widths[Index];
+				constexpr float Compact[] = {40, 40, 70, 77, 68, 122, 76, 82, 50, 85, 100};
+				PeerWidths[Index] = Compact[Index];
 				FrameHeader->AddColumn(SHeaderRow::Column(FrameColumns[Index]).DefaultLabel(FText::FromName(FrameColumns[Index]))
-					.ManualWidth_Lambda([Weak, Index] { const auto Panel = Weak.Pin(); return Panel ? Panel->FrameWidths[Index] : 90.f; })
-					.OnWidthChanged_Lambda([Weak, Index](float Width) { if (auto Panel = Weak.Pin(); Panel && FMath::IsFinite(Width)) Panel->FrameWidths[Index] = FMath::Clamp(Width, 40.f, 600.f); }));
+					.ManualWidth_Lambda([Weak, Index] { const auto Panel = Weak.Pin(); return Panel ? (Panel->bPeerColumns ? Panel->PeerWidths : Panel->FrameWidths)[Index] : 90.f; })
+					.OnWidthChanged_Lambda([Weak, Index](float Width) { if (auto Panel = Weak.Pin(); Panel && FMath::IsFinite(Width)) (Panel->bPeerColumns ? Panel->PeerWidths : Panel->FrameWidths)[Index] = FMath::Clamp(Width, 40.f, 600.f); }));
 			}
 			TArray<FName> Hidden; for (int32 I = 0; I < UE_ARRAY_COUNT(ColumnIds); ++I) if (Preferences->Hidden[I]) Hidden.Add(ColumnIds[I]);
-			Header = SNew(SHeaderRow).CanSelectGeneratedColumn(true).HiddenColumnsList(Hidden).OnHiddenColumnsListChanged_Lambda([Weak]
+			Header = SNew(SHeaderRow).CanSelectGeneratedColumn(true).OnHiddenColumnsListChanged_Lambda([Weak]
 			{
 				if (auto Panel = Weak.Pin())
 				{
+					if (Panel->bRestoringColumns) return;
 					const auto Ids = Panel->Header->GetHiddenColumnIds();
 					for (int32 I = 0; I < UE_ARRAY_COUNT(ColumnIds); ++I) Panel->Preferences->Hidden[I] = Ids.Contains(ColumnIds[I]);
 					Panel->Preferences->Save();
@@ -168,6 +188,11 @@ namespace
 					{ if (auto Panel = Weak.Pin()) { Panel->bFollow = false; Panel->Preferences->SortColumn = Index; Panel->Preferences->bAscending = Mode != EColumnSortMode::Descending; Panel->Preferences->Save();
 						Panel->Model->Sort(static_cast<EVaRestInspectorColumn>(Index), Panel->Preferences->bAscending); Panel->List->RequestListRefresh(); } }));
 			}
+			// HiddenColumnsList applies only to slots passed to Construct. We add columns later.
+			{
+				TGuardValue<bool> Restoring(bRestoringColumns, true);
+				for (FName Id : Hidden) Header->SetShowGeneratedColumn(Id, false);
+			}
 			ChildSlot
 			[
 				SNew(SVerticalBox)
@@ -177,7 +202,7 @@ namespace
 					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[SNew(SButton).Text_Lambda([Weak] { const auto Panel = Weak.Pin(); return FText::FromString(Panel && Panel->Model->IsCapturing() ? TEXT("Pause") : TEXT("Record")); })
 						.OnClicked_Lambda([Weak] { if (auto Panel = Weak.Pin()) { IVaRestInspector::Get().SetCapture(!Panel->Model->IsCapturing()); Panel->Model->Invalidate(); } return FReply::Handled(); })]
 					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[SNew(SButton).Text(FText::FromString(TEXT("Clear"))).OnClicked_Lambda([Weak]
-						{ if (auto Panel = Weak.Pin()) { IVaRestInspector::Get().Clear(); Panel->Model->Invalidate(); } return FReply::Handled(); })]
+						{ if (auto Panel = Weak.Pin()) { IVaRestInspector::Get().Clear(); Panel->Baseline.Reset(); Panel->Model->Select(nullptr); Panel->Model->Invalidate(); Panel->UpdateDetails(); } return FReply::Handled(); })]
 					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[SNew(SCheckBox).IsChecked_Lambda([Weak] { const auto Panel = Weak.Pin(); return Panel && Panel->Preferences->bPreserve ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
 						.OnCheckStateChanged_Lambda([Weak](ECheckBoxState State) { if (auto Panel = Weak.Pin()) { Panel->Preferences->bPreserve = State == ECheckBoxState::Checked; Panel->Preferences->Save(); } })[SNew(STextBlock).Text(FText::FromString(TEXT("Preserve log")))]]
 					+ SHorizontalBox::Slot().AutoWidth().Padding(2)
@@ -212,6 +237,7 @@ namespace
 					+ SHorizontalBox::Slot().AutoWidth()[KindButton(TEXT("HTTP"), EVaRestInspectorKindFilter::Http)]
 					+ SHorizontalBox::Slot().AutoWidth()[KindButton(TEXT("WebSocket"), EVaRestInspectorKindFilter::WebSocket)]
 					+ SHorizontalBox::Slot().AutoWidth()[KindButton(TEXT("Socket.IO"), EVaRestInspectorKindFilter::SocketIO)]
+					+ SHorizontalBox::Slot().AutoWidth()[KindButton(TEXT("WebRTC"), EVaRestInspectorKindFilter::WebRTC)]
 					+ SHorizontalBox::Slot().AutoWidth()[KindButton(TEXT("Errors"), EVaRestInspectorKindFilter::Errors)]
 					+ SHorizontalBox::Slot().AutoWidth()[KindButton(TEXT("Markers"), EVaRestInspectorKindFilter::Markers)]
 				]
@@ -236,27 +262,52 @@ namespace
 							[
 							SNew(SHorizontalBox)
 							+ SHorizontalBox::Slot().AutoWidth()[DetailButton(TEXT("Overview"), 0)]
+							+ SHorizontalBox::Slot().AutoWidth()[DetailButton(TEXT("AI"), 8)]
 							+ SHorizontalBox::Slot().AutoWidth()[DetailButton(TEXT("Request"), 1)]
 							+ SHorizontalBox::Slot().AutoWidth()[DetailButton(TEXT("Response"), 2)]
 							+ SHorizontalBox::Slot().AutoWidth()[DetailButton(TEXT("Timing"), 3)]
-							+ SHorizontalBox::Slot().AutoWidth()[DetailButton(TEXT("Body"), 4)]
-							+ SHorizontalBox::Slot().AutoWidth()[DetailButton(TEXT("Stats"), 5)]
 							+ SHorizontalBox::Slot().AutoWidth()[DetailButton(TEXT("Connection"), 7)]
 							+ SHorizontalBox::Slot().AutoWidth()[DetailButton(TEXT("Frames"), 6)]
+							+ SHorizontalBox::Slot().AutoWidth()[DetailButton(TEXT("Body"), 4)]
+							+ SHorizontalBox::Slot().AutoWidth()[DetailButton(TEXT("Stats"), 5)]
 							+ SHorizontalBox::Slot().AutoWidth()[SNew(SComboButton).Visibility_Lambda([Weak] { const auto Panel = Weak.Pin(); return Panel && !Panel->Model->Details().bSocket ? EVisibility::Visible : EVisibility::Collapsed; }).OnGetMenuContent(this, &SVaRestInspector::LinksMenu)
 								.ButtonContent()[SNew(STextBlock).Text(FText::FromString(TEXT("Links"))).ToolTipText_Lambda([Weak] { const auto Panel = Weak.Pin(); return Panel ? Panel->Model->LinksText() : FText(); })]]
-							+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Text(FText::FromString(TEXT("Initiator"))).OnClicked_Lambda([Weak]
+							+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Text(FText::FromString(TEXT("Initiator"))).Visibility_Lambda([Weak] { const auto Panel = Weak.Pin(); return Panel && Panel->Model->Details().bPeer ? EVisibility::Collapsed : EVisibility::Visible; }).OnClicked_Lambda([Weak]
 								{ if (auto Panel = Weak.Pin()) Panel->Navigate(); return FReply::Handled(); })]
-							+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Text(FText::FromString(TEXT("Copy"))).OnClicked_Lambda([Weak]
+							+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Visibility_Lambda([this] { return DetailTab == 8 ? EVisibility::Collapsed : EVisibility::Visible; }).Text(FText::FromString(TEXT("Copy"))).OnClicked_Lambda([Weak]
 								{ if (auto Panel = Weak.Pin()) FPlatformApplicationMisc::ClipboardCopy(*Panel->CurrentDetails.ToString()); return FReply::Handled(); })]
-							+ SHorizontalBox::Slot().AutoWidth()[SNew(SComboButton).OnGetMenuContent(this, &SVaRestInspector::CopyMenu).ButtonContent()[SNew(STextBlock).Text(FText::FromString(TEXT("Copy as…")))]]
+							+ SHorizontalBox::Slot().AutoWidth()[SNew(SComboButton).Visibility_Lambda([this] { return DetailTab == 8 ? EVisibility::Collapsed : EVisibility::Visible; }).OnGetMenuContent(this, &SVaRestInspector::CopyMenu).ButtonContent()[SNew(STextBlock).Text(FText::FromString(TEXT("Copy as…")))]]
 							]
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(2, 4)
+						[
+							SNew(SVerticalBox).Visibility_Lambda([this] { return DetailTab == 8 ? EVisibility::Visible : EVisibility::Collapsed; })
+							+ SVerticalBox::Slot().AutoHeight()
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Text(FText::FromString(TEXT("Copy for AI")))
+									.IsEnabled_Lambda([this] { return Model->Details().Brief.IsValid(); })
+									.ToolTipText(FText::FromString(TEXT("Copy the JSON shown below. No automatic upload.")))
+									.OnClicked_Lambda([this] { FPlatformApplicationMisc::ClipboardCopy(*CurrentDetails.ToString()); return FReply::Handled(); })]
+								+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton)
+									.Text_Lambda([this] { return FText::FromString(Baseline ? TEXT("Clear baseline") : TEXT("Set baseline")); })
+									.IsEnabled_Lambda([this] { return Baseline || Model->Details().Brief; })
+									.ToolTipText(FText::FromString(TEXT("Keep a snapshot, then select another row to compare.")))
+									.OnClicked_Lambda([this] { if (Baseline) Baseline.Reset(); else Baseline = Model->Details().Brief; UpdateDetails(); return FReply::Handled(); })]
+								+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Text(FText::FromString(TEXT("Replay locally")))
+									.IsEnabled_Lambda([this] { const auto& B = Model->Details().Brief; return B && B->CanReplay(); })
+									.ToolTipText(FText::FromString(TEXT("Play a complete HTTP status sequence through the fake transport. No game code, payloads or network.")))
+									.OnClicked_Lambda([this] { if (auto B = Model->Details().Brief) ReplayResult = FText::FromString(B->Replay()); return FReply::Handled(); })]
+							]
+							+ SVerticalBox::Slot().AutoHeight().Padding(2, 4)
+							[SNew(STextBlock).AutoWrapText(true).Text_Lambda([this] { return ReplayResult.IsEmpty() ?
+								FText::FromString(TEXT("Local preview. No addresses, headers, payloads, file paths or SDP. Review before sharing.")) : ReplayResult; })]
 						]
 						+ SVerticalBox::Slot().AutoHeight()
 						[
 							SNew(SHorizontalBox)
 							+ SHorizontalBox::Slot().FillWidth(1)
-							[SAssignNew(AttemptPicker, SComboBox<FAttempt>).OptionsSource(&Model->Attempts())
+							[SAssignNew(AttemptPicker, SComboBox<FAttempt>).Visibility_Lambda([Weak] { const auto Panel = Weak.Pin(); return Panel && (Panel->DetailTab == 8 || Panel->Model->Details().bPeer) ? EVisibility::Collapsed : EVisibility::Visible; }).OptionsSource(&Model->Attempts())
 								.OnGenerateWidget_Lambda([](FAttempt Attempt) { return SNew(STextBlock).Text(Attempt->Label); })
 								.OnSelectionChanged_Lambda([Weak](FAttempt Attempt, ESelectInfo::Type) { if (auto Panel = Weak.Pin(); Panel && Attempt) Panel->Model->SelectAttempt(Attempt->Id); })
 								[SNew(STextBlock).Text_Lambda([Weak] { const auto Panel = Weak.Pin(); return Panel ? Panel->Model->Details().AttemptLabel : FText(); })]]
@@ -327,10 +378,10 @@ namespace
 								+ SVerticalBox::Slot().AutoHeight()
 								[
 									SNew(SHorizontalBox)
-									+ SHorizontalBox::Slot().FillWidth(1)[SNew(SSearchBox).HintText(FText::FromString(TEXT("Frames: dir:in kind:text route:orders ns:/game"))).OnTextChanged_Lambda([Weak](const FText& Text) { if (auto Panel = Weak.Pin()) Panel->Model->SetFrameFilter(Text.ToString()); })]
-									+ SHorizontalBox::Slot().AutoWidth()[SNew(SCheckBox).IsChecked_Lambda([Weak] { const auto Panel = Weak.Pin(); return Panel && Panel->bHideEngineIo ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+									+ SHorizontalBox::Slot().FillWidth(1)[SNew(SSearchBox).HintText(FText::FromString(TEXT("Filter by dir:in, kind:binary or channel:varest"))).OnTextChanged_Lambda([Weak](const FText& Text) { if (auto Panel = Weak.Pin()) Panel->Model->SetFrameFilter(Text.ToString()); })]
+									+ SHorizontalBox::Slot().AutoWidth()[SNew(SCheckBox).Visibility_Lambda([Weak] { const auto Panel = Weak.Pin(); return Panel && Panel->Model->Details().bPeer ? EVisibility::Collapsed : EVisibility::Visible; }).IsChecked_Lambda([Weak] { const auto Panel = Weak.Pin(); return Panel && Panel->bHideEngineIo ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
 										.OnCheckStateChanged_Lambda([Weak](ECheckBoxState State) { if (auto Panel = Weak.Pin()) { Panel->bHideEngineIo = State == ECheckBoxState::Checked; Panel->Model->SetHideEngineIo(Panel->bHideEngineIo); } })[SNew(STextBlock).Text(FText::FromString(TEXT("Hide Engine.IO")))]]
-									+ SHorizontalBox::Slot().AutoWidth()[SNew(SCheckBox).IsChecked_Lambda([Weak] { const auto Panel = Weak.Pin(); return Panel && Panel->bHideControl ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+									+ SHorizontalBox::Slot().AutoWidth()[SNew(SCheckBox).Visibility_Lambda([Weak] { const auto Panel = Weak.Pin(); return Panel && Panel->Model->Details().bPeer ? EVisibility::Collapsed : EVisibility::Visible; }).IsChecked_Lambda([Weak] { const auto Panel = Weak.Pin(); return Panel && Panel->bHideControl ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
 										.OnCheckStateChanged_Lambda([Weak](ECheckBoxState State) { if (auto Panel = Weak.Pin()) { Panel->bHideControl = State == ECheckBoxState::Checked; Panel->Model->SetHideControl(Panel->bHideControl); } })[SNew(STextBlock).Text(FText::FromString(TEXT("Hide control")))]]
 									+ SHorizontalBox::Slot().AutoWidth()[SNew(SCheckBox).IsChecked_Lambda([Weak] { const auto Panel = Weak.Pin(); return Panel && Panel->bFrameFollow ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
 										.OnCheckStateChanged_Lambda([Weak](ECheckBoxState State) { if (auto Panel = Weak.Pin()) { Panel->bFrameFollow = State == ECheckBoxState::Checked; Panel->UpdateDetails(); } })[SNew(STextBlock).Text(FText::FromString(TEXT("Follow")))]]
@@ -339,12 +390,12 @@ namespace
 								[SNew(SScrollBox).Orientation(Orient_Horizontal) + SScrollBox::Slot().VAlign(VAlign_Fill)[SNew(SBox).WidthOverride_Lambda([FrameHeader] { return TableWidth(FrameHeader); })[SAssignNew(FrameList, SListView<FFrame>).ListItemsSource(&Model->Frames()).SelectionMode(ESelectionMode::Single).HeaderRow(FrameHeader)
 									.OnGenerateRow_Lambda([](FFrame Frame, const TSharedRef<STableViewBase>& Owner) { return SNew(SInspectorFrameRow, Owner).Row(Frame); })
 									.OnListViewScrolled_Lambda([Weak](double Offset) { if (auto Panel = Weak.Pin()) { if (Offset + .01 < Panel->LastFrameScroll) Panel->bFrameFollow = false; Panel->LastFrameScroll = Offset; } })
-									.OnSelectionChanged_Lambda([Weak](FFrame Frame, ESelectInfo::Type) { if (auto Panel = Weak.Pin()) { if (Frame && Frame->bSynthetic) Panel->Model->SelectFrameMarker(Frame->MarkerDescription); else Panel->Model->SelectFrame(Frame ? Frame->Id : 0); } })]]]
+									.OnSelectionChanged_Lambda([Weak](FFrame Frame, ESelectInfo::Type Reason) { if (auto Panel = Weak.Pin()) { if (Frame && Reason != ESelectInfo::Direct) Panel->bFrameFollow = false; if (Frame && Frame->bSynthetic) Panel->Model->SelectFrameMarker(Frame->MarkerDescription); else Panel->Model->SelectFrame(Frame ? Frame->Id : 0); } })]]]
 								+ SVerticalBox::Slot().AutoHeight()
 								[
 									SNew(SHorizontalBox)
 									+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Text(FText::FromString(TEXT("Inspect body"))).OnClicked_Lambda([Weak] { if (auto Panel = Weak.Pin()) { Panel->DetailTab = 4; Panel->UpdateDetails(); } return FReply::Handled(); })]
-									+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Text(FText::FromString(TEXT("Linked request / reply"))).IsEnabled_Lambda([Weak] { const auto Panel = Weak.Pin(); return Panel && Panel->Model->Details().LinkedFrameId != 0; }).OnClicked_Lambda([Weak]
+									+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Text(FText::FromString(TEXT("Linked request / reply"))).Visibility_Lambda([Weak] { const auto Panel = Weak.Pin(); return Panel && Panel->Model->Details().bPeer ? EVisibility::Collapsed : EVisibility::Visible; }).IsEnabled_Lambda([Weak] { const auto Panel = Weak.Pin(); return Panel && Panel->Model->Details().LinkedFrameId != 0; }).OnClicked_Lambda([Weak]
 										{ if (auto Panel = Weak.Pin()) { const uint64 Id = Panel->Model->Details().LinkedFrameId; if (Id) { Panel->bFrameFollow = false; Panel->Model->RevealFrame(Id); Panel->Model->Refresh(FPlatformTime::Seconds()); Panel->UpdateDetails(); for (const auto& Frame : Panel->Model->Frames()) if (Frame->Id == Id) { Panel->FrameList->SetSelection(Frame); Panel->FrameList->RequestScrollIntoView(Frame); break; } } } return FReply::Handled(); })]
 								]
 								+ SVerticalBox::Slot().FillHeight(.35f)[SNew(SMultiLineEditableText).IsReadOnly(true).AutoWrapText(true).Text_Lambda([Weak] { const auto Panel = Weak.Pin(); return Panel ? Panel->Model->Details().FrameOverview : FText(); })]
@@ -363,8 +414,11 @@ namespace
 						]
 					]
 				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(6, 2)[SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(FLinearColor(1.f,.57f,.12f))
+					.Visibility_Lambda([Weak] { const auto P = Weak.Pin(); return P && !P->Model->CaptureWarningText().IsEmpty() ? EVisibility::Visible : EVisibility::Collapsed; })
+					.Text_Lambda([Weak] { const auto P = Weak.Pin(); return P ? P->Model->CaptureWarningText() : FText(); })]
 				+ SVerticalBox::Slot().AutoHeight().Padding(6)[SNew(STextBlock).Text_Lambda([Weak] { const auto Panel = Weak.Pin(); return Panel ? Panel->Model->StatusText() : FText(); })]
-				+ SVerticalBox::Slot().AutoHeight().Padding(6)[SNew(STextBlock).Text_Lambda([Weak] { const auto Panel = Weak.Pin(); return Panel ? Panel->ActionMessage : FText(); })]
+				+ SVerticalBox::Slot().AutoHeight().Padding(6)[SNew(STextBlock).Text_Lambda([Weak] { const auto Panel = Weak.Pin(); return Panel && Panel->Model->IsRevealing() && Panel->ActionMessage.IsEmpty() ? FText::FromString(TEXT("Linked request revealed until filters change.")) : Panel ? Panel->ActionMessage : FText(); })]
 				+ SVerticalBox::Slot().AutoHeight().Padding(6)[SNew(SButton).Text(FText::FromString(TEXT("Show export in folder"))).Visibility_Lambda([Weak] { const auto Panel = Weak.Pin(); return Panel && !Panel->ExportedPath.IsEmpty() ? EVisibility::Visible : EVisibility::Collapsed; })
 					.OnClicked_Lambda([Weak] { if (auto Panel = Weak.Pin()) FPlatformProcess::ExploreFolder(*FPaths::GetPath(Panel->ExportedPath)); return FReply::Handled(); })]
 			];
@@ -374,14 +428,20 @@ namespace
 	private:
 		TSharedRef<SWidget> KindButton(const TCHAR* Name, EVaRestInspectorKindFilter Kind)
 		{
-			return SNew(SButton).Text(FText::FromString(Name)).OnClicked_Lambda([this, Kind] { Model->SetKind(Kind); return FReply::Handled(); });
+			return SNew(SButton)
+				.Text(FText::FromString(Name))
+				.ForegroundColor_Lambda([this, Kind]() -> FSlateColor
+				{
+					return Model->GetKind() == Kind ? FSlateColor(FLinearColor(1.f, .76f, .26f)) : FSlateColor::UseForeground();
+				})
+				.OnClicked_Lambda([this, Kind] { Model->SetKind(Kind); return FReply::Handled(); });
 		}
 		const FVaRestInspectorBodySource& ActiveBody() const
 		{ const auto& Detail = Model->Details(); return Detail.bSocket ? Detail.FrameSource : bRequestBody ? Detail.RequestSource : Detail.AttemptResponseSource; }
 		TSharedRef<SWidget> ExportMenu()
 		{
-			FMenuBuilder Menu(true, nullptr); const TCHAR* Names[] = {TEXT("All captured HTTP and sockets"), TEXT("Filtered HTTP and sockets"), TEXT("Selected request or socket")};
-			for (int32 I = 0; I < UE_ARRAY_COUNT(Names); ++I)
+			FMenuBuilder Menu(true, nullptr); const TCHAR* Names[] = {TEXT("All scopes / all captured messages"), TEXT("Visible requests and connections / all saved messages"), TEXT("Selected record / all saved messages"), TEXT("Selected connection / shown messages only")};
+			for (int32 I = 0; I < (Model->Details().bSocket ? 4 : 3); ++I)
 				Menu.AddMenuEntry(FText::FromString(Names[I]), FText(), FSlateIcon(), FUIAction(FExecuteAction::CreateSP(this, &SVaRestInspector::ExportHar, I)));
 			return Menu.MakeWidget();
 		}
@@ -401,6 +461,17 @@ namespace
 				if (Selection == 1) { for (const auto& Row : Model->Rows()) Add(Row); }
 				else { for (const auto& Row : List->GetSelectedItems()) Add(Row); }
 			}
+			if (Selection && Options.RequestIds.IsEmpty() && Options.SocketIds.IsEmpty())
+			{ ActionMessage = FText::FromString(TEXT("Select a captured request or connection first.")); return; }
+			if (Selection == 3)
+			{
+				Options.bRestrictFrameIds = true;
+				for (const auto& Frame : Model->Frames()) if (!Frame->bSynthetic) Options.FrameIds.Add(Frame->Id);
+			}
+			const FString Scope = Selection == 3 ? FString::Printf(TEXT("Export connection metadata, events and %d shown messages?"), Options.FrameIds.Num()) :
+				Selection == 0 ? TEXT("Export the full capture across all scopes, including hidden messages?") :
+				TEXT("Export all retained data for these records, including hidden messages?");
+			if (FMessageDialog::Open(EAppMsgType::YesNo, FText::FromString(Scope + TEXT("\n\nCaptured headers and excerpts may contain private data. Review the HAR before sharing."))) != EAppReturnType::Yes) return;
 			auto* Dialogs = FDesktopPlatformModule::Get(); if (!Dialogs) return; TArray<FString> Paths;
 			if (!Dialogs->SaveFileDialog(nullptr, TEXT("Export captured HTTP and sockets as HAR"), FPaths::ProjectSavedDir(), TEXT("varest.har"), TEXT("HAR files|*.har"), 0, Paths) || Paths.IsEmpty()) return;
 			if (!Model->IsAttached()) return;
@@ -431,7 +502,7 @@ namespace
 			if (auto Row = Model->RevealRequest(Id))
 			{
 				bFollow = false; List->RequestListRefresh(); List->ClearSelection(); List->SetSelection(Row); List->RequestScrollIntoView(Row); DetailTab = 0; Model->EnableStats(false); UpdateDetails();
-				ActionMessage = FText::FromString(TEXT("Linked request revealed. Changing filters ends this temporary reveal."));
+				ActionMessage = FText();
 			}
 			else ActionMessage = FText::FromString(TEXT("The linked request is no longer available in this view."));
 		}
@@ -440,7 +511,8 @@ namespace
 			FMenuBuilder Menu(true, nullptr);
 			if (Model->Details().bSocket)
 			{
-				const TCHAR* Names[] = {TEXT("URL"), TEXT("Socket id"), TEXT("Selected frame excerpt")};
+				const bool Peer = Model->Details().bPeer;
+				const TCHAR* Names[] = {TEXT("URL"), Peer ? TEXT("Peer id") : TEXT("Socket id"), Peer ? TEXT("Selected message excerpt") : TEXT("Selected frame excerpt")};
 				for (int32 I = 0; I < UE_ARRAY_COUNT(Names); ++I) Menu.AddMenuEntry(FText::FromString(Names[I]), FText(), FSlateIcon(), FUIAction(FExecuteAction::CreateSP(this, &SVaRestInspector::CopyValue, I + 1)));
 			}
 			else
@@ -513,11 +585,7 @@ namespace
 #if WITH_EDITOR
 			if (GIsEditor)
 			{
-				const auto Detail = Model->Details(); auto* Object = FindObject<UObject>(nullptr, *Detail.ScriptObject);
-				auto* Function = Object && !Detail.ScriptFunction.IsEmpty() && Detail.ScriptFunction.Len() < NAME_SIZE ? Object->FindFunction(FName(*Detail.ScriptFunction)) : nullptr;
-				if (Object && Function && Detail.ScriptCodeOffset != INDEX_NONE)
-					if (auto* Node = FKismetDebugUtilities::FindSourceNodeForCodeLocation(Object, Function, Detail.ScriptCodeOffset))
-					{ FKismetEditorUtilities::BringKismetToFocusAttentionOnObject(Node); return; }
+				const auto Detail = Model->Details();
 				if (!Detail.SourceFile.IsEmpty() && FSourceCodeNavigation::OpenSourceFile(Detail.SourceFile, FMath::Max(1, Detail.SourceLine))) return;
 			}
 #endif
@@ -529,7 +597,9 @@ namespace
 		}
 		TSharedRef<SWidget> DetailButton(const TCHAR* Name, int32 Index)
 		{
-			return SNew(SButton).Text(FText::FromString(Name)).Visibility_Lambda([this, Index]
+			return SNew(SButton).Text_Lambda([this, Index, Label=FText::FromString(Name)] { return Index == 6 && Model->Details().bPeer ? FText::FromString(TEXT("Messages")) : Label; })
+				.ForegroundColor_Lambda([this, Index] { return DetailTab == Index ? FSlateColor(FLinearColor(1.f, .76f, .26f)) : FSlateColor::UseForeground(); })
+				.Visibility_Lambda([this, Index]
 			{ const bool Socket = Model->Details().bSocket; return ((Index == 1 || Index == 2 || Index == 3) && Socket) || ((Index == 6 || Index == 7) && !Socket) ? EVisibility::Collapsed : EVisibility::Visible; }).OnClicked_Lambda([this, Index]
 			{ DetailTab = Index; Model->EnableStats(Index == 5); UpdateDetails(); return FReply::Handled(); });
 		}
@@ -538,11 +608,37 @@ namespace
 			const auto& Detail = Model->Details();
 			if (Detail.bSocket && (DetailTab == 1 || DetailTab == 2 || DetailTab == 3)) DetailTab = 7;
 			else if (!Detail.bSocket && (DetailTab == 6 || DetailTab == 7)) DetailTab = 0;
+			if (Detail.bPeer != bPeerColumns && MessageHeader)
+			{
+				bPeerColumns = Detail.bPeer;
+				// Remember the user's socket column preferences while inspecting a peer.
+				for (int32 Index : {5, 6, 7, 9, 10})
+				{
+					const FName Column = FrameColumns[Index];
+					if (bPeerColumns && !MessageHeader->IsColumnVisible(Column)) HiddenSocketColumns.Add(Column);
+					MessageHeader->SetShowGeneratedColumn(Column, !bPeerColumns && !HiddenSocketColumns.Contains(Column));
+				}
+				if (!bPeerColumns) HiddenSocketColumns.Reset();
+			}
 			if (AttemptPicker) AttemptPicker->RefreshOptions();
 			if (StatsList && DetailTab == 5) StatsList->RequestListRefresh();
 			if (Waterfall) Waterfall->Invalidate(EInvalidateWidgetReason::Layout | EInvalidateWidgetReason::Paint);
 			if (FrameList) { FrameList->RequestListRefresh(); if (DetailTab == 6 && bFrameFollow && !Model->Frames().IsEmpty()) FrameList->RequestScrollIntoView(Model->Frames().Last()); }
 			CurrentDetails = DetailTab == 0 ? Detail.Overview : DetailTab == 1 ? Detail.Request : DetailTab == 2 ? Detail.Response : DetailTab == 5 ? Model->StatsText() : DetailTab == 7 ? Detail.Connection : DetailTab == 6 ? Detail.FrameOverview : Detail.Timing;
+			if (DetailTab == 8)
+			{
+				if (LastBrief.Pin() != Detail.Brief) ReplayResult = FText();
+				LastBrief = Detail.Brief;
+				CurrentDetails = FText::FromString(Detail.Brief ? Detail.Brief->Preview(Baseline.Get()) : FString(TEXT("Select a request or connection to preview the AI report.")));
+			}
+			if (DetailTab == 0 && Detail.Id.IsEmpty() && CurrentDetails.IsEmpty())
+			{
+				CurrentDetails = FText::FromString(Model->Rows().IsEmpty() ?
+					(Model->IsCapturing() ?
+						TEXT("Waiting for traffic\n\nPress Play and send a VaRest request or open a connection. If the list stays empty, clear the search and select All scopes.") :
+						TEXT("Capture paused\n\nResume capture, then send a request or open a connection while playing.")) :
+					TEXT("Select a request or connection\n\nHTTP    /    Open Timing to compare attempts and retries.\n\nWebSocket and Socket.IO    /    Open Frames to follow a message and its reply.\n\nWebRTC    /    Open Connection for ICE and latency, or Messages for DataChannel traffic."));
+			}
 			if (DetailTab == 4)
 			{
 				if (BodyView->SetSource(ActiveBody()))
@@ -569,6 +665,7 @@ namespace
 		TSharedPtr<FVaRestInspectorViewModel> Model;
 		TSharedPtr<FVaRestInspectorUserSettings> Preferences;
 		TSharedPtr<SHeaderRow> Header;
+		bool bRestoringColumns = false;
 		TSharedPtr<SComboBox<FScope>> ScopePicker;
 		TSharedPtr<SComboBox<FAttempt>> AttemptPicker;
 		TSharedPtr<SVaRestInspectorWaterfall> Waterfall;
@@ -579,11 +676,17 @@ namespace
 		TSharedPtr<FVaRestInspectorJsonMarshaller> BodyMarshaller;
 		TSharedPtr<STreeView<FBodyNode>> BodyTree;
 		FBodyNode SelectedNode;
-		FText CurrentDetails;
+		FText CurrentDetails, ReplayResult;
+		TSharedPtr<const FVaRestInspectorBrief> Baseline;
+		TWeakPtr<const FVaRestInspectorBrief> LastBrief;
 		FText ActionMessage;
 		FVaRestInspectorExportTask ExportTask;
 		FString ExportedPath;
+		TSharedPtr<SHeaderRow> MessageHeader;
+		bool bPeerColumns = false;
+		TSet<FName> HiddenSocketColumns;
 		float FrameWidths[UE_ARRAY_COUNT(FrameColumns)]{};
+		float PeerWidths[UE_ARRAY_COUNT(FrameColumns)]{};
 		float StatsWidths[UE_ARRAY_COUNT(StatsColumns)]{};
 		int32 StatsSort = 1;
 		bool bStatsSortAscending = true;

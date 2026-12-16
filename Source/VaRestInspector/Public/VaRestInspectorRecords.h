@@ -241,12 +241,18 @@ struct FVaRestInspectorRecordView
 	/** Native readers and their source expire with the outer record visitor, including snapshot visitors. */
 	const void* SocketReaderSource = nullptr;
 	void (*SocketAttemptReader)(const void*, TFunctionRef<void(const FVaRestInspectorSocketAttemptView&)>) = nullptr;
-	void (*SocketFrameReader)(const void*, TFunctionRef<void(const FVaRestInspectorSocketFrameView&)>) = nullptr;
+	void (*SocketFrameReader)(const void*, TFunctionRef<void(const FVaRestInspectorSocketFrameView&)>, bool) = nullptr;
 	void (*SocketChannelReader)(const void*, TFunctionRef<void(const FVaRestInspectorPacketView&)>) = nullptr;
+	/** Match the size column, including outbound messages on long-lived connections. */
+	uint64 DisplayBytes() const
+	{
+		return Kind == EVaRestInspectorRecordKind::Socket ?
+			WireBytesDown + FMath::Min<uint64>(WireBytesUp, MAX_uint64 - WireBytesDown) : WireBytesDown;
+	}
 	void ForEachSocketAttempt(TFunctionRef<void(const FVaRestInspectorSocketAttemptView&)> Visitor) const
 	{ check(IsInGameThread()); if (SocketAttemptReader) SocketAttemptReader(SocketReaderSource, Visitor); }
-	void ForEachSocketFrame(TFunctionRef<void(const FVaRestInspectorSocketFrameView&)> Visitor) const
-	{ check(IsInGameThread()); if (SocketFrameReader) SocketFrameReader(SocketReaderSource, Visitor); }
+	void ForEachSocketFrame(TFunctionRef<void(const FVaRestInspectorSocketFrameView&)> Visitor, bool bNewestFirst = false) const
+	{ check(IsInGameThread()); if (SocketFrameReader) SocketFrameReader(SocketReaderSource, Visitor, bNewestFirst); }
 	void ForEachSocketChannel(TFunctionRef<void(const FVaRestInspectorPacketView&)> Visitor) const
 	{ check(IsInGameThread()); if (SocketChannelReader) SocketChannelReader(SocketReaderSource, Visitor); }
 };

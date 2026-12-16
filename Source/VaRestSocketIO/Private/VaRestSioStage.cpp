@@ -77,6 +77,7 @@ struct FVaRestSioStage::FImpl
 	TOptional<FVaRestSocketStageContext> Context;
 	FVaRestSocketOpen Open;
 	FString ConfigError, AttemptToken, RedactedUrl;
+	bool bCanSendAuth = false;
 	bool bOpen = false, bHaveOpen = false, bTerminal = false, bUpgrade400Spent = false, bStarted = false;
 	bool bInternalConnect = false;
 	bool bRetired = false;
@@ -252,6 +253,11 @@ struct FVaRestSioStage::FImpl
 				{ if (auto Self = Weak.Pin()) { Row->RejoinTimer.Invalidate(); Self->Impl->SendConnect(Row); } });
 				if (!Row->RejoinTimer.Id) Fail(EVaRestErrorKind::Config, TEXT("Socket.IO rejoin timer admission failed"));
 			}
+			return;
+		}
+		if (!bCanSendAuth && (Row->Config.AuthPayload.IsValid() || Row->Config.OnConnectAuth || (Options.bRecovery && !Row->Pid.IsEmpty())))
+		{
+			Fail(EVaRestErrorKind::Config, TEXT("Socket.IO CONNECT credentials require WSS outside loopback"));
 			return;
 		}
 		if (!bSkipProactive && Row->Config.bSendSession && Options.Auth.Mode != EVaRestSioAuthPlacement::None && Context->NeedsAuthRefresh())
@@ -526,6 +532,10 @@ void FVaRestSioStage::OnHandshake(FVaRestSocketHandshake& Handshake, FVaRestSock
 	}
 	Handshake.Query.RemoveAll([](const auto& Pair) { return VaRest::Sio::ReservedQuery(Pair.Key); });
 	Handshake.Query.Emplace(TEXT("EIO"), TEXT("4")); Handshake.Query.Emplace(TEXT("transport"), TEXT("websocket"));
+	FString AuthUrl = Handshake.Url;
+	if (AuthUrl.StartsWith(TEXT("ws://"))) AuthUrl = TEXT("http") + AuthUrl.Mid(2);
+	else if (AuthUrl.StartsWith(TEXT("wss://"))) AuthUrl = TEXT("https") + AuthUrl.Mid(3);
+	Impl->bCanSendAuth = VaRest::Http::CanSendCredentials(AuthUrl, Handshake.Headers, true);
 	const FString Authorization = Handshake.Headers.Get(TEXTVIEW("Authorization"));
 	Impl->AttemptToken = Authorization.StartsWith(TEXT("Bearer "), ESearchCase::IgnoreCase) ? Authorization.Mid(7) : Context.Session().AccessToken;
 	if (!Context.RememberSecret(Impl->AttemptToken)) { Impl->Fail(EVaRestErrorKind::Config, TEXT("Socket.IO bearer secret registration failed")); return; }

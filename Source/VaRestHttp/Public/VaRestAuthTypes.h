@@ -8,8 +8,8 @@
 
 #include "VaRestAuthTypes.generated.h"
 
-/** Spec 4.2 / OpenAPI N15 (plan decision 4): what a request does with its client's auth */
-UENUM(BlueprintType)
+/** Spec 4.2 (plan decision 4): what a request does with its client's auth */
+UENUM()
 enum class EVaRestAuthMode : uint8
 {
 	/** Credentials, session headers, refresh and replay. With an auth that has no credentials (and cannot refresh): Kind=Auth, nothing sent. */
@@ -21,15 +21,15 @@ enum class EVaRestAuthMode : uint8
 };
 
 /** Spec 4.2 ApiKey */
-UENUM(BlueprintType)
+UENUM()
 enum class EVaRestApiKeyPlacement : uint8
 {
 	Header,
 	Query
 };
 
-/** Spec 4.2 BearerRefresh / OpenAPI N15: how the refresh request carries the refresh token */
-UENUM(BlueprintType)
+/** Spec 4.2 BearerRefresh: how the refresh request carries the refresh token */
+UENUM()
 enum class EVaRestRefreshStyle : uint8
 {
 	/** application/json: { <RefreshBodyField>: "<refresh token>" } */
@@ -43,7 +43,7 @@ enum class EVaRestRefreshStyle : uint8
 };
 
 /** WebSocket spec 19 item 2 rev 2 (22 A1), plan decision 5 */
-UENUM(BlueprintType)
+UENUM()
 enum class EVaRestSessionChange : uint8
 {
 	/** The same identity, a new token: the auth refreshed it, or the game said so (bSameIdentity) */
@@ -55,52 +55,51 @@ enum class EVaRestSessionChange : uint8
 };
 
 /**
- * Spec 4.2 BearerRefresh: the refresh endpoint and where the tokens are. BlueprintType: M5's auth config asset holds one,
- * so the field names freeze then (plan decision 27). Paths are FVaRestJson::Path's and read the raw refresh response (no
+ * Spec 4.2 BearerRefresh: the refresh endpoint and where the tokens are. Paths are FVaRestJson::Path's and read the raw refresh response (no
  * envelope; plan decision 23): a wrapped API writes "data.accessToken".
  */
-USTRUCT(BlueprintType)
+USTRUCT()
 struct VARESTHTTP_API FVaRestBearerRefreshConfig
 {
 	GENERATED_BODY()
 
 	/** POSTed to: a path joined to the client's base URL, or an absolute URL */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|Http")
+	UPROPERTY(EditAnywhere, Category = "VaRest|Http")
 	FString RefreshPath = TEXT("/auth/refresh");
 
 	/** How the refresh token is sent. OAuth2Form also reads RFC 6749 5.1's names where a path below finds nothing (B2). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|Http")
+	UPROPERTY(EditAnywhere, Category = "VaRest|Http")
 	EVaRestRefreshStyle Style = EVaRestRefreshStyle::Json;
 
 	/**
 	 * Json style: the request body's key for the refresh token (OAuth2Form always sends refresh_token). Named for the body
-	 * (M4a final review B9), as RefreshTokenPath below is a path in the response: the two are pin names from M5.
+	 * (M4a final review B9), as RefreshTokenPath below is a path in the response.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|Http")
+	UPROPERTY(EditAnywhere, Category = "VaRest|Http")
 	FString RefreshBodyField = TEXT("refreshToken");
 
 	/** OAuth2Form: client_id, when the server wants one; empty sends none. OAuth's, not VaRest's client id (GetId; M4a final review B9). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|Http")
+	UPROPERTY(EditAnywhere, Category = "VaRest|Http")
 	FString OAuthClientId;
 
 	/** The new access token in the response (required) */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|Http")
+	UPROPERTY(EditAnywhere, Category = "VaRest|Http")
 	FString AccessTokenPath = TEXT("accessToken");
 
 	/** A new refresh token (optional: the current one is kept when the response has none) */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|Http")
+	UPROPERTY(EditAnywhere, Category = "VaRest|Http")
 	FString RefreshTokenPath = TEXT("refreshToken");
 
 	/** Seconds the new access token lives (optional), a number or a numeric string */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|Http")
+	UPROPERTY(EditAnywhere, Category = "VaRest|Http")
 	FString ExpiresInPath = TEXT("expiresIn");
 
 	/** A response with one of these refreshes the session and replays the request once (spec 4.2: 401, configurable). Empty: refresh only before a known expiry. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|Http")
+	UPROPERTY(EditAnywhere, Category = "VaRest|Http")
 	TArray<int32> RefreshStatuses = { 401 };
 
 	/** Refresh this many seconds before a known expiry (spec 4.2: 30) */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|Http", meta = (ClampMin = "0"))
+	UPROPERTY(EditAnywhere, Category = "VaRest|Http", meta = (ClampMin = "0"))
 	float RefreshLeadSeconds = 30.f;
 
 	/** Native trace metadata only; it never imports the referenced endpoint's request policies. */

@@ -89,7 +89,7 @@ struct FNativeClientSweepResult
 /**
  * GT-only fixed client inventory. The captured Control must own this allocation and its operation stores.
  * Queue/drain/fence completion is not inferred here: its owner must supply that separate retirement condition
- * before TryReleaseQuiescent. No strong client, Hub, World or Blueprint carrier is stored in this registry.
+ * before TryReleaseQuiescent. No strong client, Hub, or World is stored in this registry.
  */
 class FNativeClientSlots final
 {

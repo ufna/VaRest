@@ -12,7 +12,6 @@
 #include "VaRestSocketTransport.h"
 
 class UVaRestHub;
-class UVaRestApi;
 class UVaRestSocketHub;
 class FVaRestSocketWeak;
 class FVaRestSocketJsonRequest;
@@ -45,7 +44,7 @@ public:
 	FVaRestSocket WithQuery(FString Name, FString Value);
 	FVaRestSocket RemoveQuery(FStringView Name);
 	FVaRestSocket WithOrigin(TOptional<FString> Origin);
-	FVaRestSocket WithApi(UVaRestApi* Api);
+	/** Client credentials are confined to its HTTP origin, mapped to ws or wss. */
 	FVaRestSocket WithClient(FVaRestClient Client);
 	/** Shares API conversion/redaction settings; false keeps session credentials and refresh disabled. */
 	FVaRestSocket WithClient(FVaRestClient Client, bool bApplyCredentials);
@@ -156,12 +155,13 @@ public:
 	bool IsReady() const { return GetStatus().bReady; }
 	FName GetName() const;
 	FString GetRedactedUrl() const;
+	/** Compare without disclosing query or user data in diagnostics. Game thread. */
+	bool HasUrl(FStringView Url) const;
 	FString ScrubTextOnGT(FStringView Text) const;
 	int64 GetBufferedAmount() const;
 	double GetLatency() const;
 	double GetLatencyAverage() const;
 private:
-	friend class UVaRestSocketClient;
 	friend class UVaRestSocketLibrary;
 	friend class UVaRestSocketRequestAction;
 	friend struct VaRest::WebSocket::FSocketTypedAccess;
@@ -176,16 +176,12 @@ private:
 	EVaRestSendResult SendEncoded(TArray<FVaRestSocketFrame> Frames, EVaRestSend Flags, uint64 Epoch, TOptional<FVaRestSocketBatchPin> Pin = {}, FString Channel = {}, uint64 QueueEpoch = 0);
 	EVaRestSendResult SendStruct(const UScriptStruct* Struct, const void* Value, EVaRestSend Flags);
 	EVaRestSendResult EmitStruct(FStringView Channel, FStringView Route, const UScriptStruct* Struct, const void* Value, EVaRestSend Flags);
-	/** Blueprint wildcard inputs are borrowed synchronously on GT, then only the encoded bytes are admitted. */
-	EVaRestSendResult SendPropertyOnGT(const FProperty* Property, const void* Value, EVaRestSend Flags);
-	EVaRestSendResult EmitPropertyOnGT(FStringView Route, const FProperty* Property, const void* Value, EVaRestSend Flags);
 	FVaRestSocketBatchPin CaptureDispatchPinOnGT(FStringView Channel) const;
 	bool IsDispatchPinCurrentOnGT(const FVaRestSocketBatchPin& Pin) const;
 	FVaRestJsonConvertOptions GetConversionOptionsOnGT() const;
 	void ReportDecodeFailureOnGT(const FVaRestJsonDecodeReport& Report);
 	FVaRestError MakeDecodeFailureOnGT(const FVaRestJsonDecodeReport& Report) const;
 	FVaRestSocketJsonRequest RequestStructSnapshotOnGT(FStringView Route, const UScriptStruct* Struct, const void* Value);
-	FVaRestSocketJsonRequest PreparePropertyRequestOnGT(FStringView Route, FStringView Channel, const FProperty* Property, const void* Value);
 	TSharedPtr<VaRest::WebSocket::FSocketHandle, ESPMode::ThreadSafe> Handle;
 };
 

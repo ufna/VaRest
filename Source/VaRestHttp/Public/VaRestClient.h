@@ -28,8 +28,6 @@ class FVaRestClientWeak;
 /** VaRestAuth.h defines it; declared here for FVaRestClient::RefreshAuth (VaRestAuth.h includes this header) */
 enum class EVaRestAuthRefreshOutcome : uint8;
 class FVaRestRequestHandle;
-class FVaRestDynamicResult;
-struct FVaRestDynamicResultConfig;
 class IVaRestAuth;
 class FVaRestConnectivity;
 /** Declared here for FRequestSpec's friendship; the definition below carries [[nodiscard]] (allowed on a later declaration) */
@@ -40,7 +38,6 @@ namespace VaRest::Http
 {
 	struct FClientAccess;
 	struct FRequestSpecAccess;
-	struct FDynamicRequestAccess;
 	class FNativeLifetimeControl;
 	class FNativeInputBorrow;
 	class FClientAdmissionGate;
@@ -64,7 +61,6 @@ namespace VaRest::Http
 		friend class ::TVaRestRequest;
 		friend class ::FVaRestClient;
 		friend struct FRequestSpecAccess;
-		friend struct FDynamicRequestAccess;
 		friend class FNativeLifetimeControl;
 		friend class FNativeInputBorrow;
 
@@ -98,11 +94,13 @@ namespace VaRest::Http
 		TOptional<int64> MaxJsonBytes;
 		EVaRestJsonNaming Naming = EVaRestJsonNaming::CamelCase;
 		TOptional<bool> bStrictDecode;
-		/** Build-time JSON body policy; response conversion instead uses the Send-time config snapshot. */
+		/** One JSON snapshot for encoding and decoding, captured when the request is created. */
 		FString JsonContentType = TEXT("application/json");
 		TSharedPtr<const FVaRestJsonRuleSnapshot, ESPMode::ThreadSafe> JsonRules;
 		/** Retry() / NoRetry(); unset: the client's policy */
 		TOptional<FVaRestRetryPolicy> Retry;
+		TOptional<float> DeadlineSeconds;
+		bool bNoRetry = false;
 		TOptional<FVaRestCachePolicy> Cache;
 		/** Envelope(); unset with bNoEnvelope false: the client's */
 		TOptional<FVaRestEnvelope> Envelope;
@@ -110,6 +108,7 @@ namespace VaRest::Http
 		bool bNoEnvelope = false;
 		/** AuthMode() / NoAuth() (plan decision 4) */
 		EVaRestAuthMode AuthMode = EVaRestAuthMode::Required;
+		bool bRequireProvider = false;
 		/** A refresh request (FVaRestAuthRefreshContext::Request; plan decision 23) */
 		bool bAuthRefresh = false;
 		bool bConnectivityProbe = false;
@@ -209,7 +208,7 @@ public:
 		return MoveTemp(*this).Path(Name, FStringView(LexToString(Value)));
 	}
 
-	/** Appends Name=Value, percent-encoded; a repeated name is appended again (OpenAPI N9) */
+	/** Appends Name=Value, percent-encoded; a repeated name is appended again */
 	TVaRestRequest Query(FStringView Name, FStringView Value) &&
 	{
 		Spec->Query.Emplace(FString(Name), FString(Value));
@@ -223,7 +222,7 @@ public:
 		return MoveTemp(*this).Query(Name, FStringView(LexToString(Value)));
 	}
 
-	/** An array value, written as Style says (OpenAPI N9, decision 34): Repeat (default) tag=a&tag=b; Csv, Ssv, Pipes one joined pair */
+	/** An array value, written as Style says: Repeat (default) tag=a&tag=b; Csv, Ssv, Pipes one joined pair */
 	TVaRestRequest Query(FStringView Name, TConstArrayView<FString> Values, EVaRestQueryStyle Style = EVaRestQueryStyle::Repeat) &&
 	{
 		VaRest::Http::AddQueryValues(Spec->Query, Name, Values, Style);
@@ -258,7 +257,12 @@ public:
 	/** application/json; an invalid (missing) handle sends no body, the way JSON.stringify(undefined) is nothing (spec 2.2) */
 	TVaRestRequest Body(const FVaRestJson& Json) &&
 	{
-		if (Json.IsValid())
+		if (!Json.IsValid())
+		{
+			Spec->Body = {};
+			Spec->bStructBodySet = false;
+		}
+		else
 		{
 			TArray<uint8> Bytes;
 			const TValueOrError<void, FVaRestJsonError> Written = Json.TryToUtf8(Bytes);
@@ -363,7 +367,8 @@ public:
 		return MoveTemp(*this);
 	}
 
-	/** Spec 3.2: "adds a stable Idempotency-Key: <uuid> across attempts" (M4's retry reads the flag too). A key set with Header is kept. */
+	/** Authorize retries, one replay after an auth refresh, and eligibility for offline queueing.
+	 * Preserves an explicit Idempotency-Key, otherwise creates one per logical Send. Use only with a server that deduplicates. */
 	TVaRestRequest Idempotent() &&
 	{
 		Spec->bIdempotent = true;
@@ -414,12 +419,8 @@ public:
 	 * .bak. An error response's body goes to the temp file too; its first 4 KiB are read back for FVaRestError, so a JSON
 	 * error body larger than that is not parsed into FVaRestError::Body and arrives only as its RawBody prefix.
 	 */
-	TVaRestRequest SaveTo(FStringView FilePath) && requires (std::is_void_v<T> || std::is_same_v<T, FVaRestResponse> || std::is_same_v<T,FVaRestDynamicResult>)
+	TVaRestRequest SaveTo(FStringView FilePath) && requires (std::is_void_v<T> || std::is_same_v<T, FVaRestResponse>)
 	{
-		if constexpr (std::is_same_v<T,FVaRestDynamicResult>)
-		{
-			if (!Handler().GetResultType().IsNone()) Spec->Fail(TEXT("dynamic SaveTo() requires a None response type"));
-		}
 		if (FilePath.IsEmpty())
 		{
 			Spec->Fail(TEXT("SaveTo() needs a file path"));
@@ -429,12 +430,10 @@ public:
 	}
 
 	/**
-	 * Spec 3.2: callbacks on a worker thread instead of the game thread, after the game thread has seen the result
-	 * (decision 4). With Owner(), the owner is checked on the game thread and then pinned (TStrongObjectPtr) until the
-	 * callbacks return, so GC cannot free it under them (decision 28): it may outlive its own destruction by one callback.
-	 * The callbacks are also destroyed on that worker once they return, and with them everything they captured: a capture
-	 * that is not safe to release off the game thread -- a NotThreadSafe TSharedPtr or TSharedRef, or an object whose
-	 * destructor touches a UObject or other game-thread state -- races there (task 8 review).
+	 * Run the result callbacks on a worker after the game thread has seen the result. This does not select a
+	 * transport thread. Owner() keeps the owner alive during delivery but UObject access still requires the game thread.
+	 * Captures must be safe to invoke on a worker and release on either thread. Standalone delivery can destroy the
+	 * handler on the worker. Hub clients retire the handler on the game thread. Use thread-safe shared ownership.
 	 */
 	TVaRestRequest OnHttpThread() &&
 	{
@@ -504,14 +503,7 @@ public:
 		return MoveTemp(*this);
 	}
 
-	/**
-	 * Spec 4.1: this request's retry policy, replacing the client's (WithRetry) whole -- its Deadline included: the client
-	 * policy's Deadline does not bound a request that sets its own policy (plan decision 10). A request is retried only
-	 * when it is idempotent: GET, HEAD, OPTIONS, PUT or DELETE, or marked Idempotent(); otherwise the policy is inert and
-	 * one Log line says so. A retry is a new attempt through the limiter, behind whoever waits there (spec 4.6), on the
-	 * request's clock. Cancel() ends the wait before it at once; an owner destroyed meanwhile is noticed when the wait
-	 * ends (Owner()). A deadline with no retries: Retry(FVaRestRetryPolicy::Disabled().WithDeadline(Seconds)).
-	 */
+	/** Replace the retry policy. Only idempotent operations are eligible. An explicit Deadline() wins in either order. */
 	TVaRestRequest Retry(const FVaRestRetryPolicy& InPolicy) &&
 	{
 		if (Spec->bAuthRefresh && InPolicy.IsEnabled())
@@ -523,6 +515,7 @@ public:
 		else
 		{
 			Spec->Retry = InPolicy;
+			Spec->bNoRetry = false;
 		}
 		return MoveTemp(*this);
 	}
@@ -532,20 +525,27 @@ public:
 	{ Spec->Cache = Policy; return MoveTemp(*this); }
 	/** Opt into a named durable queue for an eligible idempotent request when offline. */
     TVaRestRequest QueueWhenOffline() && { Spec->bQueueWhenOffline = true; return MoveTemp(*this); }
+    /** Local acceptance replaces OnSuccess, OnError and OnComplete. Track replay separately via OnQueuedResult. */
     TVaRestRequest OnQueued(TUniqueFunction<void(const FString&)>&& Callback) &&
     { Spec->OnQueued = MoveTemp(Callback); return MoveTemp(*this); }
 	/** Bypass both cache reads and writes. */
 	TVaRestRequest NoCache() &&
 	{ Spec->Cache = FVaRestCachePolicy(); return MoveTemp(*this); }
 
-	/**
-	 * No retry for this request, whatever the client's policy -- and none of that policy's Deadline either, so its queue
-	 * wait and a park behind a session refresh are not bounded by it. To keep a deadline without retries:
-	 * Retry(FVaRestRetryPolicy::Disabled().WithDeadline(Seconds)).
-	 */
+	/** Stop policy retries and post-401 replays. Preserve the operation deadline. */
 	TVaRestRequest NoRetry() &&
 	{
-		Spec->Retry = FVaRestRetryPolicy::Disabled();
+		Spec->bNoRetry = true;
+		return MoveTemp(*this);
+	}
+
+	/** Bound queue wait, auth wait and network attempts together. Zero explicitly removes the time limit. */
+	TVaRestRequest Deadline(float Seconds) &&
+	{
+		if (!FMath::IsFinite(Seconds) || Seconds < 0.f)
+			Spec->Fail(TEXT("Deadline expects a finite, non-negative number of seconds"));
+		else
+			Spec->DeadlineSeconds = Seconds;
 		return MoveTemp(*this);
 	}
 
@@ -577,7 +577,7 @@ public:
 		return MoveTemp(*this);
 	}
 
-	/** Spec 4.2 / OpenAPI N15 (plan decision 4): Required (the default), IfAvailable, or None */
+	/** Explicit Required needs a provider. Omitting AuthMode uses the configured service policy. */
 	TVaRestRequest AuthMode(EVaRestAuthMode InMode) &&
 	{
 		if (Spec->bAuthRefresh && InMode != EVaRestAuthMode::None)
@@ -588,6 +588,7 @@ public:
 		else
 		{
 			Spec->AuthMode = InMode;
+			Spec->bRequireProvider = InMode == EVaRestAuthMode::Required;
 		}
 		return MoveTemp(*this);
 	}
@@ -596,6 +597,12 @@ public:
 	TVaRestRequest NoAuth() &&
 	{
 		return MoveTemp(*this).AuthMode(EVaRestAuthMode::None);
+	}
+
+	/** Require an authentication provider and valid credentials, including after a refresh. */
+	TVaRestRequest RequireAuth() &&
+	{
+		return MoveTemp(*this).AuthMode(EVaRestAuthMode::Required);
 	}
 
 	/**
@@ -650,7 +657,7 @@ public:
 		return MoveTemp(*this);
 	}
 
-	/** (const TVaRestResult<T>&), after OnSuccess or OnError */
+	/** (const TVaRestResult<T>&), after OnSuccess or OnError. Local offline admission calls only OnQueued. */
 	template <typename FuncType>
 	TVaRestRequest OnComplete(FuncType&& Func) &&
 	{
@@ -672,7 +679,6 @@ private:
 	friend class FVaRestClient;
 	/** MarkAuthRefresh: a refresh request is made only by the context an auth's Refresh is handed (plan decision 23) */
 	friend class ::FVaRestAuthRefreshContext;
-	friend struct VaRest::Http::FDynamicRequestAccess;
 
 	/**
 	 * Plan decision 23: a refresh request bypasses the auth stages (AuthMode None), the envelope, retry and (ruling M-8) the
@@ -727,6 +733,8 @@ public:
 	uint64 GetId() const;
 	/** Immutable client scope; ordinary Make and empty handles use Process scope 0. */
 	uint64 GetScopeId() const;
+	/** Service reachability. Use ReportOnline on the game thread to resume a queue after an external signal. */
+	TSharedPtr<FVaRestConnectivity, ESPMode::ThreadSafe> GetConnectivity() const;
 	FString GetBaseUrl() const;
 	/** Game thread: requests sent and not yet finished, those waiting in the limiter's queue included (spec 4.6) */
 	int32 GetInFlightCount() const;
@@ -750,11 +758,11 @@ public:
 	FVaRestClient& WithoutHeader(FStringView Name);
 	/** How struct bodies name their fields (spec 2.4); decode accepts every spelling regardless */
 	FVaRestClient& WithNaming(EVaRestJsonNaming Naming);
-	/** Default response conversion strictness; a request's StrictDecode(bool) overrides its Send-time snapshot. */
+	/** Default response conversion strictness; a request's StrictDecode(bool) overrides its builder snapshot. */
 	FVaRestClient& WithStrictDecode(bool bStrict = true);
 	/** JSON and struct Body defaults only; explicit request headers win. Invalid media is refused like WithHeader. */
 	FVaRestClient& WithJsonContentType(FStringView ContentType);
-	/** Immutable rules for later struct-body builders and Send-time response conversion; null uses global defaults. */
+	/** Immutable rules for both encoding and decoding on subsequently created builders; null uses global defaults. */
 	FVaRestClient& WithJsonRules(TSharedPtr<const FVaRestJsonRuleSnapshot, ESPMode::ThreadSafe> Rules);
 	FVaRestClient& WithTransport(TSharedRef<IVaRestTransport, ESPMode::ThreadSafe> Transport);
 	/**
@@ -770,16 +778,23 @@ public:
 	FVaRestClient& WithHealthUrl(FStringView Url);
 	/** Path-only configuration; mobile roots select physical writable app storage before normalization. */
 	FVaRestClient& WithStorageDirectories(FStringView CacheRoot, FStringView QueueRoot);
-    FVaRestClient& WithOfflineQueue(FStringView Name, const FVaRestOfflinePolicy& Policy = FVaRestOfflinePolicy());
-    /** GT: committed and reserved admissions, including the active replay and loading waits. */
+	/** Select durable storage. For Hub-owned clients activate explicitly after installing credentials. */
+	FVaRestClient& WithOfflineQueue(FStringView Name, const FVaRestOfflinePolicy& Policy = FVaRestOfflinePolicy());
+	/** Hub clients only. True includes pending admission while an old owner is retiring.
+	 * An admitted queue becomes usable once Error is empty. Repeating activation is safe. */
+	bool ActivateOfflineQueue(FString& Error);
+	/** Stops admission and replay immediately. Pass a handle to observe the asynchronous disk flush.
+	 * Save the handle from the first successful pause. A second pause sees NoActiveQueue. */
+	bool PauseOfflineQueue(FString& Error, FVaRestQueuePause* OutPause = nullptr);
+	/** GT: committed and reserved admissions, including the active replay and loading waits. */
     int32 GetQueuedCount() const;
-    /** Flush admitted persistence, not network replay. False means no callback; true delivers asynchronously. */
+    /** Flush admitted persistence, not network replay. False means no callback. A pause or teardown may suppress an admitted callback. */
     bool FlushQueue(TUniqueFunction<void(bool)>&& OnFlushed = {});
     FVaRestQueuedResultEvent& OnQueuedResult();
 	/** Game thread: seeds the stream retry jitter draws from (plan decision 26), so a test knows each delay */
 	FVaRestClient& WithRandomSeed(int32 Seed);
 	/**
-	 * Spec 4.1: the retry policy of this client's requests (a request's Retry()/NoRetry() replaces it). Without one a client
+	 * Spec 4.1: the retry policy of this client's requests (a request's Retry() replaces it). Without one a client
 	 * does not retry (plan decision 1). Game thread; requests already sent keep the policy they started with.
 	 */
 	FVaRestClient& WithRetry(const FVaRestRetryPolicy& Policy);
@@ -795,6 +810,9 @@ public:
 	FVaRestClient& WithoutEnvelope();
 	/** The largest response body parsed as JSON (decision 20); 0 = none. Default: UVaRestHttpSettings::MaxJsonBytes (32 MiB). */
 	FVaRestClient& WithMaxJsonBytes(int64 Bytes);
+	/** Cap buffered HTTP responses including raw bytes, errors and void. Default 64 MiB. Zero disables this cap.
+	 * SaveTo streams to disk. JSON decoding separately respects MaxJsonBytes. */
+	FVaRestClient& WithMaxResponseBytes(int64 Bytes);
 	/**
 	 * Spec 4.6: requests at once (at least 1); the rest wait in a queue, Highest first and first come, first served within a
 	 * priority. Default: UVaRestHttpSettings::MaxConcurrent (16). Lowering it cancels nothing: the requests in flight
@@ -873,20 +891,20 @@ public:
 	// the old answer cannot replace or expire the session. Expiry-only writes let the refresh finish. Parked requests continue from a
 	// later game-thread task, never inside this call.
 	/**
-	 * The access token (a login, a token from elsewhere). Replaced, or Refreshed with bSameIdentity (plan decision 5); the
-	 * refresh token stays, the expiry becomes unknown. An empty token is ClearSession(). A token holding a control character
+	 * Returns false for an invalid handle or invalid input. Sets session data only. Install WithAuth or WithBearer to send credentials. Replaced, or Refreshed with bSameIdentity (plan decision 5); the
+	 * refresh token stays only for the same login. Switching accounts clears old session headers and refresh credentials. An empty token is ClearSession(). A token holding a control character
 	 * is refused with an Error log (it would go into a header line). Requests parked behind a session refresh that this
 	 * ends or resumes continue from a later game-thread task, never inside this call.
 	 */
-	void SetBearerToken(FStringView AccessToken, bool bSameIdentity = false);
+	bool SetBearerToken(FStringView AccessToken, bool bSameIdentity = false);
 	/**
 	 * A login's result: both tokens and the access token's lifetime in seconds (0 = unknown), taken as the token's whole
 	 * lifetime. A game restoring a session it saved itself uses ImportSession, which records the lifetime as unknown. Both
-	 * tokens empty is ClearSession(), as SetBearerToken("") is. Either token holding a control character is refused with an
+	 * tokens empty clears the session. Returns false for an invalid handle or invalid input. Either token holding a control character is refused with an
 	 * Error log. Requests parked behind a session refresh that this ends or resumes continue from a later game-thread task,
 	 * never inside this call.
 	 */
-	void SetSession(FStringView AccessToken, FStringView RefreshToken, double ExpiresInSeconds = 0.0, bool bSameIdentity = false);
+	bool SetSession(FStringView AccessToken, FStringView RefreshToken, double ExpiresInSeconds = 0.0, bool bSameIdentity = false);
 	/**
 	 * dawg's X-Session-ID pattern: sent with every request whose auth mode is not None; its value is a secret, its name a
 	 * key. It replaces a request's own header of the same name (Header(), WithHeader()) on each attempt, and the client's
@@ -1032,8 +1050,6 @@ public:
 		NewSpec->Handler = MakeUnique<VaRest::Http::TResultHandler<T>>();
 		return TVaRestRequest<T>(MoveTemp(NewSpec));
 	}
-	/** GT activation/admission. Include VaRestDynamicRequest.h; ordinary Request<T> stays unchanged. */
-	TVaRestRequest<FVaRestDynamicResult> RequestDynamic(FStringView Verb,FStringView Path,FVaRestDynamicResultConfig&& Config) const;
 
 private:
 	/** Defined in VaRestClientState.h (Private): VaRestHttp and its tests reach the state through it */

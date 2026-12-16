@@ -91,8 +91,13 @@ const void* VaRest::WebSocket::Testing::GetLwsCreateContextAddress()
 
 FString VaRest::WebSocket::Testing::DescribeLwsLogLevel()
 {
-	return FString::Printf(TEXT("err=%d warn=%d notice=%d info=%d client=%d"), lwsl_visible(LLL_ERR), lwsl_visible(LLL_WARN), lwsl_visible(LLL_NOTICE),
+	return FString::Printf(TEXT("err=%d warn=%d notice=%d info=%d client=%d"), lwsl_visible(LLL_ERR), lwsl_visible(LLL_WARN) ? LLL_WARN : 0, lwsl_visible(LLL_NOTICE),
 		lwsl_visible(LLL_INFO), lwsl_visible(LLL_CLIENT));
+}
+
+bool VaRest::WebSocket::Testing::UsesLws5()
+{
+	return VAREST_LWS5 != 0;
 }
 
 bool VaRest::WebSocket::Testing::UsesPrivateNumericRoute()

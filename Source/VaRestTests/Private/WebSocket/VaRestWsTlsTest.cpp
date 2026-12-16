@@ -165,8 +165,8 @@ bool FVaRestWsTlsWrongIpTest::RunTest(const FString& Parameters)
 	const FString Key = NewKey();
 	const TUniquePtr<FEvents> Events = VisitChecked(*this, *Transport, Request(Wrong, TEXT("/ws/echo?key=") + Key));
 	const FVaRestSocketEvent* End = TlsRefusal(*Events);
-	TestTrue(FString::Printf(TEXT("a certificate for another IP is TlsVerification, X509 error 62 at depth 0 (%s)"), *Events->Describe()),
-		End && End->End.Detail.Contains(TEXT("X509 error 62 at depth 0"), ESearchCase::CaseSensitive));
+	TestTrue(FString::Printf(TEXT("a certificate for another IP is TlsVerification with an identity mismatch at depth 0 (%s)"), *Events->Describe()),
+		End && End->End.Detail.Contains(VaRest::WebSocket::Testing::UsesLws5() ? TEXT("X509 error 64 at depth 0") : TEXT("X509 error 62 at depth 0"), ESearchCase::CaseSensitive));
 	TestEqual(TEXT("... and no request reached the server"), FetchJournal(*this, Site, Key, 1, 300)[TEXT("connections")].AsInt(), 0);
 	return true;
 }

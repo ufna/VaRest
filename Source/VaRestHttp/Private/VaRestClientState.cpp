@@ -217,10 +217,12 @@ TSharedRef<const VaRest::Http::FClientConfig, ESPMode::ThreadSafe> VaRest::Http:
 }
 
 TSharedRef<const VaRest::Http::FClientConfig, ESPMode::ThreadSafe> VaRest::Http::FClientState::SnapshotForSend(
-	FQueueCaptureLease& QueueCapture, bool bMayEnqueue) const
+	FQueueCaptureLease& QueueCapture, bool bMayEnqueue, FRequestLogin& Login) const
 {
 	check(!QueueCapture.IsHeld());
 	FReadScopeLock ReadLock(ConfigLock);
+	Login.Current = LoginVersion;
+	Login.AtSend = LoginVersion->load(std::memory_order_acquire);
 	if (bMayEnqueue && Config->QueueBinding)
 		Config->QueueBinding->TryCapture(QueueCapture);
 	return Config.ToSharedRef();

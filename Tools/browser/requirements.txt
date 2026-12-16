@@ -1,0 +1,2 @@
+aioquic==1.9.3
+cryptography==51.0.1

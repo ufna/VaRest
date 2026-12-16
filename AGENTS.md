@@ -127,15 +127,19 @@ bd prime                # Refresh Beads context
 **Architecture in one line:** issues live in a local Dolt DB; sync uses `refs/dolt/data` on your git remote; `.beads/issues.jsonl` is a passive export. See https://github.com/gastownhall/beads/blob/main/docs/core-concepts/sync-concepts.md for details and anti-patterns.
 <!-- END BEADS CODEX SETUP -->
 
-## WebSocket module and frozen names
+## Native networking contract
 
-| Module | Type | Responsibility |
-| --- | --- | --- |
-| `VaRestWebSocket` | Runtime | VaRest's own WebSocket client transport on the engine-bundled libwebsockets 3.0 (W1): `IVaRestSocketTransport` and its LWS implementation -- one context and service thread per process, one ordered event queue per connection, VaRest's handshake rules, in-place fragments, the close rules, TLS with the engine's roots and pins -- and `FVaRestFakeSocketTransport`; W2-W5 add the socket, stages, hub and Blueprint surface. Never depends on the engine's `WebSockets` module |
+Read [the service example](docs/dev/first-look.md) and [ownership rules](docs/dev/varest2.md).
+Agents read the supplied contract directly, add game-owned C++ operations and verify a local success
+and failure. Keep the public SDK native. Blueprint adapters belong in the consuming game.
+VaRest 2 has no V1 redirects, editor graph nodes, API assets or schema code generation.
 
-- **The WebSocket enums freeze with W5**: `EVaRestSocketFrameKind`, `EVaRestSocketCloseBy` and `EVaRestSocketFailure`
-  (`/Script/VaRestWebSocket`, W1) and their enumerator names become pins and `FVaRestSocketClose` fields there. A rename
-  needs a CoreRedirect in the same commit.
+`VaRestJson` and `VaRestHttp` are the core, including cache and durable offline replay.
+`VaRestWebSocket` uses its platform transport and the Linux native owner where applicable.
+`VaRestSocketIO` depends on it. `VaRestInspector` and the desktop UI are optional.
+`VaRestWebRTC` provides native data channels. `VaRestBrowser` targets Wasm and embeds scripts from `Source/VaRestBrowser/Web/` at link time. See [realtime.md](docs/dev/realtime.md).
+`Tools/package_source.py` stages a consumer package. Test from the full checkout.
+Keep persisted settings and storage formats deliberate when changing native types.
 
 ## WebSocket module build checks
 
@@ -150,14 +154,13 @@ with no PCH, snapshot the response files, and redirect only `.o`/`.d` outputs in
 Keep normal libraries byte-identical (hash before/after), then run `Tools/run_tests.sh --no-build VaRest.WebSocket.Module`.
 Record the limit: this verifies standalone translation units, **not NoPCH linking**; normal/monolithic link gates remain separate.
 
-## HTTP cache/offline milestone workflow
+## HTTP cache and offline workflow
 
-Product API and the M5 freeze/carry contract are in [cache-offline.md](docs/dev/cache-offline.md).
-The landed chain is custom Outer → Offline → Cache → Retry → AuthGate → boundary → limiter →
-AuthApply → custom PerAttempt → log → transport. M5 consumes the existing queue implementation:
-per-Hub connectivity/ScopeId, reflected queued results, account-aware asset queue names, endpoint
-bQueueWhenOffline, directory settings and cancel-plus-asynchronous-Flush teardown (handle false
-Flush admission explicitly). Core default scope 0 is process-wide, not GameInstance isolation.
+[Persistence and replay](docs/dev/cache-offline.md) covers the cache and queue contracts.
+The chain is custom Outer → Offline → Cache → Retry → AuthGate → boundary → limiter →
+AuthApply → custom PerAttempt → log → transport. Hub clients have independent reachability
+unless explicitly grouped. Standalone scope 0 uses the process default. Preserve queue identity,
+activation after login, and cancellation plus asynchronous flush. Handle false Flush admission.
 
 For each edited C++ version and native target, generate a fresh `-WriteOutdatedActions=<file>`
 graph and inspect every action, command, recursive response, unity member, link input and output

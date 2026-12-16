@@ -120,7 +120,7 @@ bool FVaRestJsonBenchTest::RunTest(const FString& Parameters)
 		const int32 Runs = Bytes.Num() > (4 << 20) ? 7 : Bytes.Num() > (512 << 10) ? 15 : 51;
 		const FUtf8StringView Utf8(reinterpret_cast<const UTF8CHAR*>(Bytes.GetData()), Bytes.Num());
 
-		// Engine, the v1 way: UTF-8 -> FString first (VaRestRequestJSON.cpp used GetContentAsString)
+		// Engine baseline converts UTF-8 to FString first
 		TSharedPtr<FJsonValue> EngineValue;
 		const double EngineStringMs = MedianMs(Runs, [&] {
 			FString Text = FString::ConstructFromPtrSize(Utf8.GetData(), Utf8.Len());

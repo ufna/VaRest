@@ -213,7 +213,6 @@ bool CheckEnum(const UEnum* Enum, FEncodeContext& Context)
 			Context.Fail(FString::Printf(TEXT("%s: %s"), *Enum->GetPathName(), *Error));
 			return false;
 		}
-		Context.Rules->WarnIfMissing(Enum);
 		Context.CheckedEnums.Add(Enum);
 	}
 	return true;
@@ -272,7 +271,7 @@ void WriteEnum(SinkType& Sink, const UEnum* Enum, int64 Value, FEncodeContext& C
 		if (Index != INDEX_NONE)
 		{
 			// The authored name, as FJsonObjectConverter writes it (JsonObjectConverter.cpp:109-114): a C++
-			// enumerator's short name, a Blueprint enum's display text (UserDefinedEnum.cpp:208-220)
+			// enumerator's short name
 			WriteText(Sink, Enum->GetAuthoredNameStringByIndex(Index), Context);
 			return;
 		}

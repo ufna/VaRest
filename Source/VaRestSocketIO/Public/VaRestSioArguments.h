@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "VaRestJsonWriterInternal.h"
 #include "VaRestSocketCodec.h"
 #include "VaRestJsonUtf8.h"
 #include <type_traits>

@@ -9,7 +9,7 @@
 #include "VaRestBackoff.generated.h"
 
 /** How a backoff step's delay is spread (spec 4.1 "full jitter"; WebSocket spec 3.4's Ratio) */
-UENUM(BlueprintType)
+UENUM()
 enum class EVaRestJitter : uint8
 {
 	/** Uniform in [0, d): spec 4.1's default */
@@ -22,31 +22,30 @@ enum class EVaRestJitter : uint8
 
 /**
  * WebSocket spec 19 item 1: the core's backoff formula, for HTTP retry and the socket reconnect policy alike. Step 1 is
- * the wait before the first retry: d = min(MaxDelay, BaseDelay * Multiplier^(Step - 1)), then jittered. BlueprintType
- * because M5's asset and the socket policy embed it: its field names freeze with M5 (plan decision 27).
+ * the wait before the first retry: d = min(MaxDelay, BaseDelay * Multiplier^(Step - 1)), then jittered.
  */
-USTRUCT(BlueprintType)
+USTRUCT()
 struct VARESTHTTP_API FVaRestBackoff
 {
 	GENERATED_BODY()
 
 	/** Seconds before the first retry, before jitter (spec 4.1: 0.5) */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|Http", meta = (ClampMin = "0"))
+	UPROPERTY(EditAnywhere, Category = "VaRest|Http", meta = (ClampMin = "0"))
 	float BaseDelay = 0.5f;
 
 	/** Each step multiplies the delay (spec 4.1: 2); below 1 counts as 1 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|Http", meta = (ClampMin = "1"))
+	UPROPERTY(EditAnywhere, Category = "VaRest|Http", meta = (ClampMin = "1"))
 	float Multiplier = 2.f;
 
 	/** No step waits longer, jitter included (spec 4.1: 30) */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|Http", meta = (ClampMin = "0"))
+	UPROPERTY(EditAnywhere, Category = "VaRest|Http", meta = (ClampMin = "0"))
 	float MaxDelay = 30.f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|Http")
+	UPROPERTY(EditAnywhere, Category = "VaRest|Http")
 	EVaRestJitter Jitter = EVaRestJitter::Full;
 
 	/** Ratio jitter only: the spread, 0 to 1 (socket.io-client: 0.5) */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|Http", meta = (ClampMin = "0", ClampMax = "1"))
+	UPROPERTY(EditAnywhere, Category = "VaRest|Http", meta = (ClampMin = "0", ClampMax = "1"))
 	float JitterRatio = 0.5f;
 
 	/** The un-jittered delay of Step; 0 below step 1. A non-finite or negative field counts as 0 (Multiplier as 1). */

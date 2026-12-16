@@ -212,7 +212,7 @@ bool FVaRestHttpTraceSuccessTest::RunTest(const FString& Parameters)
 		&& Started.Body.ContentType.StartsWith(TEXT("application/json"), ESearchCase::CaseSensitive));
 	TestTrue(TEXT("IN-15: the C++ call site"), Started.Initiator.SourceFile.Contains(TEXT("VaRestHttpTraceTest.cpp"), ESearchCase::CaseSensitive) && Started.Initiator.SourceLine > 0);
 	TestEqualSensitive(TEXT("IN-15: the owner's path"), Started.Initiator.OwnerPath, Owner->GetPathName());
-	TestTrue(TEXT("... no Blueprint frame for a C++ caller"), Started.Initiator.ScriptFunction.IsEmpty() && Started.Initiator.ScriptCodeOffset == INDEX_NONE);
+	TestTrue(TEXT("... no script frame for a C++ caller"), Started.Initiator.ScriptFunction.IsEmpty() && Started.Initiator.ScriptCodeOffset == INDEX_NONE);
 	TestTrue(TEXT("... StartUtc is set"), Started.StartUtc.GetTicks() > 0);
 	TestEqual(TEXT("Time is the client's clock"), Events[0].Time, 5.0);
 

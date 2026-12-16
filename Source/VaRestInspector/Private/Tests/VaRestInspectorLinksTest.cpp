@@ -27,6 +27,18 @@ namespace VaRest::Inspector::Private::LinksTesting
 using FSnapshot = TSharedPtr<const FVaRestInspectorSnapshot, ESPMode::ThreadSafe>;
 struct FStoreAccess
 {
+	// Four ring entries, eight buckets. All these IDs hash to bucket seven.
+	static bool CheckWrappedCluster(FStore& Store)
+	{
+		for (uint64 Id=7;Id<512;Id+=8)
+		{
+			Store.RetainKey(FRowKey(Id));
+			for (uint64 Age=0;Age<=4 && Age*8<Id;++Age)
+				if (Store.IsKeyRetained(FRowKey(Id-Age*8)) != (Age<4)) return false;
+		}
+		Store.ForgetRetainedKey(FRowKey(495));
+		return !Store.IsKeyRetained(FRowKey(495)) && Store.IsKeyRetained(FRowKey(503)) && Store.IsKeyRetained(FRowKey(511));
+	}
 	static FStoreStoragePlan Plan(const FStore& Store) { return Store.EffectiveStoragePlan(); }
 	static int32 Links(const FStore& Store) { return Store.NumLinks(); }
 	static int32 Targets(const FStore& Store, uint64 Id) { return Store.NumLinksForTarget(Id); }
@@ -413,6 +425,10 @@ bool FVaRestInspectorLinksAndMarkersTest::RunTest(const FString&)
 	using namespace VaRest::Inspector::Private;
 	using namespace VaRest::Inspector::Private::LinksTesting;
 	bool All = true;
+	All &= WithStore(*this, TEXT("Links: retained keys survive ring wrap and middle deletion"), [](FCase& C) {
+		return C.Test.TestTrue(TEXT("circular collision chain and ring back-links stay valid"), FStoreAccess::CheckWrappedCluster(C.Store));
+	}, 4);
+
 	All &= WithStore(*this, TEXT("Links: observed auth backlinks leave sealed refresh bytes/revision immutable; actual tombstones expire"), [](FCase& C) {
         if (!Deliver(C,Started(10)) || !Deliver(C,Completed(10))) return false;
         uint64 SealedRevision=0; FString SealedContent;

@@ -184,10 +184,59 @@ namespace VaRestTestsIntegrationPrivate
 		}
 	};
 
+	FVaRestRequestHandle GetPlayerProfile(const FVaRestClient& Api, const UObject* Owner,
+		TUniqueFunction<void(const TVaRestResult<FVaRestDemoProfile>&)>&& Done)
+	{
+		return Api.Get<FVaRestDemoProfile>(TEXT("/profile"))
+			.Owner(Owner).StrictDecode()
+			.Retry(FVaRestRetryPolicy::Exponential(2).WithDeadline(5.f))
+			.OnComplete(MoveTemp(Done)).Send();
+	}
+
 	struct FProgressLog
 	{
 		TArray<FVaRestProgress> Seen;
 	};
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FVaRestIntegrationProfileMatchTest, "VaRest.Integration.Http.ProfileMatch",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
+
+bool FVaRestIntegrationProfileMatchTest::RunTest(const FString& Parameters)
+{
+	using namespace VaRest::Http::Testing;
+	using namespace VaRestTestsIntegrationPrivate;
+	FString BaseUrl;
+	if (!ServerUrl(*this, BaseUrl)) return false;
+	auto Api = MakeClient(BaseUrl);
+	Api.WithStrictDecode().WithRetry(FVaRestRetryPolicy::Disabled().WithDeadline(5.f));
+	auto Profile = MakeShared<TVaRestResult<FVaRestDemoProfile>, ESPMode::ThreadSafe>();
+	const auto Request = GetPlayerProfile(Api, nullptr, [Profile](const TVaRestResult<FVaRestDemoProfile>& Result)
+	{
+		*Profile = Result;
+	});
+	if (!TestTrue(TEXT("typed profile"), PumpUntil([Profile] { return Profile->Value.IsSet() || Profile->Error.IsError(); }, 10., true) && Profile->Value.IsSet()))
+	{
+		Request.Cancel();
+		return false;
+	}
+
+	FVaRestDemoCreateMatch Body;
+	Body.Map = Profile->GetValue().DisplayName;
+	Body.MaxPlayers = Profile->GetValue().Level;
+	Body.bRanked = Profile->GetValue().bOnline;
+	auto Match = MakeOutcome<FVaRestDemoMatch>();
+	Observe(Api.Post<FVaRestDemoMatch>(TEXT("/matches")).Body(Body), Match).Send();
+	if (!TestTrue(TEXT("created"), Wait(Match) && Match->Response.Status == 201 && Match->Value.IsSet())) return false;
+	TestTrue(TEXT("server consumed profile fields"), !Match->Value->Id.IsEmpty()
+		&& Match->Value->Status == TEXT("Waiting") && Match->Value->Players == Body.MaxPlayers);
+
+	// A misspelled field or default value must fail even when the JSON itself is valid.
+	Body.MaxPlayers = 0;
+	auto Rejected = MakeOutcome<FVaRestDemoMatch>();
+	Observe(Api.Post<FVaRestDemoMatch>(TEXT("/matches")).Body(Body), Rejected).Send();
+	return TestTrue(TEXT("contract error"), Wait(Rejected) && Rejected->Error.Kind == EVaRestErrorKind::Http
+		&& Rejected->Error.HttpStatus == 422);
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FVaRestIntegrationEchoTest, "VaRest.Integration.Http.EchoJson",

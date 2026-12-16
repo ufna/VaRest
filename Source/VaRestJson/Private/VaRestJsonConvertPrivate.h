@@ -96,8 +96,6 @@ using FFieldMapRef = TSharedRef<const FFieldMap, ESPMode::ThreadSafe>;
 VARESTJSON_API FFieldMapRef GetFieldMap(const UScriptStruct* Struct, EVaRestJsonNaming Naming,
 	const TSharedRef<const FVaRestJsonRuleSnapshot, ESPMode::ThreadSafe>& Rules = FVaRestJsonRules::DefaultSnapshot());
 
-/** Stable GUID API first; legacy cooked GUID suffix only when that API is unavailable. */
-FGuid FieldGuid(const UScriptStruct* Struct, const FProperty* Property);
 /** Matches the native enumerator identity, not its mutable display text. */
 const FVaRestJsonEnumRule* FindEnumRule(const UEnum* Enum, int64 Value, const FVaRestJsonRuleSnapshot& Rules);
 /** Exact namespace text must not change when encoded into a document. Embedded NUL remains valid. */
@@ -105,13 +103,10 @@ bool StableWireText(FStringView Text);
 /** Complete effective namespace, including unmapped authored names; unchanged code-first enums need no rules check. */
 bool ValidateEnumRules(const UEnum* Enum, const FVaRestJsonResolvedRules* Rules, FString& OutError, bool bNumericKeys = false);
 
-/** The cooked-build Blueprint struct field name: "Score_3_<32 hex>" -> "Score" (UserDefinedStruct.cpp:300-313) */
-VARESTJSON_API FString StripGuidSuffix(const FString& PropertyName);
 
 /**
  * The name the policy applies to. A C++ property named like an engine hardcoded name (an EName) gets the engine's
- * casing, the same in every build (ID for a field id); any other C++ property its declared casing; a Blueprint struct
- * field the stripped name (never the editor-only friendly one)
+ * casing in every build. Other native properties retain their declared casing.
  */
 VARESTJSON_API FString AuthoredFieldName(const UScriptStruct* Owner, const FProperty* Property);
 

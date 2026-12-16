@@ -42,7 +42,7 @@ namespace VaRest::Json
 }
 
 /** Type of the value a FVaRestJson handle points at. None = invalid handle (no value). */
-UENUM(BlueprintType)
+UENUM()
 enum class EVaRestJsonType : uint8
 {
 	None,
@@ -54,7 +54,7 @@ enum class EVaRestJsonType : uint8
 	Object
 };
 
-UENUM(BlueprintType)
+UENUM()
 enum class EVaRestJsonFormat : uint8
 {
 	Condensed,
@@ -62,30 +62,30 @@ enum class EVaRestJsonFormat : uint8
 	Pretty
 };
 
-USTRUCT(BlueprintType)
+USTRUCT()
 struct VARESTJSON_API FVaRestJsonError
 {
 	GENERATED_BODY()
 	/** Native discriminator: callers need not infer a logical refusal from the message text. */
 	bool bBudgetExceeded = false;
 
-	UPROPERTY(BlueprintReadOnly, Category = "VaRest|Json")
+	UPROPERTY()
 	FString Message;
 
 	/** Byte offset into the UTF-8 input, or -1 */
-	UPROPERTY(BlueprintReadOnly, Category = "VaRest|Json")
+	UPROPERTY()
 	int64 Offset = -1;
 
 	/** 1-based; 0 when unknown (in-situ parses of a stolen buffer cannot recover lines) */
-	UPROPERTY(BlueprintReadOnly, Category = "VaRest|Json")
+	UPROPERTY()
 	int32 Line = 0;
 
 	/** 1-based, in Unicode code points from the start of the line; a leading BOM is not counted. 0 when unknown. */
-	UPROPERTY(BlueprintReadOnly, Category = "VaRest|Json")
+	UPROPERTY()
 	int32 Column = 0;
 
 	/** JSON path of the offending value (decode errors); empty for syntax errors */
-	UPROPERTY(BlueprintReadOnly, Category = "VaRest|Json")
+	UPROPERTY()
 	FString Path;
 
 	FString ToString() const;
@@ -128,7 +128,7 @@ struct FVaRestJsonParseOptions
  * Threading: any number of threads may read a document nobody mutates; mutation needs exclusive
  * access; handles are safe to copy across threads.
  */
-USTRUCT(BlueprintType, meta = (DisplayName = "VaRest Json"))
+USTRUCT(meta = (DisplayName = "VaRest Json"))
 struct VARESTJSON_API FVaRestJson
 {
 	GENERATED_BODY()
@@ -587,8 +587,7 @@ private:
 	VaRest::Json::FNode* Node = nullptr;
 };
 
-// Document pointer + reference controller + node pointer. Handles are copied freely (members, ranges, BP
-// pins), so growing this is an API-visible cost. Not wrapped in #if PLATFORM_64BITS: UE 5.8 deprecates that
+// Document pointer + reference controller + node pointer. Handles are copied freely (members, ranges), so growing this is an API-visible cost. Not wrapped in #if PLATFORM_64BITS: UE 5.8 deprecates that
 // macro with a warning (HAL/Platform.h:737) because it only supports 64-bit targets.
 static_assert(sizeof(FVaRestJson) == 24, "FVaRestJson is a 24-byte handle");
 

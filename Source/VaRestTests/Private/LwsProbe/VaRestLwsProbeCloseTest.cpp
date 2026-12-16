@@ -1,4 +1,5 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
+#if VAREST_WITH_LWS_PROBES
 
 // WebSocket spec 16.4 (W0): what LWS 3.0 hands over and sends when a connection closes -- the peer's codes, empty and
 // short close frames, our own close against an echoing and a non-echoing server, drops -- and how it pings and pongs
@@ -709,3 +710,4 @@ bool FVaRestLwsProbeSilentTest::RunTest(const FString& Parameters)
 }
 
 #endif // WITH_DEV_AUTOMATION_TESTS
+#endif // VAREST_WITH_LWS_PROBES

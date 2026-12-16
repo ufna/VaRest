@@ -1,0 +1,33 @@
+{
+  "brand": "VaRest",
+  "final": true,
+  "date": "2026-12-16",
+  "tagline": "Networking for Unreal Engine",
+  "brief": "VA stands for Vladimir Alyamkin. The original photograph caught his cat at rest. The curled tail now ends in a live connection.",
+  "adjectives": ["restful", "connected", "recognisable"],
+  "criteria": "Keep the sleeping face and the cable readable in Unreal, in a README and on a browser tab.",
+  "industry": "software",
+  "mockups": ["readme", "app-icon", "website", "terminal", "sticker", "favicon-tab"],
+  "nav": ["Playground", "AI workflow", "Demo"],
+  "brand_color": "#ff985b",
+  "tile_color": "#101323",
+  "greyscale": false,
+  "concepts": [{
+    "name": "Resting link",
+    "symbol": "symbol.svg",
+    "avatar": "small.svg",
+    "lockup": "horizontal-light.svg",
+    "stacked": "stacked-light.svg",
+    "symbol_on_tile": "symbol.svg",
+    "symbol_on_dark": "symbol.svg",
+    "stacked_on_tile": "stacked-dark.svg",
+    "lockup_on_dark": "horizontal-dark.svg",
+    "stacked_on_dark": "stacked-dark.svg",
+    "idea": "A sleeping cat with a network cable for a tail.",
+    "rationale": [
+      "The cat preserves the story behind the name",
+      "The mint endpoint marks a live link",
+      "The simplified face fits a small tab"
+    ]
+  }]
+}

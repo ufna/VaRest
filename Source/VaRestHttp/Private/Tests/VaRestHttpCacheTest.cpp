@@ -395,16 +395,12 @@ bool FVaRestCacheDiskLifecycleTest::RunTest(const FString& Parameters)
         if (Mode==0) TestEqual(TEXT("cancel result"),B->Error.Kind,EVaRestErrorKind::Canceled);
         if (Mode==3) TestEqual(TEXT("actual Now deadline"),B->Error.Kind,EVaRestErrorKind::Timeout);
         if (Mode==4) TestEqual(TEXT("owner callbacks silent"),B->CompleteCalls.load(),0);
-        if (Mode==1 || Mode==2)
+        if (Mode==2) TestEqual(TEXT("previous account may not dispatch after the disk read"),B->Error.Kind,EVaRestErrorKind::Auth);
+        if (Mode==1)
         {
             if (!TestTrue(TEXT("wire body present"),B->Value.IsSet())) return false;
             TestEqual(TEXT("only current wire bytes"),B->Value.GetValue(),FString(TEXT("B-wire")));
             if (!TestEqual(TEXT("miss uses wire"),Rig.Fake->NumCalls(),2)) return false;
-            if (Mode==2)
-            {
-                TestEqual(TEXT("live B credentials"),Rig.Fake->GetCall(1).Request.Headers.Get(TEXT("Authorization")),FString(TEXT("Bearer account-B-token")));
-                TestEqual(TEXT("account shift skips storing old operation"),State->GetMemoryCache().Num(),0);
-            }
         }
         else { TestEqual(TEXT("closed read no wire"),Rig.Fake->NumCalls(),1); TestEqual(TEXT("no resurrection"),State->GetMemoryCache().Num(),0); }
         TestFalse(TEXT("gate did not time out"),Barrier->TimedOut.load());
@@ -439,9 +435,10 @@ bool FVaRestCacheReadContentionTest::RunTest(const FString& Parameters)
     auto B=MakeOutcome<FString>(); auto H=Observe(Rig.Client.Get<FString>(TEXT("/second")),B).Send();
     TestFalse(TEXT("noninline fallback"),B->IsDone());
     TestTrue(TEXT("runtime still accepting"),PersistenceAccepting());
-    if (!TestTrue(TEXT("second wire completes while first blocked"),Rig.Wait(B))) return false;
     TestEqual(TEXT("second read actually refused: no new executor job"),PersistenceCounters().Launched.load(),Launched);
     TestEqual(TEXT("refusal did not add reserved bytes"),PersistencePendingBytesForTest(),int64(112)*1024*1024);
+    // A non-cacheable response may then schedule eviction of a prior disk entry.
+    if (!TestTrue(TEXT("second wire completes while first blocked"),Rig.Wait(B))) return false;
     if (!TestTrue(TEXT("own second bytes present"),B->Value.IsSet())) return false;
     TestEqual(TEXT("own wire bytes"),B->Value.GetValue(),FString(TEXT("second-own-wire")));
     TestFalse(TEXT("not stale cache"),B->Response.bFromCache);
@@ -605,16 +602,19 @@ bool FVaRestCacheConditionalIdentityTest::RunTest(const FString& Parameters)
         auto Ex=Capture->Seen.Pin(); if (!TestTrue(TEXT("conditional exchange retained"),Ex.IsValid())) return false;
         TestTrue(TEXT("actual limiter queue"),Internals(*Ex).bInLimiterQueue); TestTrue(TEXT("cache validator injected"),Internals(*Ex).bCacheConditional);
         Rig.Client.SetBearerToken(TEXT("account-B")); Rig.Fake->Complete(1,Response());
-        if (!TestTrue(TEXT("B delivered"),Rig.Wait(B)) || !TestEqual(TEXT("third physical call"),Rig.Fake->NumCalls(),3)) return false;
+        if (!TestTrue(TEXT("prior login completes"),Rig.Wait(B))) return false;
+        TestEqual(TEXT("prior login is refused"), B->Error.Kind, EVaRestErrorKind::Auth);
+        TestEqual(TEXT("no physical request crosses accounts"), Rig.Fake->NumCalls(),2);
+        auto Fresh=MakeOutcome<FString>();
+        Observe(Rig.Client.Get<FString>(TEXT("/conditional")),Fresh).Send();
+        if (!TestTrue(TEXT("new request settles"),Rig.Wait(Fresh)) || !TestEqual(TEXT("new account can send"),Rig.Fake->NumCalls(),3)) return false;
         const auto& Headers=Rig.Fake->GetCall(2).Request.Headers;
         TestFalse(TEXT("no A ETag to B"),Headers.Contains(TEXT("If-None-Match")));
-        TestFalse(TEXT("no stale validator in retry template"),Internals(*Ex).RequestHeaders.Contains(TEXT("If-None-Match")));
-        TestFalse(TEXT("no stale validator in attempt"),Internals(*Ex).AttemptHeaders.Contains(TEXT("If-None-Match")));
         TestEqual(TEXT("B token"),Headers.Get(TEXT("Authorization")),FString(TEXT("Bearer account-B")));
-        TestFalse(TEXT("never merges another account"),B->Response.bFromCache);
-        if (Return304) TestEqual(TEXT("foreign 304 remains HTTP"),B->Error.Kind,EVaRestErrorKind::Http);
+        TestFalse(TEXT("never merges another account"),Fresh->Response.bFromCache);
+        if (Return304) TestEqual(TEXT("foreign 304 remains HTTP"),Fresh->Error.Kind,EVaRestErrorKind::Http);
         Rig.Client.SetBearerToken(TEXT("account-A"));
-        TestEqual(TEXT("only initial entry remains"),FClientAccess::State(Rig.Client)->GetMemoryCache().Num(),1);
+        TestEqual(TEXT("only successful responses populate their own account"),FClientAccess::State(Rig.Client)->GetMemoryCache().Num(),Return304?1:2);
         TestTrue(TEXT("drained"),Rig.Drain());
     }
     return true;
@@ -1264,3 +1264,55 @@ bool FVaRestCacheDirectiveTokensTest::RunTest(const FString& Parameters)
 }
 
 #endif
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FVaRestLateValidatorTest,"VaRest.Http.Cache.LateValidator",
+ EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
+bool FVaRestLateValidatorTest::RunTest(const FString& Parameters)
+{
+    using namespace VaRest::Http; using namespace VaRest::Http::Testing; using namespace VaRest::Http::CacheTestPrivate;
+    for (bool bRemove : {false,true})
+    {
+        FScopedPersistenceTest Disk; FScopedCacheControls Controls;
+        const auto Policy = FVaRestCachePolicy::MemoryAndDisk();
+        {
+            FTestRig Rig; FCleanup Cleanup(Rig); Rig.Client.WithStorageDirectories(Disk.Root,Disk.Root).WithCache(Policy);
+            const auto Read = [&Rig]
+            {
+                auto Result = MakeOutcome<FString>();
+                Observe(Rig.Client.Get<FString>(TEXT("/version")),Result).Send();
+                return Result;
+            };
+            Rig.Fake->Enqueue(Response(200,TEXT("first"),TEXT("max-age=0")));
+            auto Seed = Read();
+            if (!TestTrue(TEXT("seed"),Rig.Wait(Seed) && Disk.Drain())) return false;
+            Rig.Fake->Enqueue(FVaRestFakeResponse::Manual());
+            Rig.Fake->Enqueue(FVaRestFakeResponse::Manual());
+            auto Later = Read(); auto Earlier = Read();
+            if (!TestEqual(TEXT("two conditionals"),Rig.Fake->NumCalls(),3)) return false;
+            TestTrue(TEXT("validator sent"),Rig.Fake->GetCall(1).Request.Headers.Contains(TEXT("If-None-Match")));
+            Rig.Fake->Complete(2,Response(200,TEXT("second"),bRemove?TEXT("no-store"):TEXT("max-age=60")));
+            if (!TestTrue(TEXT("new value"),Rig.Wait(Earlier) && Disk.Drain())) return false;
+            Rig.Fake->Complete(1,Response(304,TEXT("")));
+            if (!TestTrue(TEXT("old validation"),Rig.Wait(Later) && Disk.Drain())) return false;
+            TestEqual(TEXT("memory reflects the newer decision"),FClientAccess::State(Rig.Client)->GetMemoryCache().Num(),bRemove?0:1);
+            if (!bRemove)
+            {
+                auto Latest = Read();
+                if (!TestTrue(TEXT("final read"),Rig.Wait(Latest) && Latest->Value.IsSet())) return false;
+                TestEqual(TEXT("no stale resurrection"), Latest->Value.GetValue(),FString(TEXT("second")));
+                TestEqual(TEXT("memory hit"), Rig.Fake->NumCalls(),3);
+            }
+            if (!TestTrue(TEXT("first client drained"),Rig.Drain() && Disk.Drain())) return false;
+        }
+        FTestRig Cold; FCleanup Cleanup(Cold);
+        Cold.Client.WithStorageDirectories(Disk.Root,Disk.Root).WithCache(Policy);
+        Cold.Fake->Enqueue(Response(200,TEXT("cold-wire")));
+        auto Restored = MakeOutcome<FString>();
+        Observe(Cold.Client.Get<FString>(TEXT("/version")),Restored).Send();
+        if (!TestTrue(TEXT("reopen disk"),Cold.Wait(Restored) && Restored->Value.IsSet())) return false;
+        TestEqual(TEXT("late validation cannot replace durable bytes"), Restored->Value.GetValue(),FString(bRemove?TEXT("cold-wire"):TEXT("second")));
+        TestEqual(TEXT("durable generation or eviction survives"),Cold.Fake->NumCalls(),bRemove?1:0);
+        if (!TestTrue(TEXT("cold client drained"),Cold.Drain() && Disk.Drain())) return false;
+    }
+    return true;
+}

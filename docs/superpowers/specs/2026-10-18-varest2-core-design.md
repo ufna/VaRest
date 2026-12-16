@@ -67,7 +67,7 @@ VaRestEditor        UncookedOnly  K2 nodes: v1 Make/Break Json (unchanged) + v2 
                                   Get/Set, Call Endpoint, Send Request
 VaRestEditorTools   Editor        asset definition (category, colour, icon), validation, menus
 --- later specs ---
-VaRestInspector · VaRestOpenApi · VaRestWebSocket · VaRestSocketIO · VaRestWebRtc
+VaRestInspector / VaRestOpenApi / VaRestWebSocket / VaRestSocketIO / VaRestWebRtc
 ```
 
 **Why v1 keeps the `VaRest` module name.** v1 C++ users depend on module `VaRest` and include

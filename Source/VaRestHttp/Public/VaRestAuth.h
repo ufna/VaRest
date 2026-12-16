@@ -129,9 +129,6 @@ public:
 		const uint64 Preset = IdTaken->exchange(true) ? 0 : RefreshId;
 		return GetClient().Request<T>(Verb, Path).MarkAuthRefresh(Preset, TraceEndpoint);
 	}
-	/** GT dynamic sibling; shares the one-time preset ID with every Request<T>/context copy. */
-	TVaRestRequest<FVaRestDynamicResult> RequestDynamic(FStringView Verb,FStringView Path,FVaRestDynamicResultConfig&& Config,
-		FName TraceEndpoint=NAME_None) const;
 
 	/** The session the refresh started from (its refresh token) */
 	const FVaRestSessionData& GetSession() const { return Session; }

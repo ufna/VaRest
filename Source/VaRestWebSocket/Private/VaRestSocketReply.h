@@ -19,7 +19,6 @@ namespace VaRest::WebSocket
 		EVaRestSendResult Send(const FVaRestJson& Payload, bool bError);
 		EVaRestSendResult SendWriter(const FVaRestSocketPayloadWriter& Payload, bool bError);
 		EVaRestSendResult SendStruct(const UScriptStruct* Struct, const void* Value);
-		EVaRestSendResult SendPropertyOnGT(const FProperty* Property, const void* Value);
 		EVaRestSendResult SendArguments(FVaRestSocketArgumentsWriter Arguments);
 		using FEncodeReply = TFunctionRef<TValueOrError<TArray<FVaRestSocketFrame>, FVaRestError>(const FVaRestJsonConvertOptions&)>;
 		EVaRestSendResult SendWith(FEncodeReply Encode, bool bRejectDuplicate = false);

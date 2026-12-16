@@ -70,6 +70,7 @@ namespace VaRest::Http
 		float Timeout = 0.f;
 		float ActivityTimeout = 0.f;
 		int64 MaxJsonBytes = 32 * 1024 * 1024;
+		int64 MaxResponseBytes = 64 * 1024 * 1024;
 		/** Spec 4.1, WithRetry: none until set (plan decision 1); a request's Retry()/NoRetry() replaces it */
 		FVaRestRetryPolicy Retry = FVaRestRetryPolicy::Disabled();
 		/** Spec 3.4, WithEnvelope: null = none; a request's Envelope()/NoEnvelope() replaces it. Shared, immutable: decode tasks read it. */
@@ -111,8 +112,6 @@ namespace VaRest::Http
 		/** GT explicit managed detach. The returned native identity belongs in the caller's pre-reserved drain row. */
 		TSharedPtr<FQueueBinding, ESPMode::ThreadSafe> DetachQueueBindingOnGT();
         FVaRestQueuedResultEvent QueuedResult;
-		/** GTK terminal observer for wrapper forwarding. Carries the accepted primary error, never typed availability. */
-		TMulticastDelegate<void(const FVaRestError&)> PrimaryError;
         FLlmSenderTags EventSenderTags;
 		uint64 GetClientId() const { return ClientId; }
 		uint64 GetScopeId() const { return ScopeId; }
@@ -122,7 +121,7 @@ namespace VaRest::Http
 		/** Any thread */
 		TSharedRef<const FClientConfig, ESPMode::ThreadSafe> GetConfig() const;
 		/** Snapshot plus actual queue capture under one read lock; never obtain a work lease from ConfigAtBuild. */
-		TSharedRef<const FClientConfig, ESPMode::ThreadSafe> SnapshotForSend(FQueueCaptureLease& QueueCapture, bool bMayEnqueue) const;
+		TSharedRef<const FClientConfig, ESPMode::ThreadSafe> SnapshotForSend(FQueueCaptureLease& QueueCapture, bool bMayEnqueue, FRequestLogin& Login) const;
 		/**
 		 * Any thread: the redactor of the configuration published now. It forgets values (ClearSecretValues, a rotated
 		 * value's 10 minutes, the cap of FVaRestSecretSet::MaxPrevious), so an exchange's lines use RedactorFor (review I-1).
@@ -137,7 +136,6 @@ namespace VaRest::Http
 		bool TrySwitchQueue(FClientConfig&& CompleteTarget,FString& OutError,bool bActivate=false);
 		bool ActivateManagedQueue(FString& OutError);
 		bool PauseManagedQueue(FString& OutError);
-		int64 ManagedQueuedCount(bool& bLoaded) const;
 		/** Private managed close, after the Hub has closed ALL gates and before it releases its wrappers. */
 		void BeginPermanentRetirement();
 		/** GT owner records its completed non-operation barrier; cells/input/auth/drains retain their own real fences. */
@@ -303,7 +301,6 @@ namespace VaRest::Http
 
 	private:
 		friend class FManagedOperationPayload; // final GTK anchor disposal removes only this actual exchange's bookkeeping
-		friend struct FDynamicRequestAccess; // original ordinary dynamic handler/finish stay in the reserved GTK frame
 #if WITH_DEV_AUTOMATION_TESTS
 		friend struct FManagedCompletionTestAccess; // direct actual completion kernel, no copied implementation or public opt-in
 #endif
@@ -313,7 +310,6 @@ namespace VaRest::Http
 		void BeginManagedCompletion(const FVaRestExchangeRef& Exchange, FFinish&& Finish, bool bConsiderDecode);
 		void FinishManagedCompletion(TSharedRef<FManagedCompletionAccess, ESPMode::ThreadSafe> Access);
 		void DropManagedCompletion(const FVaRestExchangeRef& Exchange);
-		void DropDeferredDynamicCompletion(const FVaRestExchangeRef& Exchange);
 		void FinishRequestBookkeeping(const FVaRestExchangeRef& Exchange);
 		/**
 		 * Game thread: Ex's answer was accepted (Complete, a deferred Complete, OnChainDone's decode), so nothing more may
@@ -383,6 +379,7 @@ namespace VaRest::Http
 		 * so ~FClientState off the game thread sends it there with the configuration (concurrency review M-9).
 		 */
 		FSessionState Session;
+		const TSharedRef<std::atomic<uint64>, ESPMode::ThreadSafe> LoginVersion = MakeShared<std::atomic<uint64>, ESPMode::ThreadSafe>(1);
 	};
 
 	/**

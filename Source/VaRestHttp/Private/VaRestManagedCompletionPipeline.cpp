@@ -100,7 +100,6 @@ void FClientState::BeginManagedCompletion(const FVaRestExchangeRef& Exchange, FF
 				Done.Finish.Error.Kind = EVaRestErrorKind::Config;
 				Done.Finish.Error.Message = TEXT("the managed decode task was discarded before execution");
 			}
-			Done.bDidDecode = true;
 			Returned->CompleteOnGT();
 		};
 #if !UE_BUILD_SHIPPING
@@ -122,7 +121,6 @@ void FClientState::BeginManagedCompletion(const FVaRestExchangeRef& Exchange, FF
 	}
 	else if (bConsiderDecode && Frame.Handler && !Frame.Finish.Error.IsError())
 		Frame.Handler->Decode(Frame.Finish); // actual no-body/raw decode; only moves on GTK, as for ordinary requests
-	Frame.bDidDecode = bConsiderDecode;
 	Access->CompleteOnGT();
 }
 
@@ -163,25 +161,6 @@ void FClientState::FinishManagedCompletion(FManagedCompletionRef Access)
 	}
 	if (Frame.bFinalized || Frame.bFinalizingInternal)
 		return;
-	if (Frame.Handler && Frame.Handler->GetCompletionPolicy()==EResultCompletionPolicy::LaterFrame && !Frame.bLaterFrameReady)
-	{
-		if (Frame.bLaterFramePending) return;
-		Frame.bLaterFramePending=true;
-		TUniqueFunction<void()> Resume=[Access] {
-			if (Access->Control()->IsStopped()) { Access->DisposeOnGT(true);return; }
-			auto& Returned=Access->Payload();
-			Returned.bLaterFrameReady=true;
-			Returned.bLaterFramePending=false;
-			Access->CompleteOnGT(); // SAME reserved Completion; the frame callback owns no newly admitted child
-		};
-		if (Frame.Handler->DeferCompletionOnGT(Resume)) return;
-		Frame.bLaterFramePending=false;
-		if (Control->IsStopped()) { Access->DisposeOnGT(true);return; }
-		Frame.bLaterFrameReady=true;
-		Frame.Finish.Error.Kind=EVaRestErrorKind::Config;
-		Frame.Finish.Error.Code=TEXT("DecodeBudget");
-		Frame.Finish.Error.Message=TEXT("the dynamic request has no available preadmitted frame completion");
-	}
 	const bool bOwnedSilentShutdown = Ex.bPersistenceOwned && Ex.CancelReason == EVaRestCancelReason::Shutdown;
 	if (Ex.ApiDepth > 0 && !bOwnedSilentShutdown)
 	{
@@ -193,18 +172,6 @@ void FClientState::FinishManagedCompletion(FManagedCompletionRef Access)
 	const uint64 PersistenceTicket = Ex.PersistenceCompletionTicket;
 	Ex.PersistenceCompletionTicket = 0;
 	ReleasePersistenceCompletion(PersistenceTicket);
-	// Reflection/default/copy work belongs BEFORE accepting an internal result. A recursive completion has no authority
-	// to replace this candidate; cancellation still records its normal atomic flag and interruption.
-	if (Frame.Handler)
-	{
-		const bool bDynamic=Frame.Handler->GetCompletionPolicy()==EResultCompletionPolicy::LaterFrame;
-		if (bDynamic && IsOwnerGone(Ex)) MarkOwnerGone(Ex);
-		const bool bClosed=Ex.State && Ex.State->GetManagedLifetime().IsValid() && Ex.State->GetManagedLifetime().Gate->IsClosed();
-		const bool bSkipDynamicValue=bDynamic && (Frame.Finish.bQueued || Ex.IsCancelRequested() ||
-			!Ex.State || bClosed);
-		if (bSkipDynamicValue) Frame.Handler->DiscardValue();
-		else Frame.Handler->Finalize(Frame.Finish);
-	}
 	if (Ex.bCacheLookupPending)
 	{
 		Ex.bCacheLookupPending = false;
@@ -222,7 +189,6 @@ void FClientState::FinishManagedCompletion(FManagedCompletionRef Access)
 		return;
 	}
 	const FString FinalUrl = RedactorFor(Ex)->RedactUrl(Ex.Url.IsEmpty() ? JoinUrl(Ex.Config->BaseUrl, Ex.RawPath) : Ex.Url);
-	if (Frame.Handler) Frame.Handler->ValidateTerminalOnGT(Frame.Finish);
 	const auto SampleCancellation = [&Ex]() {
 		if (IsOwnerGone(Ex))
 			MarkOwnerGone(Ex);
@@ -327,20 +293,7 @@ void FClientState::FinishManagedCompletion(FManagedCompletionRef Access)
 		Access->DisposeOnGT(false);
 		return;
 	}
-	if (Frame.Finish.Error.IsError() && PrimaryError.IsBound())
-	{
-		// A wrapper listener may close its Hub or Stop the module. Keep its argument independent of Frame disposal.
-		const auto ObserverOwner=AsShared(); // the multicast itself survives a reentrant last native-client release
-		const FVaRestError Error=Frame.Finish.Error;
-		ObserverOwner->PrimaryError.Broadcast(Error);
-		if (Control->IsStopped()) { Access->DisposeOnGT(true); return; }
-		if (IsShuttingDown() || IsOwnerGone(Ex) || Ex.State->GetManagedLifetime().Gate->IsClosed())
-		{
-			Access->DisposeOnGT(false);
-			return;
-		}
-	}
-	if (Ex.bOnHttpThread && !Frame.Handler->RequiresGameThreadDelivery())
+	if (Ex.bOnHttpThread)
 	{
 		check(Frame.DeliveryWorker.IsHeld());
 		TStrongObjectPtr<const UObject> Pin;
@@ -353,10 +306,11 @@ void FClientState::FinishManagedCompletion(FManagedCompletionRef Access)
 			return;
 		}
 		auto* Actual = &Frame;
-		TUniqueFunction<void()> Work = [Actual, Control, Tags = Ex.SenderTags, Kept = MoveTemp(Pin)]() mutable {
+		TUniqueFunction<void()> Work = [Actual, Control, Login = Ex.Login, Tags = Ex.SenderTags, Kept = MoveTemp(Pin)]() mutable {
 			if (!Control->IsStopped() && !FClientState::IsShuttingDown())
 			{
 				VAREST_LLM_SCOPE_SENDER(Tags);
+				Login.CheckDelivery(Actual->Finish);
 				Actual->Handler->Deliver(Actual->Finish);
 			}
 			Kept.Reset(); // actual primary Engine API permits worker pin release; functor/handler/finish destruction stays GTK
@@ -370,6 +324,7 @@ void FClientState::FinishManagedCompletion(FManagedCompletionRef Access)
 		Access->DisposeOnGT(Control->IsStopped());
 		return;
 	}
+	Ex.Login.CheckDelivery(Frame.Finish);
 	Frame.Handler->Deliver(Frame.Finish);
 	Access->DisposeOnGT(false); // actual handler/captures/finish die GTK, BEFORE Completion's final authority settles
 }

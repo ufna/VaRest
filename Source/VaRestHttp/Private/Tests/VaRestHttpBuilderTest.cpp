@@ -6,6 +6,7 @@
 #include "Misc/AutomationTest.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "VaRestUrl.h"
 #include "Tasks/Task.h"
 #include "UObject/Package.h"
 #include "VaRestClient.h"
@@ -130,7 +131,7 @@ bool FVaRestHttpBuilderBodiesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("upload sizes reach the probe"), Call(8).Probe->UploadTotal.load(), static_cast<int64>(5000));
 	IFileManager::Get().Delete(*File);
 
-	// OpenAPI N9 array styles through the builder (review I7)
+	// Array styles through the builder (review I7)
 	const TArray<FString> Tags = { TEXT("a"), TEXT("b") };
 	TestTrue(TEXT("array query"), Run(Rig, Rig.Client.Get(TEXT("/q")).Query(TEXT("tag"), Tags).Query(TEXT("csv"), Tags, EVaRestQueryStyle::Csv)));
 	TestEqualSensitive(TEXT("Repeat by default, then Csv"), Call(10).Url, FString(TEXT("https://api.test/q?tag=a&tag=b&csv=a,b")));
@@ -366,6 +367,55 @@ bool FVaRestHttpBuilderNamingAfterReplacedTest::RunTest(const FString& Parameter
 	TestEqualSensitive(TEXT("... the JSON body sent"), Text(Rig.Fake->GetCall(0).Request.Body), FString(TEXT("{\"a\":1}")));
 	TestEqualSensitive(TEXT("... the second struct in PascalCase"), Text(Rig.Fake->GetCall(1).Request.Body), FString(TEXT("{\"X\":3,\"Y\":4}")));
 	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FVaRestHttpBuilderBoundaryTest, "VaRest.Http.Builder.ServiceBoundary",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
+bool FVaRestHttpBuilderBoundaryTest::RunTest(const FString& Parameters)
+{
+	using namespace VaRest::Http::Testing;
+	FVaRestHeaders Headers;
+	Headers.Set(TEXT("aUtHoRiZaTiOn"), TEXT("Bearer example"));
+	for (const TCHAR* Url : {TEXT("http://localhost.evil.test"), TEXT("http://127.0.0.1@api.test"), TEXT("http://api.test")})
+		TestFalse(TEXT("credentials refused on untrusted plaintext"), VaRest::Http::CanSendCredentials(Url, Headers, false));
+	for (const TCHAR* Url : {TEXT("http://localhost:9001"), TEXT("http://127.0.0.1/path"), TEXT("http://[::1]"), TEXT("https://api.test")})
+		TestTrue(TEXT("TLS and local fixtures allowed"), VaRest::Http::CanSendCredentials(Url, Headers, true));
+	{
+		FTestRig Insecure;
+		Insecure.Client.WithBaseUrl(TEXT("http://api.test")).WithBearer(TEXT("test-only"));
+		auto Refused = MakeOutcome<void>();
+		Observe(Insecure.Client.Get<void>(TEXT("/private")).RequireAuth(), Refused).Send();
+		if (!TestTrue(TEXT("TLS policy runs before the first transport dispatch"), Insecure.Wait(Refused)
+			&& Refused->Error.Kind == EVaRestErrorKind::Config && Insecure.Fake->NumCalls() == 0)) return false;
+	}
+	FTestRig Rig;
+	auto Unconfigured = MakeOutcome<void>();
+	Observe(Rig.Client.Get<void>(TEXT("/private")).RequireAuth(), Unconfigured).Send();
+	if (!TestTrue(TEXT("explicit authentication fails closed"), Rig.Wait(Unconfigured) && Unconfigured->Error.Kind == EVaRestErrorKind::Config)) return false;
+	auto Required = MakeOutcome<void>();
+	Observe(Rig.Client.Get<void>(TEXT("/private")).AuthMode(EVaRestAuthMode::Required), Required).Send();
+	if (!TestTrue(TEXT("explicit Required also fails closed"), Rig.Wait(Required) && Required->Error.Kind == EVaRestErrorKind::Config)) return false;
+	Rig.Client.WithBearer(TEXT("first")).WithMaxResponseBytes(1024);
+	Rig.Client.SetSession(TEXT("first"), TEXT("old-refresh"));
+	Rig.Client.SetSessionHeader(TEXT("X-Crew"), TEXT("old-crew"));
+	TestTrue(TEXT("new login accepted"), Rig.Client.SetBearerToken(TEXT("second")));
+	TestFalse(TEXT("old refresh token cleared"), Rig.Client.GetSession().HasRefreshToken());
+	TestTrue(TEXT("old session headers cleared"), Rig.Client.GetSession().Headers.IsEmpty());
+	auto Foreign = MakeOutcome<void>();
+	Observe(Rig.Client.Get<void>(TEXT("https://cdn.test/download")), Foreign).Send();
+	if (!TestTrue(TEXT("do not send the session to a CDN"), Rig.Wait(Foreign) && Foreign->Error.Kind == EVaRestErrorKind::Config)) return false;
+	auto Key = MakeOutcome<void>();
+	Observe(Rig.Client.Get<void>(TEXT("https://cdn.test/download")).NoAuth().Header(TEXT("X-Service-Key"),TEXT("secret")), Key).Send();
+	if (!TestTrue(TEXT("no custom key crosses origins"), Rig.Wait(Key) && Key->Error.Kind == EVaRestErrorKind::Config)) return false;
+	TestEqual(TEXT("no refused request reached transport"), Rig.Fake->NumCalls(), 0);
+	auto Valid = MakeOutcome<void>();
+	Observe(Rig.Client.Post<void>(TEXT("/private")).RequireAuth().Body(FIntPoint(1,2)).Body(FVaRestJson()).Naming(EVaRestJsonNaming::SnakeCase), Valid).Send();
+	if (!TestTrue(TEXT("valid request delivered"), Rig.Wait(Valid) && Rig.Fake->NumCalls() == 1)) return false;
+	const auto& Request = Rig.Fake->GetCall(0).Request;
+	TestEqual(TEXT("new credentials only"), Request.Headers.Get(TEXT("Authorization")), FString(TEXT("Bearer second")));
+	TestEqual(TEXT("invalid JSON replaces the struct"), Request.Body.Num(), 0);
+	TestEqual(TEXT("void responses are bounded"), int64(Request.MaxBodyBytes), int64(1024));
+	return Rig.Drain();
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FVaRestHttpBuilderGetBodyTest, "VaRest.Http.Builder.GetBodyDropped",

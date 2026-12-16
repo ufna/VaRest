@@ -1347,12 +1347,12 @@ bool FVaRestHttpRetryDeadlineTest::RunTest(const FString& Parameters)
 	using namespace VaRest::Http::RetryTestPrivate;
 	// Plan decision 10: t=0 attempt 1 (503), wait 1 s; t=1 attempt 2 (503), a 2 s wait would end at 3 >= 2.5: no retry
 	FTestRig Rig;
-	FVaRestRetryPolicy Policy = Exact(5).WithDeadline(2.5f);
+	FVaRestRetryPolicy Policy = Exact(5).WithDeadline(12.f);
 	Policy.Backoff.BaseDelay = 1.f;
 	Rig.Client.WithRetry(Policy).WithTimeout(10.f);
 	Rig.Fake->SetResponder([](const FVaRestTransportRequest&) { return Json(503); });
 	auto Outcome = MakeOutcome<FVaRestJson>();
-	Observe(Rig.Client.Get(TEXT("/d")), Outcome).Send();
+	Observe(Rig.Client.Get(TEXT("/d")).Deadline(2.5f), Outcome).Send();
 	if (!TestTrue(TEXT("first backoff armed"), PumpUntil([&Rig] { return Rig.Clock->NumPendingTimers() == 1; })))
 	{
 		Abandon(Rig);
@@ -1374,7 +1374,7 @@ bool FVaRestHttpRetryDeadlineTest::RunTest(const FString& Parameters)
 	Queue.Fake->SetResponder([](const FVaRestTransportRequest& Request) { return Request.Url.EndsWith(TEXT("/hold")) ? FVaRestFakeResponse::Manual() : Json(200); });
 	auto Hold = MakeOutcome<FVaRestJson>();
 	auto Late = MakeOutcome<FVaRestJson>();
-	Observe(Queue.Client.Get(TEXT("/hold")).NoRetry(), Hold).Send();
+	Observe(Queue.Client.Get(TEXT("/hold")).NoRetry().Deadline(0.f), Hold).Send();
 	Observe(Queue.Client.Get(TEXT("/late")), Late).Send();
 	if (!TestTrue(TEXT("one holds the slot"), PumpUntil([&Queue] { return Queue.Fake->NumCalls() == 1; })))
 	{
@@ -1699,7 +1699,7 @@ bool FVaRestHttpRetryQueueEndLoggedTest::RunTest(const FString& Parameters)
 		EAutomationExpectedMessageFlags::Contains, 1);
 	auto Hold = MakeOutcome<FVaRestJson>();
 	auto Late = MakeOutcome<FVaRestJson>();
-	Observe(Queue.Client.Get(TEXT("/hold")).NoRetry(), Hold).Send();
+	Observe(Queue.Client.Get(TEXT("/hold")).NoRetry().Deadline(0.f), Hold).Send();
 	const FVaRestRequestHandle LateHandle = Observe(Queue.Client.Get(TEXT("/late")), Late).Send();
 	if (!TestTrue(TEXT("one holds the slot"), PumpUntil([&Queue] { return Queue.Fake->NumCalls() == 1; })))
 	{
@@ -1995,7 +1995,7 @@ bool FVaRestHttpRetryQueueDeadlineClearedTest::RunTest(const FString& Parameters
 	auto Hold = MakeOutcome<FVaRestJson>();
 	auto Granted = MakeOutcome<FVaRestJson>();
 	auto Canceled = MakeOutcome<FVaRestJson>();
-	Observe(Rig.Client.Get(TEXT("/hold")).NoRetry(), Hold).Send();
+	Observe(Rig.Client.Get(TEXT("/hold")).NoRetry().Deadline(0.f), Hold).Send();
 	Observe(Rig.Client.Get(TEXT("/granted")), Granted).Send();
 	const FVaRestRequestHandle CanceledHandle = Observe(Rig.Client.Get(TEXT("/canceled")), Canceled).Send();
 	// The held call has no timeout (the rig sets none) and arms nothing: the two queue timers are all there is
@@ -2042,7 +2042,7 @@ bool FVaRestHttpRetryQueueDeadlineEarlyTest::RunTest(const FString& Parameters)
 	Rig.Fake->SetResponder([](const FVaRestTransportRequest& Request) { return Request.Url.EndsWith(TEXT("/hold")) ? FVaRestFakeResponse::Manual() : Json(200); });
 	auto Hold = MakeOutcome<FVaRestJson>();
 	auto Late = MakeOutcome<FVaRestJson>();
-	Observe(Rig.Client.Get(TEXT("/hold")).NoRetry(), Hold).Send();
+	Observe(Rig.Client.Get(TEXT("/hold")).NoRetry().Deadline(0.f), Hold).Send();
 	Observe(Rig.Client.Get(TEXT("/late")), Late).Send();
 	if (!TestTrue(TEXT("one holds the slot"), PumpUntil([&Rig] { return Rig.Fake->NumCalls() == 1; })))
 	{

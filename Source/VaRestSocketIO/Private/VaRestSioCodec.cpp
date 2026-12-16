@@ -1,6 +1,7 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
 
 #include "VaRestSioCodec.h"
+#include "VaRestJsonWriterInternal.h"
 #include "VaRestJsonUtf8.h"
 #include "UObject/UnrealType.h"
 #include "Misc/ScopeLock.h"

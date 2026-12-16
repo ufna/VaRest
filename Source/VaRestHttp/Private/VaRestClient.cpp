@@ -169,7 +169,7 @@ void VaRest::Http::FRequestSpecAccess::DeliverWithoutClient(FRequestSpec& Spec)
 	Failed.Error.Tag = Spec.Tag;
 	// Spec 3.3: "Url (redacted)". No client, so no client keys or secrets: the built-in rules and userinfo.
 	Failed.Error.Url = FVaRestRedactor().RedactUrl(Spec.Path);
-	const bool bOffGameThread=Spec.bOnHttpThread && !Spec.Handler->RequiresGameThreadDelivery();
+	const bool bOffGameThread=Spec.bOnHttpThread;
 	UE::Tasks::Launch(TEXT("VaRest.DeliverWithoutClient"),
 		[Callbacks = MoveTemp(Spec.Handler), Pending = MoveTemp(Failed), WeakOwner = Spec.Owner, bOwned = Spec.bHasOwner,
 		 bOffGameThread]() mutable
@@ -223,6 +223,7 @@ void VaRest::Http::FRequestSpecAccess::InitializeExchange(FRequestSpec& Spec, FE
 	Ex.OwnHeaders = MoveTemp(Spec.Headers);
 	Ex.bPreserveOwnHeaderLines = Spec.bPreserveOwnHeaderLines;
 	Ex.Body = MoveTemp(Spec.Body);
+	if (Spec.bRequireProvider && !Ex.Config->Auth) Spec.Fail(TEXT("RequireAuth needs an authentication provider"));
 	Ex.BuildError = MoveTemp(Spec.BuildError);
 	Ex.Tag = Spec.Tag;
 	Ex.Endpoint = Spec.Endpoint;
@@ -235,14 +236,23 @@ void VaRest::Http::FRequestSpecAccess::InitializeExchange(FRequestSpec& Spec, FE
 	Ex.ActivityTimeoutOverride = Spec.ActivityTimeout;
 	Ex.MaxJsonBytesOverride = Spec.MaxJsonBytes;
 	Ex.Naming = Spec.Naming;
-	Ex.bStrictDecode = Spec.bStrictDecode.Get(Ex.Config->bStrictDecode);
+	Ex.bStrictDecode = Spec.bStrictDecode.Get(Spec.ConfigAtBuild->bStrictDecode);
+	Ex.DecodeOptions.Rules = Spec.JsonRules;
 	Ex.RetryOverride = MoveTemp(Spec.Retry);
+	Ex.bNoRetry = Spec.bNoRetry;
+	if (Spec.bNoRetry || Spec.DeadlineSeconds.IsSet())
+	{
+		if (!Ex.RetryOverride) Ex.RetryOverride = Ex.Config->Retry;
+		if (Spec.bNoRetry) Ex.RetryOverride->MaxRetries = 0;
+		if (Spec.DeadlineSeconds) Ex.RetryOverride->Deadline = *Spec.DeadlineSeconds;
+	}
 	Ex.CacheOverride = MoveTemp(Spec.Cache);
 	Ex.bCacheHadBody = !Ex.Body.IsEmpty();
 	Ex.EnvelopeOverride = MoveTemp(Spec.Envelope);
 	Ex.bNoEnvelope = Spec.bNoEnvelope;
 	Ex.AuthMode = Spec.AuthMode;
 	Ex.bIsAuthRefresh = Spec.bAuthRefresh;
+	if (Ex.AuthMode == EVaRestAuthMode::None || Ex.bIsAuthRefresh) Ex.Login = {};
 	Ex.bConnectivityProbe = Spec.bConnectivityProbe;
 	Ex.Owner = Spec.Owner;
 	Ex.bHasOwner = Spec.bHasOwner;
@@ -280,13 +290,12 @@ FVaRestRequestHandle VaRest::Http::FRequestSpecAccess::Send(TUniquePtr<FRequestS
 	Ex.ClientId = Spec->State->GetClientId();
 	// Spec 3.1, verbatim: "A request snapshots the configuration at Send()" -- here, on the sending thread, under the
 	// state's read lock (decision 27). A struct body was encoded in Body() with the naming of that moment.
-	Ex.Config = Spec->State->SnapshotForSend(Ex.QueueCapture, Spec->bQueueWhenOffline);
+	Ex.Config = Spec->State->SnapshotForSend(Ex.QueueCapture, Spec->bQueueWhenOffline, Ex.Login);
 	InitializeExchange(*Spec, Ex, Sender, SourceFile, SourceLine);
 
 	FVaRestRequestHandle Handle(Created.ToSharedRef());
 	if (IsInGameThread())
 	{
-		Ex.bSentOnGameThread = true;
 		Ex.State->Enter(Created.ToSharedRef());
 	}
 	else
@@ -416,6 +425,11 @@ uint64 FVaRestClient::GetId() const
 uint64 FVaRestClient::GetScopeId() const
 {
 	return State.IsValid() ? State->GetScopeId() : FVaRestTrace::ProcessScopeId;
+}
+
+TSharedPtr<FVaRestConnectivity, ESPMode::ThreadSafe> FVaRestClient::GetConnectivity() const
+{
+	return State ? State->GetConfig()->Connectivity : nullptr;
 }
 
 FString FVaRestClient::GetBaseUrl() const
@@ -592,6 +606,12 @@ FVaRestClient& FVaRestClient::WithoutEnvelope()
 	return *this;
 }
 
+FVaRestClient& FVaRestClient::WithMaxResponseBytes(int64 Bytes)
+{
+	if (State) State->EditConfig([Bytes](VaRest::Http::FClientConfig& Config) { Config.MaxResponseBytes = FMath::Max<int64>(0, Bytes); });
+	return *this;
+}
+
 FVaRestClient& FVaRestClient::WithMaxJsonBytes(int64 Bytes)
 {
 	if (State.IsValid())
@@ -665,48 +685,49 @@ TSharedRef<const FVaRestRedactor, ESPMode::ThreadSafe> FVaRestClient::GetRedacto
 	return State.IsValid() ? State->GetRedactor() : MakeShared<const FVaRestRedactor, ESPMode::ThreadSafe>();
 }
 
-void FVaRestClient::SetBearerToken(FStringView AccessToken, bool bSameIdentity)
+bool FVaRestClient::SetBearerToken(FStringView AccessToken, bool bSameIdentity)
 {
 	check(IsInGameThread());
 	if (!State.IsValid())
 	{
-		return;
+		return false;
 	}
 	if (AccessToken.IsEmpty())
 	{
 		ClearSession();
-		return;
+		return true;
 	}
 	if (!VaRest::Http::IsValidHeaderValue(AccessToken))
 	{
 		// The token is not in the line: it is a secret, and the reason is enough
 		UE_LOG(LogVaRestHttp, Error, TEXT("VaRest: SetBearerToken: the token holds CR, LF, NUL or another control character; not set"));
-		return;
+		return false;
 	}
 	// Concurrency review C-1: every session change goes through RunSessionChange, which keeps the state alive past a
 	// listener that drops this client; nothing below touches this object after it returns
 	const FString Token(AccessToken);
 	State->RunSessionChange([&Token, bSameIdentity](VaRest::Http::FClientState& Target) { Target.SetTokensByGame(Token, nullptr, 0.0, 0.0, bSameIdentity); });
+	return true;
 }
 
-void FVaRestClient::SetSession(FStringView AccessToken, FStringView RefreshToken, double ExpiresInSeconds, bool bSameIdentity)
+bool FVaRestClient::SetSession(FStringView AccessToken, FStringView RefreshToken, double ExpiresInSeconds, bool bSameIdentity)
 {
 	check(IsInGameThread());
 	if (!State.IsValid())
 	{
-		return;
+		return false;
 	}
 	if (!VaRest::Http::IsValidHeaderValue(AccessToken) || !VaRest::Http::IsValidHeaderValue(RefreshToken))
 	{
 		UE_LOG(LogVaRestHttp, Error, TEXT("VaRest: SetSession: a token holds CR, LF, NUL or another control character; not set"));
-		return;
+		return false;
 	}
 	if (AccessToken.IsEmpty() && RefreshToken.IsEmpty())
 	{
 		// Review M-4: as SetBearerToken(""). A session with no token is a logout, not another identity's login: W5's socket
 		// manager would restart its sockets on Replaced with nothing to send.
 		ClearSession();
-		return;
+		return true;
 	}
 	const FString Access(AccessToken);
 	const FString Refresh(RefreshToken);
@@ -715,6 +736,7 @@ void FVaRestClient::SetSession(FStringView AccessToken, FStringView RefreshToken
 		// A login response's expires_in: the token's whole lifetime (re-review N-10)
 		Target.SetTokensByGame(Access, &Refresh, ExpiresInSeconds, ExpiresInSeconds, bSameIdentity);
 	});
+	return true;
 }
 
 void FVaRestClient::SetSessionHeader(FStringView Name, FStringView Value)
@@ -1054,6 +1076,32 @@ FVaRestClient& FVaRestClient::WithOfflineQueue(FStringView Name,const FVaRestOff
     }
     return *this;
 }
+bool FVaRestClient::ActivateOfflineQueue(FString& Error)
+{
+	check(IsInGameThread());
+	const auto Owner = State;
+	if (!Owner || !Owner->GetManagedLifetime().IsValid()) { Error = TEXT("HubClientRequired"); return false; }
+	return Owner->ActivateManagedQueue(Error);
+}
+
+bool FVaRestClient::PauseOfflineQueue(FString& Error, FVaRestQueuePause* OutPause)
+{
+	if (OutPause) *OutPause = {};
+	check(IsInGameThread());
+	const auto Owner = State;
+	if (!Owner || !Owner->GetManagedLifetime().IsValid()) { Error = TEXT("HubClientRequired"); return false; }
+	const auto Binding = Owner->GetConfig()->QueueBinding;
+	if (OutPause && Binding)
+		Binding->Pause = MakeShared<std::atomic<EVaRestQueuePause>, ESPMode::ThreadSafe>(EVaRestQueuePause::Pending);
+	if (!Owner->PauseManagedQueue(Error))
+	{
+		if (OutPause && Binding) Binding->Pause.Reset();
+		return false;
+	}
+	if (OutPause && Binding) OutPause->State = Binding->Pause;
+	return true;
+}
+
 int32 FVaRestClient::GetQueuedCount() const
 {
 	check(IsInGameThread());if (!State.IsValid()) return 0;

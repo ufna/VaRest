@@ -14,6 +14,9 @@ struct FVaRestInspectorExportOptions
 	TArray<uint64> RequestIds;
 	/** Socket identities use a separate namespace, even when their numeric ids equal request ids. */
 	TArray<uint64> SocketIds;
+	/** Optional message subset within exactly one socket. Empty with the flag set means metadata only. */
+	bool bRestrictFrameIds = false;
+	TArray<uint64> FrameIds;
 	/** Restrict to the union of both identity arrays, including an explicitly empty selection. */
 	bool bRestrictRequestIds = false;
 	bool bIncludeSockets = true;

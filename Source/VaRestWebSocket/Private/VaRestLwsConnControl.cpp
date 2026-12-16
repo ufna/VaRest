@@ -25,7 +25,10 @@ void VaRest::WebSocket::Lws::FConn::RefreshReadFlow(FService& Service, double No
 			// PingSentAt stays physical: reported RTT includes time before the native consumer observed the pong.
 		}
 		bReadPaused = bPause; Link->bReadPaused.store(bPause, std::memory_order_release);
+#if VAREST_USE_PRIVATE_LWS3
+		// Only the repaired parser can retain its unread bytes inside a receive callback.
 		lws_rx_flow_control(Wsi, bPause ? 0 : 1);
+#endif
 #if WITH_DEV_AUTOMATION_TESTS
 		if (const auto& Probe = Link->GetPressureProbeForTests())
 		{
@@ -69,6 +72,10 @@ void VaRest::WebSocket::Lws::FConn::OnPong(const void* In, size_t Len)
 void VaRest::WebSocket::Lws::FConn::CheckOpenDeadlines(FService& Service, double Now)
 {
 	RefreshReadFlow(Service, Now);
+#if !VAREST_USE_PRIVATE_LWS3
+	// Outside lws_service, before its next poll. No LWS callback owns the input buffer.
+	if (!bDestroyed && State == EConnState::Open && Wsi) DrainReadTail(Service);
+#endif
 	if (bDestroyed || State != EConnState::Open || bCloseQueued || bReadPaused) return;
 	if (IdleSeconds > 0.0 && Now >= IdleAt) { Abort(Service, TEXT("idle timeout"), EVaRestSocketCloseBy::Heartbeat, EVaRestSocketFailure::IdleTimeout); return; }
 	if (bAwaitingPong && Now >= PingCheckAt) { Abort(Service, TEXT("ping timeout"), EVaRestSocketCloseBy::Heartbeat, EVaRestSocketFailure::HeartbeatTimeout); return; }

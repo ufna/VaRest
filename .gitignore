@@ -8,3 +8,11 @@
 .beads-credential-key
 .beads/proxieddb/
 *.gate.lock*
+
+# Generated demo products
+/Artifacts/
+/Demo/**/Binaries/
+/Demo/**/Intermediate/
+/Demo/Saved/
+/Demo/DerivedDataCache/
+/Demo/__pycache__/

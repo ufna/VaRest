@@ -26,9 +26,7 @@ struct FRequestSpecAccess
 	static void InitializeExchange(FRequestSpec& Spec, FExchangeState& Ex, const FLlmSenderTags& Sender,
 		const char* SourceFile, uint32 SourceLine);
 	static void QueueManagedRefusal(FNativeInputBorrow&& Sender, FName Reason, const FLlmSenderTags& Tags);
-	static void EnterManaged(FNativeLogicalTailLease&& Handoff, FNativeLogicalTailLease&& Completion,
-		FNativeLogicalTailLease&& DeliveryWorker, bool bSentOnGT);
-	static void EnterManaged(FNativeLogicalTailLease&& Handoff, bool bSentOnGT);
+	static void EnterManaged(FNativeLogicalTailLease&& Handoff);
 	/** Final review M7: Kind=Config to the callbacks of a builder made on an empty FVaRestClient */
 	static void DeliverWithoutClient(FRequestSpec& Spec);
 	static FVaRestRequestHandle SendQueued(const TSharedRef<FClientState, ESPMode::ThreadSafe>& State,

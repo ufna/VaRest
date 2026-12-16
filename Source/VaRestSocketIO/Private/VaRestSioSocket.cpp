@@ -5,10 +5,8 @@
 #include "VaRestSioState.h"
 #include "VaRestSioLog.h"
 #include "VaRestSioSettings.h"
-#include "VaRestSioEndpoint.h"
 #include "VaRestSioStatsInternal.h"
 #include "VaRestSocketHub.h"
-#include "VaRestApi.h"
 #include "VaRestHub.h"
 #include "VaRestUrl.h"
 #include "UObject/StrongObjectPtr.h"
@@ -62,8 +60,15 @@ FVaRestSioSocket FVaRestSioSocket::NoReconnect()
 FVaRestSioSocket FVaRestSioSocket::WithQuery(FString Key, FString Value) { Native.WithQuery(MoveTemp(Key), MoveTemp(Value)); return *this; }
 FVaRestSioSocket FVaRestSioSocket::WithHeader(FString Name, FString Value) { Native.WithHeader(MoveTemp(Name), MoveTemp(Value)); return *this; }
 FVaRestSioSocket FVaRestSioSocket::WithOrigin(TOptional<FString> Origin) { Native.WithOrigin(MoveTemp(Origin)); return *this; }
-FVaRestSioSocket FVaRestSioSocket::WithApi(UVaRestApi* Api) { Native.WithApi(Api); return *this; }
-FVaRestSioSocket FVaRestSioSocket::WithClient(FVaRestClient Client) { Native.WithClient(MoveTemp(Client)); return *this; }
+FVaRestSioSocket FVaRestSioSocket::WithClient(FVaRestClient Client)
+{
+	if (auto* View = StateOnGT())
+	{
+		View->BoundClient = Client.AsWeak();
+		Native.WithClient(MoveTemp(Client), View->bUseClientSession);
+	}
+	return *this;
+}
 FVaRestSioSocket FVaRestSioSocket::WithBearer(TFunction<FString()> Token) { Native.WithBearer(MoveTemp(Token)); return *this; }
 FVaRestSioSocket FVaRestSioSocket::WithProtocolPing(double Interval, double Timeout) { FVaRestProtocolPing Ping; Ping.Interval = Interval; Ping.Timeout = Timeout; Native.WithProtocolPing(Ping); return *this; }
 FVaRestSioSocket FVaRestSioSocket::WithQueue(FVaRestSocketQueuePolicy Policy) { Native.WithQueue(MoveTemp(Policy)); return *this; }
@@ -96,7 +101,17 @@ FVaRestSioSocket FVaRestSioSocket::OnConnect(const UObject* Owner, TFunction<voi
 FVaRestSioSocket FVaRestSioSocket::OnConnectError(const UObject* Owner, TFunction<void(const FVaRestError&, const FVaRestSioConnectError&)> Handler) { DefaultNamespace().OnConnectError(Owner, MoveTemp(Handler)); return *this; }
 FVaRestSioSocket FVaRestSioSocket::OnDisconnect(const UObject* Owner, TFunction<void(const FVaRestSioDisconnect&)> Handler) { DefaultNamespace().OnDisconnect(Owner, MoveTemp(Handler)); return *this; }
 FVaRestSioSocket FVaRestSioSocket::WithAuth(FVaRestJson Payload) { DefaultNamespace().WithAuth(MoveTemp(Payload)); return *this; }
-FVaRestSioSocket FVaRestSioSocket::WithSessionAuth(bool bSend) { DefaultNamespace().WithSessionAuth(bSend); return *this; }
+FVaRestSioSocket FVaRestSioSocket::WithSessionAuth(bool bSend)
+{
+	if (auto* View = StateOnGT(); View && View->bUseClientSession != bSend)
+	{
+		View->bUseClientSession = bSend;
+		auto Client = View->BoundClient.PinOnGT();
+		if (Client.IsValid()) Native.WithClient(MoveTemp(Client), bSend);
+	}
+	DefaultNamespace().WithSessionAuth(bSend);
+	return *this;
+}
 FVaRestSioSocket FVaRestSioSocket::OnConnectAuth(const UObject* Owner, TFunction<void(FVaRestJson&, const FVaRestSioConnectContext&)> Handler) { DefaultNamespace().OnConnectAuth(Owner, MoveTemp(Handler)); return *this; }
 FVaRestSioSocket FVaRestSioSocket::ConnectErrorIf(TFunction<EVaRestSioRetry(const FVaRestSioConnectError&)> Predicate) { DefaultNamespace().ConnectErrorIf(MoveTemp(Predicate)); return *this; }
 FVaRestSioSocket FVaRestSioSocket::On(FStringView Event, const UObject* Owner, TFunction<void(const FVaRestSioEvent&)> Handler) { DefaultNamespace().On(Event, Owner, MoveTemp(Handler)); return *this; }
@@ -271,52 +286,13 @@ FVaRestSioSocket FVaRestSio::MakeOnGT(UVaRestSocketHub* Hub, FName Name, FString
 	{
 		InitializeOnGT(Socket, Options, *Settings);
 	});
-	auto* View = Cast<UVaRestSioState>(Native.GetProtocolStateOnGT()); return View ? FVaRestSioSocket(MoveTemp(Native), View) : FVaRestSioSocket();
+	auto* View = Cast<UVaRestSioState>(Native.GetProtocolStateOnGT());
+	if (View && !View->Options.DefaultNamespace.Equals(Options.DefaultNamespace, ESearchCase::CaseSensitive)) return {};
+	return View ? FVaRestSioSocket(MoveTemp(Native), View) : FVaRestSioSocket();
 }
 FVaRestSioSocket FVaRestSio::Find(UVaRestSocketHub* Hub, FName Name)
 {
 	check(IsInGameThread()); if (!IsValid(Hub)) return {};
 	auto Native = Hub->FindForProtocol(Name, TEXT("SocketIO")); auto* View = Cast<UVaRestSioState>(Native.GetProtocolStateOnGT());
 	return View ? FVaRestSioSocket(MoveTemp(Native), View) : FVaRestSioSocket();
-}
-FVaRestSioSocket FVaRestSio::Socket(const UObject* WorldContext, UVaRestApi* Api, FName Entry, FVaRestError& Error)
-{ return Socket(UVaRestSocketHub::Get(WorldContext), Api, Entry, Error); }
-FVaRestSioSocket FVaRestSio::Socket(UVaRestSocketHub* Hub, UVaRestApi* Api, FName Entry, FVaRestError& Error)
-{
-	check(IsInGameThread()); Error = {};
-	if (!IsValid(Hub)) { Error.Kind = EVaRestErrorKind::Config; Error.Message = TEXT("Socket.IO requires a real game instance or an explicit editor Hub"); return {}; }
-	auto Native = Hub->SocketForProtocol(Api, Entry, TEXT("SocketIO"), Error,
-		[](FVaRestSocket& Socket, const UVaRestSocketEndpointBase& Base, FStringView ResolvedUrl)
-		{
-			const auto* Endpoint = Cast<UVaRestSioEndpoint>(&Base); if (!Endpoint) return false;
-			const auto* Settings = GetDefault<UVaRestSioSettings>(); FVaRestSioStageOptions Options;
-			if (!ReadSioSettings(*Settings, Options)) return false;
-			Options.DefaultNamespace = Endpoint->DefaultNamespace;
-			// The Hub has joined the API base and engine path. Preserve a base such as /v2/socket.io/.
-			Options.Path = SioEnginePath(ResolvedUrl);
-			if (!InitializeOnGT(Socket, Options, *Settings)) return false;
-			Endpoint->ConfigureSocket(Socket);
-			auto* View = Cast<UVaRestSioState>(Socket.GetProtocolStateOnGT()); if (!View) return false;
-			FVaRestSioSocket Sio(Socket, View); return Endpoint->ConfigureSio(Sio);
-		},
-		[](UVaRestSocketHub& Owner, UVaRestApi* Asset, FName Name, FVaRestSocket& Socket)
-		{
-			auto* Core = Owner.GetCoreHubOnGT(); if (!Core || !IsValid(Asset)) return;
-			auto* Client = Core->GetClient(Asset); if (!Owner.GetCoreHubOnGT() || !Client || !Socket.IsValid()) return;
-			const UVaRestSioEndpoint* Endpoint = nullptr; bool bDuplicate = false;
-			for (const auto& Candidate : Asset->Sockets) if (Candidate && Candidate->Name == Name)
-			{ if (Endpoint) bDuplicate = true; Endpoint = Cast<UVaRestSioEndpoint>(Candidate); if (!Endpoint) bDuplicate = true; }
-			const auto* Environment = Asset->FindEnvironment(Client->GetEnvironment());
-			FVaRestApiValidationContext Validation; if (Endpoint) Endpoint->Validate(Validation);
-			auto* View = Cast<UVaRestSioState>(Socket.GetProtocolStateOnGT());
-			if (!Endpoint || bDuplicate || Validation.HasErrors() || !Environment || !View)
-			{ Socket.Close(1001, TEXTVIEW("invalid API environment")); return; }
-			const TStrongObjectPtr<UVaRestSioState> Pin(View); auto Options = View->Options;
-			const FString Url = Endpoint->ResolveUrl(Environment->SocketBaseUrl.IsEmpty() ? FStringView(Environment->BaseUrl) : FStringView(Environment->SocketBaseUrl));
-			Options.Path = SioEnginePath(Url);
-			if (auto Stage = View->Stage.Pin()) Stage->ResetRecovery();
-			if (!View->UpdateOptions(MoveTemp(Options))) { Socket.Close(1001, TEXTVIEW("invalid API engine path")); return; }
-			Socket.WithUrl(Url).WithClient(Client->GetNativeClient(), !Endpoint->bNoAuth).Restart(TEXTVIEW("environment changed"));
-		});
-	auto* View = Cast<UVaRestSioState>(Native.GetProtocolStateOnGT()); return View ? FVaRestSioSocket(MoveTemp(Native), View) : FVaRestSioSocket();
 }

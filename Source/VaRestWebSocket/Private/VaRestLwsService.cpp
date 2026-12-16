@@ -1287,7 +1287,7 @@ bool VaRest::WebSocket::Lws::FService::Start()
 	Protocols[0].rx_buffer_size = RxBufferBytes;
 
 	lws_context_creation_info Info = {};
-#if VAREST_HAS_PRIVATE_DNS
+#if VAREST_HAS_PRIVATE_DNS && !VAREST_LWS5
 	Info.varest_private3_numeric_only = 1; // No ordinary C-side resolver fallback, including missing/mismatched routes.
 #endif
 	Info.port = CONTEXT_PORT_NO_LISTEN;
@@ -1299,7 +1299,11 @@ bool VaRest::WebSocket::Lws::FService::Start()
 	Info.max_http_header_data2 = HeaderBufferBytes;
 	Info.pt_serv_buf_size = HeaderBufferBytes;
 	// Spec 2.1, 5: VaRest's ping is per connection (W1b); LWS's own is off
+#if VAREST_LWS5
+	Info.options |= LWS_SERVER_OPTION_DO_SSL_GLOBAL_INIT;
+#else
 	Info.ws_ping_pong_interval = 0;
+#endif
 	// Spec 2.2: context-wide, the backstop of every handshake stage [timeout.configured_secs]; each socket's shorter deadline is VaRest's kill
 	Info.timeout_secs = static_cast<unsigned int>(VaRest::WebSocket::MaxConnectTimeoutSeconds);
 	// Callback() finds this service through lws_context_user(lws_get_context(wsi)), also inside lws_create_context
@@ -1606,7 +1610,18 @@ void VaRest::WebSocket::Lws::FService::Tick()
 
 void VaRest::WebSocket::Lws::FService::ServiceOnce(int32 WaitMs)
 {
+#if VAREST_LWS5
+	// Modern LWS ignores nonnegative poll timeouts. Bound each turn by our
+	// earliest deadline and remove the stack timer on an earlier wakeup.
+	lws_sorted_usec_list_t Wake{};
+	if (WaitMs > 0)
+		lws_sul_schedule(Context, 0, &Wake, [](lws_sorted_usec_list_t*) {}, int64(WaitMs) * LWS_US_PER_MS);
+	lws_service(Context, WaitMs > 0 ? 0 : -1);
+	if (WaitMs > 0)
+		lws_sul_cancel(&Wake);
+#else
 	lws_service(Context, WaitMs);
+#endif
 #if VAREST_HAS_PRIVATE_DNS
 	(void)Dns::PollRetirement(); // Native join attempt only, outside every C callback.
 #endif

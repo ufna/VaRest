@@ -137,6 +137,7 @@ struct FSnapshotSocketAttempt
 struct FSnapshotSocketFrame
 {
  FSnapshotSocketFrame* Next=nullptr;
+ FSnapshotSocketFrame* Previous=nullptr;
  uint64 Id=0,Attempt=0;
  EVaRestInspectorDetailState State=EVaRestInspectorDetailState::Absent;
  FSnapshotPacket Metadata,Excerpt;

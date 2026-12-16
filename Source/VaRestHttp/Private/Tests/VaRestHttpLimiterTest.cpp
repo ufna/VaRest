@@ -657,7 +657,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FVaRestHttpLimiterBadPriorityTest, "VaRest.Http
 bool FVaRestHttpLimiterBadPriorityTest::RunTest(const FString& Parameters)
 {
 	using namespace VaRest::Http::LimiterTestPrivate;
-	// Review Minor 2: EVaRestPriority is a uint8 BlueprintType enum; a value outside it queues as Low, with a warning,
+	// Review Minor 2: EVaRestPriority is a uint8 enum; a value outside it queues as Low, with a warning,
 	// instead of indexing past the queues
 	AddExpectedMessagePlain(TEXT("priority 200 is not an EVaRestPriority"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1);
 	TSharedRef<FReentryProbe> Probe = MakeShared<FReentryProbe>();

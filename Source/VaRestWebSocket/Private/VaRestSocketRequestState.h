@@ -22,9 +22,6 @@ namespace VaRest::WebSocket
 		TUniqueFunction<bool(VaRest::Json::FCondensedWriter&, bool, TConstArrayView<FString>, const FVaRestJsonConvertOptions&, FVaRestJsonError&)> PayloadWriter;
 		TOptional<FVaRestError> PayloadFailure;
 		FVaRestSocket::FRequestFrameFactory FrameFactory;
-		/** Eager Blueprint encoding owns only native frames; timeout/pending admission still starts at Send. */
-		TOptional<FVaRestSocketId> PreparedId;
-		uint64 PreparedEpoch = 0, PreparedEncoderRevision = 0, PreparedQueueEpoch = 0;
 		TUniqueFunction<FVaRestError(const FVaRestSocketMessage&, FVaRestJson&)> ReplyTransform;
 		TUniqueFunction<void()> Retired;
 		const UScriptStruct* PayloadStruct = nullptr; // borrowed from the GTK-only writer's owned GC carrier

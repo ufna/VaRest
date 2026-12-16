@@ -206,20 +206,9 @@ TSharedPtr<VaRest::Http::FOfflineQueue,ESPMode::ThreadSafe> VaRest::Http::FOffli
 		Queue->ConnectivityChanged=Config->Connectivity->OnChanged().AddLambda([Weak](bool bOnline)
 		{ if (bOnline) if (const auto Pinned=Weak.Pin()) Pinned->ScheduleReplay(); });
 	}
+    Queue->bIdentityBlocked = false;
     Queue->ScheduleReplay();
     return Queue;
-}
-void VaRest::Http::FOfflineQueue::Leave(uint64 ClientId)
-{
-	check(IsInGameThread());
-	// Compatibility for private legacy callers. Client lifetime/reconfiguration uses the exact binding overload.
-	for (auto It=Members.CreateIterator();It;++It)
-		if (It.Key().ClientId==ClientId)
-		{
-			It.Value().Binding->CloseCaptureAdmission();
-			It.RemoveCurrent();
-		}
-	BeginLastMemberDrain();
 }
 void VaRest::Http::FOfflineQueue::Leave(const TSharedPtr<FQueueBinding,ESPMode::ThreadSafe>& Binding,
 	TSharedPtr<FNativeLifetimeControl,ESPMode::ThreadSafe> Control)
@@ -811,7 +800,7 @@ bool VaRest::Http::FOfflineQueue::TryReplay(bool bProbe,FVaRestProbeToken ProbeT
 {
     LLM_SCOPE_BYTAG(VaRest);
     check(IsInGameThread());
-    if (CoordinatorPhase!=ECoordinatorPhase::Live || bStopped || !bLoaded || bStorageFailed || bReplayActive || Items.IsEmpty() || FClientState::IsShuttingDown()
+    if (CoordinatorPhase!=ECoordinatorPhase::Live || bStopped || !bLoaded || bStorageFailed || bReplayActive || bIdentityBlocked || Items.IsEmpty() || FClientState::IsShuttingDown()
         || QueueClock->Now()<ReplayNotBefore) return false;
     const auto Reachability=Connectivity.Pin();
     const auto Owner=SelectOwner();
@@ -854,6 +843,8 @@ bool VaRest::Http::FOfflineQueue::TryReplay(bool bProbe,FVaRestProbeToken ProbeT
             Result.bSuccess=!Reply.Error.IsError(); Result.Response=Reply.Response; Result.Error=Reply.Error;
             if (Reply.Value.IsSet()) Result.Response.Body=Reply.Value.GetValue();
             const bool bKeep=Reply.Error.Kind==EVaRestErrorKind::Connection || Reply.Error.Kind==EVaRestErrorKind::Offline;
+            Result.bRetained = Terminal == TEXT("QueueIdentity") ||
+                (Reply.Error.Kind == EVaRestErrorKind::Auth && (Reply.Error.Code == TEXT("QueueIdentity") || Reply.Error.Code == TEXT("SessionCleared")));
             // Expiry is terminal Offline; a network Offline must remain pending.
             Self->ReplayFinished(Item.QueueId,MoveTemp(Result),bKeep && Terminal!=TEXT("QueueExpired"));
         },Terminal);
@@ -891,6 +882,14 @@ void VaRest::Http::FOfflineQueue::AdvanceManagedReplay(const TSharedRef<FQueueRe
 	if (Op->Phase==FQueueReplayOperation::EPhase::RetireIo || Op->Phase==FQueueReplayOperation::EPhase::Settled) return;
 	if (Items.IsEmpty() || Items[0].Sequence!=Op->Sequence || !Items[0].QueueId.Equals(Op->QueueId,ESearchCase::CaseSensitive))
 	{ bStorageFailed=true; ReleaseManagedReplay(Op,true); return; }
+	if (Op->Disposition == FQueueReplayOperation::EDisposition::RetainIdentity)
+	{
+		auto Result = MoveTemp(Op->Result.GetValue());
+		Result.bRetained = bIdentityBlocked = true;
+		ReleaseManagedReplay(Op, true);
+		BroadcastLater(MoveTemp(Result));
+		return;
+	}
 	if (Op->Disposition!=FQueueReplayOperation::EDisposition::Retire)
 	{
 		const bool bBackoff=CoordinatorPhase==ECoordinatorPhase::Live &&
@@ -937,6 +936,23 @@ void VaRest::Http::FOfflineQueue::FinishManagedRetire(const TSharedRef<FQueueRep
 void VaRest::Http::FOfflineQueue::ReplayFinished(FString QueueId,FVaRestQueuedResult Result,bool bKeep)
 {
     LLM_SCOPE_BYTAG(VaRest);
+    if (Result.bRetained)
+    {
+        bIdentityBlocked = true;
+        bReplayActive = false;
+        const bool bWasProbe = bProbeReplay;
+        bProbeReplay = false;
+        const auto Token = ReplayProbeToken;
+        ReplayProbeToken = {};
+        if (bWasProbe)
+            if (const auto Link = Connectivity.Pin())
+            {
+                if (Token.IsValid()) Link->CompleteOwnedProbe(Token);
+                else Link->ProbeFinished();
+            }
+        BroadcastLater(MoveTemp(Result));
+        return;
+    }
     if (bKeep)
     {
         bReplayActive=false;
@@ -991,7 +1007,7 @@ void VaRest::Http::FOfflineQueue::RetireAndNotify(FString QueueId,FVaRestQueuedR
 void VaRest::Http::FOfflineQueue::BroadcastLater(FVaRestQueuedResult Result)
 {
     LLM_SCOPE_BYTAG(VaRest);
-    // Called only from the asynchronous retirement handback: already later than Send/network completion.
+    // Report durable retirement or a paused identity mismatch.
     if (bStopped || FClientState::IsShuttingDown()) return;
     const auto Keep=AsShared();
 	TArray<FQueueMemberKey> Keys; Members.GetKeys(Keys);

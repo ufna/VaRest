@@ -45,7 +45,12 @@ void FQueueReplayOperation::PublishTerminalOnGT(const FFinish& Finish, const TAr
 	if (!Finish.Error.IsError())
 		Published.Response.Body = RawBody;
 	Result = MoveTemp(Published);
-	Disposition = Phase == EPhase::CancelRetain ? EDisposition::RetainDetach : ((Finish.Error.Kind == EVaRestErrorKind::Connection || Finish.Error.Kind == EVaRestErrorKind::Offline) && TerminalDetail != TEXT("QueueExpired") ? EDisposition::RetainNetwork : EDisposition::Retire);
+	if (Phase == EPhase::CancelRetain) Disposition = EDisposition::RetainDetach;
+	else if (TerminalDetail == TEXT("QueueIdentity") || (Finish.Error.Kind == EVaRestErrorKind::Auth && (Finish.Error.Code == TEXT("QueueIdentity") || Finish.Error.Code == TEXT("SessionCleared"))))
+		Disposition = EDisposition::RetainIdentity;
+	else if ((Finish.Error.Kind == EVaRestErrorKind::Connection || Finish.Error.Kind == EVaRestErrorKind::Offline) && TerminalDetail != TEXT("QueueExpired"))
+		Disposition = EDisposition::RetainNetwork;
+	else Disposition = EDisposition::Retire;
 	Phase = EPhase::TerminalPublished;
 	bCoreTerminal = true;
 }

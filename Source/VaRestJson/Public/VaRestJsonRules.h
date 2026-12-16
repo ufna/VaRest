@@ -20,7 +20,7 @@ inline bool EqualWireText(const FString& A, const FString& B)
 }
 } // namespace VaRest::Json
 
-UENUM(BlueprintType)
+UENUM()
 enum class EVaRestJsonPresence : uint8
 {
 	Always,
@@ -30,25 +30,25 @@ enum class EVaRestJsonPresence : uint8
 	Ignore
 };
 
-/** A field's stable Blueprint GUID, rather than its mutable display/property name. */
-USTRUCT(BlueprintType)
+/** Native UPROPERTY name. Use GET_MEMBER_NAME_CHECKED for compile-time checking. */
+USTRUCT()
 struct VARESTJSON_API FVaRestJsonFieldRule
 {
 	GENERATED_BODY()
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|JSON")
-	FGuid Field;
+	UPROPERTY(EditAnywhere, Category = "VaRest|JSON")
+	FName Field;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|JSON")
+	UPROPERTY(EditAnywhere, Category = "VaRest|JSON")
 	FString Json;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|JSON")
+	UPROPERTY(EditAnywhere, Category = "VaRest|JSON")
 	EVaRestJsonPresence Presence = EVaRestJsonPresence::Always;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|JSON")
+	UPROPERTY(EditAnywhere, Category = "VaRest|JSON")
 	bool bNullable = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|JSON")
+	UPROPERTY(EditAnywhere, Category = "VaRest|JSON")
 	bool bBase64 = false;
 
 	bool operator==(const FVaRestJsonFieldRule& Other) const
@@ -57,18 +57,18 @@ struct VARESTJSON_API FVaRestJsonFieldRule
 	}
 };
 
-USTRUCT(BlueprintType)
+USTRUCT()
 struct VARESTJSON_API FVaRestJsonEnumRule
 {
 	GENERATED_BODY()
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|JSON")
+	UPROPERTY(EditAnywhere, Category = "VaRest|JSON")
 	FName Enumerator;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|JSON")
+	UPROPERTY(EditAnywhere, Category = "VaRest|JSON")
 	FString Json;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VaRest|JSON")
+	UPROPERTY(EditAnywhere, Category = "VaRest|JSON")
 	bool bUnset = false;
 
 	bool operator==(const FVaRestJsonEnumRule& Other) const
@@ -99,17 +99,12 @@ class VARESTJSON_API FVaRestJsonRuleSnapshot final
 public:
 	uint64 GetId() const { return Id; }
 	const FVaRestJsonResolvedRules* Find(const UObject* Type) const;
-	/** Warns once per unregistered type under an explicitly registered content folder; non-Shipping only. */
-	void WarnIfMissing(const UObject* Type) const;
-	/** Dynamic activation refuses missing imported rules under declared folders in every build. GT type access only. */
-	bool ValidateRequiredTypeOnGT(const UObject* Type, FString& Error) const;
 
 private:
 	friend struct FVaRestJsonRules;
-	FVaRestJsonRuleSnapshot(uint64 InId, TMap<FObjectKey, FVaRestJsonResolvedRules>&& InTypes, TArray<FString>&& InFolders);
+	FVaRestJsonRuleSnapshot(uint64 InId, TMap<FObjectKey, FVaRestJsonResolvedRules>&& InTypes);
 	const uint64 Id;
 	const TMap<FObjectKey, FVaRestJsonResolvedRules> Types;
-	const TArray<FString> Folders;
 };
 
 /**
@@ -123,10 +118,9 @@ struct VARESTJSON_API FVaRestJsonRules
 	DECLARE_MULTICAST_DELEGATE(FRulesChanged);
 
 	static bool ReplaceOwnerRules(const UObject* Owner, TConstArrayView<FVaRestJsonTypeRuleRegistration> Registrations,
-		TConstArrayView<FString> TypesFolders = {}, FString* OutError = nullptr);
+		FString* OutError = nullptr);
 	static bool RegisterFields(const UObject* Owner, const UScriptStruct* Struct, TConstArrayView<FVaRestJsonFieldRule> Rules, FString* OutError = nullptr);
 	static bool RegisterEnum(const UObject* Owner, const UEnum* Enum, TConstArrayView<FVaRestJsonEnumRule> Rules, FString* OutError = nullptr);
-	static bool RegisterTypesFolder(const UObject* Owner, const FString& ContentFolder, FString* OutError = nullptr);
 	static void UnregisterOwner(const UObject* Owner);
 	static TSharedRef<const FVaRestJsonRuleSnapshot, ESPMode::ThreadSafe> Snapshot(const UObject* Owner);
 	static TSharedRef<const FVaRestJsonRuleSnapshot, ESPMode::ThreadSafe> DefaultSnapshot();

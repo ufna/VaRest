@@ -623,7 +623,25 @@ int32 VaRest::WebSocket::Lws::FConn::OnCallback(FService& Service, lws* InWsi, i
 		return OnFilterPreEstablish(InWsi);
 	case LWS_CALLBACK_CLIENT_ESTABLISHED:
 		return OnEstablished(InWsi);
+#if VAREST_LWS5
+	case LWS_CALLBACK_CLIENT_HTTP_REDIRECT:
+		// Refuse before a second DNS lookup, TCP connection or credential dispatch.
+		SetRedirectFailure();
+		return -1;
+#endif
 	case LWS_CALLBACK_CLIENT_CONNECTION_ERROR:
+#if VAREST_LWS5
+		if (State == EConnState::Connecting && AppendCalls && InWsi)
+		{
+			const int32 Status = static_cast<int32>(lws_http_client_http_response(InWsi));
+			if (Status >= 300 && Status <= 599 && (PendingFailure == EVaRestSocketFailure::None || PendingFailure == EVaRestSocketFailure::Redirect))
+			{
+				EndPreOpen(Status < 400 ? EVaRestSocketFailure::Redirect : EVaRestSocketFailure::UpgradeRefused,
+					EVaRestSocketCloseBy::Transport, Status, FString::Printf(TEXT("WebSocket upgrade refused (HTTP %d)"), Status));
+				return 0;
+			}
+		}
+#endif
 		OnConnectionError(In, Len);
 		return 0;
     case LWS_CALLBACK_CLIENT_RECEIVE:
@@ -633,10 +651,20 @@ int32 VaRest::WebSocket::Lws::FConn::OnCallback(FService& Service, lws* InWsi, i
 		// in: a chunk of a data frame, len its size: every frame end and every rx_buffer_size (T8, libwebsockets.h:1345)
 		return OnReceive(Service, InWsi, In, Len);
 	case LWS_CALLBACK_CLIENT_RECEIVE_PONG:
+#if !VAREST_USE_PRIVATE_LWS3
+		if (bReadPaused || NextChunk < ReadTail.Num())
+		{
+			HoldChunk(Service, In, Len, false, true, true);
+			return 0;
+		}
+#endif
 		OnPong(In, Len); return 0;
 	case LWS_CALLBACK_CLIENT_WRITEABLE:
 		return OnWriteable(InWsi);
 	case LWS_CALLBACK_WS_PEER_INITIATED_CLOSE:
+#if !VAREST_USE_PRIVATE_LWS3
+		DrainReadTail(Service, true);
+#endif
 		return OnPeerClose(In, Len);
 	case LWS_CALLBACK_WSI_CREATE:
 		OnWsiCreate();

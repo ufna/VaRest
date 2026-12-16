@@ -85,13 +85,19 @@ ON_SCOPE_EXIT {Rig.Client.CancelAll(); Rig.Drain();};
     Rig.Client.Post<void>(TEXT("/write")).Body(TEXT("safe")).Idempotent().QueueWhenOffline()
         .OnQueued([Queued](const FString& Id){ *Queued=Id; }).Send();
     if (!TestTrue(TEXT("accepted before identity mutation"),PumpUntil([Queued]{ return !Queued->IsEmpty(); }))) return false;
+    const FString Saved = Rig.Client.ExportSession();
     if (bTenantOnly) Rig.Client.SetSessionHeader(TEXT("X-Tenant"),TEXT("tenant-B"));
     else Rig.Client.SetBearerToken(TEXT("account-B-token"));
     Rig.Connectivity->ReportOnline();
     if (!TestTrue(TEXT("terminal result"),PumpUntil([Results]{ return Results->Num()==1; }))) return false;
     TestTrue(TEXT("identity mismatch is Auth"),(*Results)[0].Error.Kind==EVaRestErrorKind::Auth);
     TestEqual(TEXT("zero cross-account wire calls"),Rig.Fake->NumCalls(),0);
-    TestEqual(TEXT("durably retired before event"),Rig.Client.GetQueuedCount(),0);
+    TestEqual(TEXT("mismatched work remains on disk"),Rig.Client.GetQueuedCount(),1);
+    TestTrue(TEXT("pause is visible"),(*Results)[0].bRetained);
+    Rig.Fake->Enqueue(FVaRestFakeResponse::Text(200,TEXT("ok")));
+    if (!TestTrue(TEXT("restore matching session"), Rig.Client.ImportSession(Saved))) return false;
+    if (!TestTrue(TEXT("matching session resumes"),PumpUntil([Results]{return Results->Num()==2;}))) return false;
+    TestTrue(TEXT("same operation retires exactly once"), (*Results)[1].QueueId==*Queued && (*Results)[1].bSuccess && Rig.Client.GetQueuedCount()==0 && Rig.Fake->NumCalls()==1);
     TestTrue(TEXT("drained"),Rig.Drain());
 }
 return true;
@@ -214,11 +220,11 @@ bool FVaRestReplayBlockedScopeTest::RunTest(const FString& Parameters)
             else if (!TestTrue(TEXT("queued result"),PumpUntil([Results]{return Results->Num()==1;}))) return false;
         }
         else if (!TestTrue(TEXT("original outcome"),Rig.Wait(Original))) return false;
-        const bool bAllowed=Mode>=3;
+        const bool bAllowed=Mode==4;
         TestEqual(TEXT("late guard wire boundary"),Rig.Fake->NumCalls(),bAllowed?2:1);
         if (Mode==0) TestTrue(TEXT("blocked replay login is Auth"),(*Results)[0].Error.Kind==EVaRestErrorKind::Auth);
         if (Mode==2) TestTrue(TEXT("original anchor invalidation is Auth"),Original->Error.Kind==EVaRestErrorKind::Auth);
-        if (Mode==3) TestEqual(TEXT("ordinary request uses current login"),Rig.Fake->GetCall(1).Request.Headers.Get(TEXT("Authorization")),FString(TEXT("Bearer account-B")));
+        if (Mode==3) TestEqual(TEXT("ordinary request cannot change accounts"),Original->Error.Kind,EVaRestErrorKind::Auth);
         if (Mode==4) TestFalse(TEXT("anonymous replay omits current login"),Rig.Fake->GetCall(1).Request.Headers.Contains(TEXT("Authorization")));
         int32 Dispatches=0; bool bConfig=false; for (const auto& Event:Trace.Recorder->For(Id))
         {
@@ -318,7 +324,8 @@ bool FVaRestReplayRestartTest::RunTest(const FString& Parameters)
             { bStarted=true; TestEqual(TEXT("different run loses original numeric id"),Event.Payload.Get<FVaRestTraceStarted>().QueueReplayOf.OriginalRequestId,uint64(0)); }
         TestTrue(TEXT("replay provenance emitted"),bStarted); TestTrue(TEXT("original id existed"),OriginalId!=0);
         TestEqual(TEXT("old original callbacks absent"),Original->CompleteCalls.load(),0);
-        TestEqual(TEXT("retired before event"),Second.Client.GetQueuedCount(),0);
+        TestEqual(TEXT("only matching work retires"),Second.Client.GetQueuedCount(),bSuccess?0:1);
+        TestEqual(TEXT("result reports retention"),(*Results)[0].bRetained,!bSuccess);
     }
     return true;
 }

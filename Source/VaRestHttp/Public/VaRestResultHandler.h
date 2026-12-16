@@ -3,7 +3,7 @@
 #pragma once
 
 #if WITH_DEV_AUTOMATION_TESTS
-#include "VaRestModuleStopTest.h"
+namespace VaRest::ModuleStopTest { class INativeProbe; }
 #endif
 
 #include "CoreMinimal.h"
@@ -19,7 +19,6 @@
 
 namespace VaRest::Http
 {
-	enum class EResultCompletionPolicy : uint8 { Immediate, LaterFrame };
 	/** A response on its way to the callbacks: built on the game thread, decoded on a background task, delivered on the game thread (spec 1) */
 	struct FFinish
 	{
@@ -55,8 +54,6 @@ namespace VaRest::Http
 		 * fails (plan decision 9) and keeps EnvelopeBody as its error body
 		 */
 		bool bEnvelopeDataMissing = false;
-		/** Dynamic input or parse node/work refusal; ordinary classification stays unchanged. */
-		bool bLogicalDecodeBudgetRefused = false;
 		FVaRestJson EnvelopeBody;
 		/** The request's effective log level: the decode task's one line (a void predicate it could not check, spec review M-13) */
 		EVaRestLogLevel LogLevel = EVaRestLogLevel::None;
@@ -95,28 +92,12 @@ namespace VaRest::Http
 		virtual bool DecodesJson() const = 0;
 		/** Spec 3.4 / plan decision 9: FVaRestJson and struct results unwrap; void ones check the predicate; raw ones are left alone */
 		virtual bool AppliesEnvelope() const = 0;
-		/** Ordinary compile-time handlers retain their existing timing/delivery and zero/unlimited input defaults. */
-		virtual bool RequiresGameThreadDelivery() const { return false; }
-		virtual EResultCompletionPolicy GetCompletionPolicy() const { return EResultCompletionPolicy::Immediate; }
-		/** LaterFrame handlers use a slot reserved at activation. Failure leaves Kernel with its caller. */
-		virtual bool DeferCompletionOnGT(TUniqueFunction<void()>&) { return false; }
-		virtual int64 GetDynamicMaxInputBytes() const { return 0; }
-		/** GT capture only; a dynamic handler installs finite parse node/work limits before immutable parsing. */
-		virtual void ConfigureParseOptions(FVaRestJsonParseOptions&) const {}
-		virtual bool ValidateConfiguration(FString&) const { return true; }
-		virtual FString GetConfigurationFailureCode() const { return {}; }
-		/** GT precharge before any dynamic parse/retained frame work; ordinary handlers do not change Finish. */
-		virtual bool PrepareDecodeOnGT(FFinish&) { return true; }
 		/**
 		 * A 2xx response into the typed value; a failure sets Finish.Error (Kind Decode, or Kind Server from the envelope). A
 		 * background task when DecodesBody(), or for a void result whose envelope has a predicate and a body to judge; else
 		 * the game thread.
 		 */
 		virtual void Decode(FFinish& Finish) = 0;
-		/** Managed GT finalization seam. Dynamic carriers finalize before internal terminal acceptance, never in Deliver. */
-		virtual void Finalize(FFinish&) {}
-		/** Last native metadata/generation resample after finalizer/clock/cleanup callouts, before terminal selection. */
-		virtual void ValidateTerminalOnGT(FFinish&) {}
 		/** Managed GT rejection cleanup, before the final cancellation/owner sample and terminal acceptance marker. */
 		virtual void DiscardValue() {}
 		/** OnSuccess or OnError, then OnComplete. The game thread, or a background task with OnHttpThread(). */
@@ -146,9 +127,7 @@ namespace VaRest::Http
 	/**
 	 * DecodeJson, then FVaRestJsonConvert::JsonToStruct into Data, an initialised instance of Struct. Warnings land in
 	 * Response.DecodeWarnings; a failure is a Decode error with the first issue's JSON path. Background thread. Struct
-	 * must stay alive and unchanged until this returns: a native struct always does; a caller passing a Blueprint
-	 * UUserDefinedStruct (M5's FInstancedStruct carrier) must hold it across garbage collection for the whole decode
-	 * (TStrongObjectPtr or an FGCObject) and decode into memory its task owns (decision 22).
+	 * and its reflected layout must remain alive and unchanged until the decode finishes.
 	 */
 	VARESTHTTP_API bool DecodeStruct(FFinish& Finish, const UScriptStruct* Struct, void* Data);
 

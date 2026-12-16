@@ -22,7 +22,6 @@
 #include "VaRestManagedOutcome.h"
 #include "VaRestManagedDispatch.h"
 #include "VaRestManagedCallbacks.h"
-#include "VaRestDynamicRequestAccess.h"
 #include "VaRestRetryInternal.h"
 #include "VaRestTraceExcerpts.h"
 #include "VaRestTracePoints.h"
@@ -32,19 +31,10 @@
 
 namespace VaRest::Http::PipelinePrivate
 {
-	struct FDeferredDynamicFinish
-	{
-		~FDeferredDynamicFinish() { check(IsInGameThread());if (!bConsumed && Abandon) Abandon(); }
-		FFinish Finish;
-		TUniqueFunction<void()> Abandon;
-		bool bConsumed=false;
-	};
 	/**
 	 * A game-thread task: UE::Tasks' GameThreadNormalPri is ENamedThreads::GameThread (TaskPrivate.cpp:614-615). Every
 	 * delivery goes through here. The game thread runs its named queue at frame boundaries and also inside tick-group and
-	 * task waits, so a callback can run between tick groups, mid-frame (decision 32; v1 delivered from the core ticker).
-	 * Spec 1 says "on the game thread", which this is; M5's Blueprint async actions decide whether to defer to a frame
-	 * boundary, and if so it is this one function that changes.
+	 * task waits, so a callback can run between tick groups, mid-frame (decision 32).
 	 */
 	template <typename FuncType>
 	void OnGameThread(const TCHAR* DebugName, FuncType&& Func)
@@ -528,6 +518,24 @@ namespace VaRest::Http::PipelinePrivate
 				return;
 			}
 			const FClientConfig& Cfg = *Ex.Config;
+			if (Ex.Login.Changed())
+			{
+				OnOutcome(LocalFailure(TEXT("SessionCleared")));
+				return;
+			}
+			const bool bHasSession = Ex.AuthMode != EVaRestAuthMode::None &&
+				(Cfg.Auth || !Ex.State->GetSessionData().Headers.IsEmpty());
+			if (!CanSendCredentials(Ex.AttemptUrl, Ex.AttemptHeaders, bHasSession || Ex.bIsAuthRefresh))
+			{
+				OnOutcome(LocalFailure(TEXT("CredentialsRequireTls")));
+				return;
+			}
+			if ((Ex.AttemptUrl != Ex.Url && !SameOrigin(Ex.Url, Ex.AttemptUrl)) ||
+				(bHasSession && (!SameOrigin(Cfg.BaseUrl, Ex.Url) || !SameOrigin(Ex.State->GetConfig()->BaseUrl, Ex.Url))))
+			{
+				OnOutcome(LocalFailure(TEXT("AuthInvalid")));
+				return;
+			}
 			FString BadName;
 			if (FindBadHeader(Ex, BadName))
 			{
@@ -593,7 +601,7 @@ namespace VaRest::Http::PipelinePrivate
 				if (!Ex.TempFile.IsEmpty())
 				{
 					// An earlier attempt's file; removed off the game thread (spec 1: disk IO on UE::Tasks)
-					if (!ManagedPayload && Ex.DynamicPreownedFile!=Ex.TempFile)
+					if (!ManagedPayload)
 						UE::Tasks::Launch(TEXT("VaRest.DeleteTemp"), [Stale = Ex.TempFile] { IFileManager::Get().Delete(*Stale, false, false, true); });
 					else if (ManagedPayload && Ex.FileCleanup.IsHeld())
 						DeleteManagedTemp(MoveTemp(Ex.FileCleanup), FString(Ex.TempFile));
@@ -639,9 +647,10 @@ namespace VaRest::Http::PipelinePrivate
 			Request.Priority = Ex.Priority;
 			Request.ResponseFile = Ex.TempFile;
 			// Reviews M-6, M13: the transport stops a JSON body past its cap instead of receiving all of it first
-			Request.MaxBodyBytes = Ex.Handler.IsValid() && Ex.Handler->DecodesJson() ? Ex.MaxJsonBytes : 0;
-			if (Ex.MaxDynamicInputBytes>0 && Request.ResponseFile.IsEmpty())
-				Request.MaxBodyBytes=Request.MaxBodyBytes>0 ? FMath::Min(Request.MaxBodyBytes,Ex.MaxDynamicInputBytes) : Ex.MaxDynamicInputBytes;
+			const int64 JsonLimit = Ex.Handler && Ex.Handler->DecodesJson() ? Ex.MaxJsonBytes : 0;
+			const int64 BufferLimit = Ex.TempFile.IsEmpty() ? Cfg.MaxResponseBytes : 0;
+			Ex.BodyLimit = JsonLimit && BufferLimit ? FMath::Min(JsonLimit, BufferLimit) : FMath::Max(JsonLimit, BufferLimit);
+			Request.MaxBodyBytes = Ex.BodyLimit;
 			Request.Clock = Cfg.Clock;
 			Request.Probe->UploadTotal = Ex.Body.ContentLength;
 			Ex.Probe = Request.Probe;
@@ -665,27 +674,6 @@ namespace VaRest::Http::PipelinePrivate
 			ThisDispatch.Serial = ++Ex.DispatchCount;
 			ThisDispatch.Probe = Request.Probe;
 			ThisDispatch.ResponseFile = Ex.TempFile;
-			const auto RefuseUnstartedDynamicFile=[&] {
-				Ex.TempFile.Reset(); // this newly chosen name has never reached physical Start
-				FVaRestAttemptOutcome Refused;
-				Refused.Failure=EVaRestTransportFailure::Other;
-				Refused.FailureDetail=TEXT("DispatchCapacity"); // existing Config/nonretry classification
-				Refused.FailureMessage=TEXT("ordinary dynamic SaveTo requires a live multithreaded native scheduler");
-				OnOutcome(MoveTemp(Refused));
-			};
-			bool bFileCleanupStopped=false;
-			if (!ManagedPayload && !ThisDispatch.ResponseFile.IsEmpty() && Ex.Handler &&
-				Ex.Handler->GetCompletionPolicy()==EResultCompletionPolicy::LaterFrame &&
-				!FDynamicRequestAccess::SelectFileCleanupOnGT(Exchange,ThisDispatch,bFileCleanupStopped))
-			{
-				if (bFileCleanupStopped)
-				{
-					Ex.TempFile.Reset();
-					FDynamicRequestAccess::DropDeferredCompletionOnGT(Exchange);
-				}
-				else RefuseUnstartedDynamicFile(); // a live unavailable worker is an observable finite Config failure
-				return;
-			}
 			std::optional<FManagedDispatchPreparation> Prepared;
 			if (ManagedPayload)
 			{
@@ -709,16 +697,6 @@ namespace VaRest::Http::PipelinePrivate
 			TracePoints::AttemptDispatched(Ex, Dispatch);
 			if (IsManagedStopped(Exchange))
 				return;
-			if (FDynamicRequestAccess::FileCleanupIsStoppedOnGT(ThisDispatch))
-			{
-				if (!Ex.bFinished) FDynamicRequestAccess::DropDeferredCompletionOnGT(Exchange);
-				return;
-			}
-			if (ThisDispatch.bDynamicFilePreowned && !FDynamicRequestAccess::CanUseFileWorkersOnGT())
-			{
-				RefuseUnstartedDynamicFile();
-				return;
-			}
 			// The gap was this attempt's; the next one reports its own (IN-2), and so its own wait behind a refresh
 			Ex.NextGap = EVaRestTraceGap::None;
 			Ex.NextGapSeconds = 0.0;
@@ -758,16 +736,6 @@ namespace VaRest::Http::PipelinePrivate
 			Ex.Config->Clock->ClearTimer(Ex.ProgressTimer);
 			if (IsManagedStopped(Exchange))
 				return;
-			if (FDynamicRequestAccess::FileCleanupIsStoppedOnGT(ThisDispatch))
-			{
-				if (!Ex.bFinished) FDynamicRequestAccess::DropDeferredCompletionOnGT(Exchange);
-				return;
-			}
-			if (ThisDispatch.bDynamicFilePreowned && !FDynamicRequestAccess::CanUseFileWorkersOnGT())
-			{
-				RefuseUnstartedDynamicFile();
-				return;
-			}
 			if (Prepared && (IsManagedClosed(Exchange) || Ex.IsCancelRequested() || Ex.bFinished || Ex.bCompletionQueued ||
 								Ex.Phase != EVaRestExchangePhase::InChain))
 			{
@@ -819,6 +787,27 @@ FVaRestAttemptOutcome FVaRestAttemptOutcome::Canceled()
 	Out.Failure = EVaRestTransportFailure::Canceled;
 	Out.FailureDetail = TEXT("Canceled");
 	return Out;
+}
+
+void VaRest::Http::FRequestLogin::CheckDelivery(FFinish& Finish) const
+{
+	if (!Changed() || Finish.bQueued || Finish.Error.Kind == EVaRestErrorKind::Canceled) return;
+	// Never hand a prior user's response or error payload to the next login.
+	const bool bAuth = Finish.Error.Kind == EVaRestErrorKind::Auth;
+	const int32 Attempts = Finish.Response.Attempts;
+	Finish.Response = {};
+	Finish.Response.Attempts = Attempts;
+	Finish.Body.Reset();
+	Finish.Error.Body = {};
+	Finish.Error.RawBody.Reset();
+	if (!bAuth)
+	{
+		Finish.Error = {};
+		Finish.Error.Kind = EVaRestErrorKind::Auth;
+		Finish.Error.Attempts = Attempts;
+		Finish.Error.Message = TEXT("SessionCleared: login changed before delivery");
+	}
+	Finish.Error.Code = TEXT("SessionCleared");
 }
 
 FVaRestExchange::~FVaRestExchange()
@@ -938,10 +927,6 @@ VaRest::Http::FFinish VaRest::Http::FClientState::MakeFinish(const FExchangeStat
 	Finish.bKeepBody = Exchange.bKeepBody;
 	Finish.DecodeOptions = Exchange.DecodeOptions;
 	Finish.ParseOptions.MaxInputBytes = Exchange.MaxJsonBytes;
-	if (Exchange.Handler)
-		Exchange.Handler->ConfigureParseOptions(Finish.ParseOptions);
-	if (Exchange.MaxDynamicInputBytes>0)
-		Finish.ParseOptions.MaxInputBytes=Finish.ParseOptions.MaxInputBytes>0 ? FMath::Min(Finish.ParseOptions.MaxInputBytes,Exchange.MaxDynamicInputBytes) : Exchange.MaxDynamicInputBytes;
 	Finish.Clock = Exchange.Config->Clock;
 	Finish.Envelope = Exchange.Envelope;
 	Finish.LogLevel = Exchange.LogLevel;
@@ -951,12 +936,6 @@ VaRest::Http::FFinish VaRest::Http::FClientState::MakeFinish(const FExchangeStat
 bool VaRest::Http::FClientState::Resolve(FExchangeState& Exchange, FString& OutError) const
 {
 	const FClientConfig& Cfg = *Exchange.Config;
-	if (Exchange.Handler && !Exchange.Handler->ValidateConfiguration(OutError)) return false;
-	if (Exchange.bOnHttpThread && Exchange.Handler && Exchange.Handler->RequiresGameThreadDelivery())
-	{
-		OutError=TEXT("dynamic results require game-thread delivery; OnHttpThread is not supported");
-		return false;
-	}
 	// Final review I3: the verb is request-line text. curl sends any verb but GET, POST, PUT, HEAD and DELETE verbatim as
 	// CURLOPT_CUSTOMREQUEST (CurlHttp.cpp:990-993), so CR LF or a space in it would rewrite the request line and inject
 	// headers. The engine refuses only an empty one, as a retryable-looking EHttpFailureReason::Other
@@ -1025,12 +1004,15 @@ bool VaRest::Http::FClientState::Resolve(FExchangeState& Exchange, FString& OutE
 	}
 	AppendQuery(Resolved, Exchange.Query);
 	Exchange.Url = MoveTemp(Resolved);
-	if (!Exchange.Managed.IsValid() && !Exchange.SaveTo.IsEmpty() && Exchange.Handler &&
-		Exchange.Handler->GetCompletionPolicy()==EResultCompletionPolicy::LaterFrame &&
-		!FDynamicRequestAccess::CanUseFileWorkersOnGT())
+	// A path may be an absolute URL returned by a service. Do not copy
+	// service defaults or a session to a different authority.
+	if (IsAbsoluteHttpUrl(Exchange.RawPath.TrimStartAndEnd()) &&
+		!SameOrigin(Cfg.BaseUrl, Exchange.Url) &&
+		((Exchange.AuthMode != EVaRestAuthMode::None && (Cfg.Auth || !GetSessionData().Headers.IsEmpty())) ||
+		 !Cfg.DefaultHeaders.IsEmpty() || !Exchange.OwnHeaders.IsEmpty()))
 	{
-		OutError=TEXT("ordinary dynamic SaveTo requires a live multithreaded native scheduler");
-		return false; // existing Resolve Config/later-frame path, before any temp name or physical Start
+		OutError = TEXT("Use a separate client for a different origin when sending headers or authentication");
+		return false;
 	}
 
 	// Client defaults, then the request's own: they win whatever the case of the name (spec 3.2: "Every content type can be overridden with Header")
@@ -1044,7 +1026,7 @@ bool VaRest::Http::FClientState::Resolve(FExchangeState& Exchange, FString& OutE
 	}
 	if (!Exchange.Body.IsEmpty() && Exchange.Verb.Equals(TEXT("GET"), ESearchCase::IgnoreCase))
 	{
-		// Spec 3.2: "A body on GET is dropped with a warning (v1 rule)"; the engine would refuse the request
+		// Spec 3.2: "A body on GET is dropped with a warning"; the engine would refuse the request
 		// (HttpRequestCommon.cpp:764-768: "An HTTP Get request cannot contain a payload")
 		UE_LOG(LogVaRestHttp, Warning, TEXT("#%llu VaRest: GET %s has a body; it is dropped (spec 3.2)"), Exchange.RequestId, *EscapeForLog(RedactorFor(Exchange)->RedactUrl(Exchange.Url)));
 		Exchange.Body = FVaRestRequestBody();
@@ -1097,9 +1079,9 @@ bool VaRest::Http::FClientState::Resolve(FExchangeState& Exchange, FString& OutE
 	Exchange.RetryPolicy = Exchange.RetryOverride.IsSet() ? Exchange.RetryOverride.GetValue() : Cfg.Retry;
 	Exchange.bRetryEligible = Exchange.RetryPolicy.IsEnabled() && (Exchange.bIdempotent || IsIdempotentVerb(Exchange.Verb));
 	// Plan decision 8: the body is copied only when something may send it again -- a custom stage, a retry, or a session
-	// replay (the auth gate, spec 4.2): an auth that can refresh this session may replay any verb after a 401 (the gate's
+	// replay (the auth gate, spec 4.2): a refresh can only replay an idempotent operation after a 401 (the gate's
 	// own rule, CanRefreshNow: M4a final review B5)
-	const bool bAuthMayReplay = Cfg.Auth.IsValid() && Exchange.AuthMode != EVaRestAuthMode::None && !Exchange.bIsAuthRefresh
+	const bool bAuthMayReplay = !Exchange.bNoRetry && (Exchange.bIdempotent || IsIdempotentVerb(Exchange.Verb)) && Cfg.Auth.IsValid() && Exchange.AuthMode != EVaRestAuthMode::None && !Exchange.bIsAuthRefresh
 		&& CanRefreshNow(*Cfg.Auth, GetSessionData());
 	Exchange.bMayReissue = Cfg.bMayReissue || Exchange.bRetryEligible || bAuthMayReplay || Exchange.bQueueWhenOffline;
 	// Plan decision 10: an absolute time on the request's clock; Enter stamped StartedAt before Resolve
@@ -1124,10 +1106,8 @@ bool VaRest::Http::FClientState::Resolve(FExchangeState& Exchange, FString& OutE
 	Exchange.Timeout = Exchange.TimeoutOverride.Get(Cfg.Timeout);
 	Exchange.ActivityTimeout = Exchange.ActivityTimeoutOverride.Get(Cfg.ActivityTimeout);
 	Exchange.MaxJsonBytes = Exchange.MaxJsonBytesOverride.Get(Cfg.MaxJsonBytes);
-	Exchange.MaxDynamicInputBytes = Exchange.Handler ? Exchange.Handler->GetDynamicMaxInputBytes() : 0;
 	Exchange.DecodeOptions.Naming = Exchange.Naming;
 	Exchange.DecodeOptions.bStrict = Exchange.bStrictDecode;
-	Exchange.DecodeOptions.Rules = Cfg.JsonRules;
 	Exchange.LogLevel = EffectiveLogLevel(Cfg.LogLevel);
 	if (Exchange.RetryOverride.IsSet() && Exchange.RetryPolicy.IsEnabled() && !Exchange.bRetryEligible && Exchange.LogLevel != EVaRestLogLevel::None
 		&& UE_LOG_ACTIVE(LogVaRestHttp, Log))
@@ -1238,7 +1218,6 @@ void VaRest::Http::FClientState::Enter(const FVaRestExchangeRef& Exchange)
 	{
 		FFinish Finish = MakeFinish(Ex);
 		Finish.Error.Kind = EVaRestErrorKind::Config;
-		if (Ex.Handler) Finish.Error.Code=Ex.Handler->GetConfigurationFailureCode();
 		Finish.Error.Message = Ex.BuildError.IsEmpty() ? MoveTemp(Problem) : Ex.BuildError;
 		// It never reaches the log stage: its Basic line is written here
 		LogConfigError(Ex, Finish.Error.Message);
@@ -1347,7 +1326,7 @@ void VaRest::Http::FClientState::OnAttemptDone(const FVaRestExchangeRef& Exchang
 			check(FileCleanup.IsHeld());
 			DeleteManagedTemp(MoveTemp(FileCleanup), MoveTemp(Tag.ResponseFile));
 		}
-		else if (!Tag.bDynamicFilePreowned)
+		else
 			UE::Tasks::Launch(TEXT("VaRest.DeleteTemp"), [Stale = MoveTemp(Tag.ResponseFile)] { IFileManager::Get().Delete(*Stale, false, false, true); });
 	}
 	FVaRestAttemptOutcome Outcome;
@@ -1390,7 +1369,7 @@ void VaRest::Http::FClientState::OnChainDone(const FVaRestExchangeRef& Exchange,
 				if (Ex.FileCleanup.IsHeld())
 					DeleteManagedTemp(MoveTemp(Ex.FileCleanup), FString(Ex.TempFile));
 			}
-			else if (Ex.DynamicPreownedFile!=Ex.TempFile)
+			else
 				UE::Tasks::Launch(TEXT("VaRest.DeleteTemp"), [Stale = Ex.TempFile] { IFileManager::Get().Delete(*Stale, false, false, true); });
 		}
 		return;
@@ -1398,12 +1377,6 @@ void VaRest::Http::FClientState::OnChainDone(const FVaRestExchangeRef& Exchange,
 	FFinish Finish = MakeFinish(Ex);
 	// Copying caller-owned DecodeOptions can reenter shutdown or accept a different outcome.
 	// A dynamic file already has its selected owner; this stack must not reuse a retired handler.
-	if (Ex.DynamicPreownedFile==Finish.TempFile && !Finish.TempFile.IsEmpty() &&
-		(IsShuttingDown() || Ex.bFinished || Ex.bCompletionQueued || !Ex.Handler || Ex.Phase!=EVaRestExchangePhase::InChain))
-	{
-		if (IsShuttingDown() && !Ex.bFinished) DropDeferredDynamicCompletion(Exchange);
-		return;
-	}
     if (Outcome.bQueued)
     {
         Finish.bQueued = true;
@@ -1428,40 +1401,27 @@ void VaRest::Http::FClientState::OnChainDone(const FVaRestExchangeRef& Exchange,
 	Finish.bBodyInFile = Outcome.bBodyInFile;
 
 	static const FName TooLarge(TEXT("ResponseTooLarge"));
-	int64 EffectiveInputLimit=Ex.MaxDynamicInputBytes;
-	if (Ex.Handler && Ex.Handler->DecodesJson() && Ex.MaxJsonBytes>0)
-		EffectiveInputLimit=EffectiveInputLimit>0 ? FMath::Min(EffectiveInputLimit,Ex.MaxJsonBytes) : Ex.MaxJsonBytes;
-	const bool bDynamicOversized=Ex.MaxDynamicInputBytes>0 && !Finish.bBodyInFile && Finish.Body.Num()>EffectiveInputLimit;
-	if (Ex.MaxDynamicInputBytes>0 && (bDynamicOversized || (Outcome.IsTransportFailure() && Outcome.FailureDetail==TooLarge)))
-		Finish.bLogicalDecodeBudgetRefused=true;
-	if (bDynamicOversized) Finish.Body.Reset(); // apply the stricter JSON/dynamic cap before synthetic/cache/custom retention
 	// Plan decision 12: one classification for this error and for the retry stage (Task 8)
 	const FAttemptClass Class = ClassifyAttempt(Outcome);
-	if (((Outcome.IsTransportFailure() && Outcome.FailureDetail == TooLarge) || bDynamicOversized) && Class.Kind == EVaRestErrorKind::Http)
+	if (Outcome.IsTransportFailure() && Outcome.FailureDetail == TooLarge && Class.Kind == EVaRestErrorKind::Http)
 	{
 		// Reviews M-6, M13: an error response whose body passed the JSON cap is still the HTTP error it was; the body is gone
 		Finish.Error.Kind = EVaRestErrorKind::Http;
 		Finish.Error.HttpStatus = Outcome.Status;
-		Finish.Error.Message = Ex.MaxDynamicInputBytes>0
-			? FString::Printf(TEXT("%s (its body is over the effective input limit of %lld and was not kept)"),*FVaRestError::DefaultMessage(EVaRestErrorKind::Http,Outcome.Status),EffectiveInputLimit)
-			: FString::Printf(TEXT("%s (its body is over the MaxJsonBytes limit of %lld and was not kept)"),*FVaRestError::DefaultMessage(EVaRestErrorKind::Http,Outcome.Status),Ex.MaxJsonBytes);
+		Finish.Error.Message = FString::Printf(TEXT("%s (its body is over the %s limit of %lld and was not kept)"),*FVaRestError::DefaultMessage(EVaRestErrorKind::Http,Outcome.Status),Ex.BodyLimit == Ex.MaxJsonBytes ? TEXT("MaxJsonBytes") : TEXT("MaxResponseBytes"),Ex.BodyLimit);
 		Finish.Error.bRetryable = Class.bRetryable;
-	}
-	else if (Ex.MaxDynamicInputBytes>0 && ((Outcome.IsTransportFailure() && Outcome.FailureDetail==TooLarge) || bDynamicOversized))
-	{
-		Finish.Error.Kind=EVaRestErrorKind::Config;
-		Finish.Error.Code=TEXT("DecodeBudget");
-		Finish.Error.Message=FString::Printf(TEXT("the response exceeds the effective dynamic input limit of %lld"),EffectiveInputLimit);
 	}
 	else if (Outcome.IsTransportFailure() && Outcome.FailureDetail == TooLarge)
 	{
 		// Decision 20: the transport stopped the body at the cap -- bounded memory on untrusted input
 		Finish.Error.Kind = EVaRestErrorKind::Decode;
-		Finish.Error.Message = FString::Printf(TEXT("the JSON response is over the MaxJsonBytes limit of %lld; the transfer stopped there"), Ex.MaxJsonBytes);
+		Finish.Error.Message = FString::Printf(TEXT("the response is over the %s limit of %lld"), Ex.BodyLimit == Ex.MaxJsonBytes ? TEXT("MaxJsonBytes") : TEXT("MaxResponseBytes"), Ex.BodyLimit);
 	}
 	else if (Outcome.IsTransportFailure())
 	{
 		Finish.Error.Kind = Class.Kind;
+		if (Outcome.FailureDetail == TEXT("QueueIdentity") || Outcome.FailureDetail == TEXT("SessionCleared"))
+			Finish.Error.Code = Outcome.FailureDetail.ToString();
 		Finish.Error.Message = Outcome.FailureMessage.IsEmpty() ? FVaRestError::DefaultMessage(Class.Kind, 0) : Outcome.FailureMessage;
 		if (!Outcome.FailureDetail.IsNone())
 		{
@@ -1477,14 +1437,12 @@ void VaRest::Http::FClientState::OnChainDone(const FVaRestExchangeRef& Exchange,
 		Finish.Error.bRetryable = Class.bRetryable;
 	}
 
-	const bool bCanDecode=!Ex.Handler || Ex.Handler->PrepareDecodeOnGT(Finish);
 	if (IsManagedStopped(Exchange)) return;
 	if (Ex.Managed.IsValid())
 	{
-		BeginManagedCompletion(Exchange, MoveTemp(Finish), bCanDecode);
+		BeginManagedCompletion(Exchange, MoveTemp(Finish), true);
 		return;
 	}
-	if (!bCanDecode) { Complete(Exchange,MoveTemp(Finish));return; }
 	const bool bHasBody = Finish.Body.Num() > 0 || Finish.bBodyInFile;
 	// A download to finish (SaveTo's success, from the transport or from a stage, review M1) or to clean up: disk IO, never
 	// on the game thread
@@ -1530,11 +1488,6 @@ void VaRest::Http::FClientState::OnChainDone(const FVaRestExchangeRef& Exchange,
 		Ex.ExcerptOnDecodeDispatchId = 0;
 	}
 	Finish.bTimeDecode = FVaRestTrace::Detail() != EVaRestTraceDetail::None;
-	if (Ex.Handler && Ex.Handler->GetCompletionPolicy()==EResultCompletionPolicy::LaterFrame)
-	{
-		FDynamicRequestAccess::BeginNativeDecodeOnGT(Exchange,MoveTemp(Finish));
-		return;
-	}
 	// Re-review N-6: a stage that waits (a backoff, a park) is ended here, as Complete ends it -- the decode task runs for
 	// a while before Complete, and a timer or a refresh's end in that window would start a network attempt for a request
 	// already being delivered; so is a retry waiting in the limiter's queue (Task 8 review minor 3). Ended right after the
@@ -1586,43 +1539,11 @@ void VaRest::Http::FClientState::Complete(const FVaRestExchangeRef& Exchange, FF
 	{
 		return;
 	}
-	if (Ex.bDynamicFinalizing) return;
 	if (Ex.Phase == EVaRestExchangePhase::Decoding && !Ex.Handler.IsValid())
 	{
 		// Review C-3: a decode task holds the handler. It completes the exchange when it returns (as Canceled when the
 		// cancel flag is set: see below), so finishing here would leave nothing to deliver to and lose every callback.
 		return;
-	}
-	const bool bDynamic=Ex.Handler && Ex.Handler->GetCompletionPolicy()==EResultCompletionPolicy::LaterFrame;
-	if (bDynamic && !Ex.bLaterFrameReady)
-	{
-		if (Ex.bLaterFramePending) return;
-		Ex.bLaterFramePending=true;
-		Ex.bCompletionQueued=true;
-		auto Pending=MakeShared<FDeferredDynamicFinish,ESPMode::ThreadSafe>();
-		Pending->Finish=MoveTemp(Finish);
-		Pending->Abandon=[Exchange] { if (const auto State=Internals(*Exchange).State) State->DropDeferredDynamicCompletion(Exchange); };
-		TUniqueFunction<void()> Resume=[Exchange,Pending]() mutable {
-			Pending->bConsumed=true;
-			Pending->Abandon.Reset();
-			auto& Returned=Internals(*Exchange);
-			Returned.bLaterFrameReady=true;
-			Returned.bLaterFramePending=false;
-			if (Returned.State) Returned.State->Complete(Exchange,MoveTemp(Pending->Finish));
-		};
-		if (Ex.Handler->DeferCompletionOnGT(Resume))
-		{
-			EndWaits(Ex); // pending flag already bars reentrant outcomes; initial frame permission is already selected
-			return;
-		}
-		Pending->bConsumed=true;
-		Pending->Abandon.Reset();
-		Finish=MoveTemp(Pending->Finish);
-		Ex.bLaterFramePending=false;
-		Ex.bLaterFrameReady=true;
-		Finish.Error.Kind=EVaRestErrorKind::Config;
-		Finish.Error.Code=TEXT("DecodeBudget");
-		Finish.Error.Message=TEXT("the dynamic request has no available preadmitted frame completion");
 	}
 	const bool bOwnedSilentShutdown = Ex.bPersistenceOwned && Ex.CancelReason == EVaRestCancelReason::Shutdown;
 	if (Ex.ApiDepth > 0 && !bOwnedSilentShutdown)
@@ -1648,21 +1569,6 @@ void VaRest::Http::FClientState::Complete(const FVaRestExchangeRef& Exchange, FF
 	}
 	ReleasePersistenceCompletion(Ex.PersistenceCompletionTicket);
 	Ex.PersistenceCompletionTicket = 0;
-	if (bDynamic)
-	{
-		TGuardValue<bool> Finalizing(Ex.bDynamicFinalizing,true);
-		if (IsOwnerGone(Ex)) MarkOwnerGone(Ex);
-		if (IsShuttingDown()) { Ex.CancelReason=EVaRestCancelReason::Shutdown;Ex.bCancelRequested=true; }
-		if (Ex.IsCancelRequested() || Finish.bQueued) Ex.Handler->DiscardValue();
-		else Ex.Handler->Finalize(Finish);
-		Finish.Response.Elapsed=Ex.Config->Clock->Now()-Ex.StartedAt;
-		// Finalizer/default/copy/clock work has returned. A newly invalidated value is discarded before the final sample.
-		if (IsOwnerGone(Ex)) MarkOwnerGone(Ex);
-		if (IsShuttingDown()) { Ex.CancelReason=EVaRestCancelReason::Shutdown;Ex.bCancelRequested=true; }
-		if (Ex.IsCancelRequested()) Ex.Handler->DiscardValue();
-		Ex.Handler->ValidateTerminalOnGT(Finish);
-	}
-
 	if (IsOwnerGone(Ex))
 	{
 		// Spec 3.2: owner gone -> no callbacks, whatever canceled it first (a Cancel() in the owner's EndPlay, review C-2)
@@ -1698,7 +1604,7 @@ void VaRest::Http::FClientState::Complete(const FVaRestExchangeRef& Exchange, FF
 	EndWaits(Ex);
 
 	const FClientConfig& Cfg = *Ex.Config;
-	if (!bDynamic) Finish.Response.Elapsed = Cfg.Clock->Now() - Ex.StartedAt;
+	Finish.Response.Elapsed = Cfg.Clock->Now() - Ex.StartedAt;
 	Finish.Response.Attempts = Ex.Attempt;
 	if (Finish.Error.IsError())
 	{
@@ -1713,7 +1619,7 @@ void VaRest::Http::FClientState::Complete(const FVaRestExchangeRef& Exchange, FF
 	}
 
 	Ex.bDone = true;
-    Ex.QueueCapture.Reset(); // terminal legacy exchange cannot admit more queue IO; accepted jobs retain their own tickets
+    Ex.QueueCapture.Reset(); // terminal standalone exchange cannot admit more queue IO; accepted jobs retain their own tickets
     if (Ex.bQueueWhenOffline) Ex.QueueAdmission.store(EQueueAdmission::Finished, std::memory_order_release);
 	// Task 16 review M-7: this exchange's own entry only. A second exchange that Enter let in under the same id (it ensures)
 	// replaced it; removing by id would take that one out, and CancelAll and the shutdown cancel would no longer reach it.
@@ -1752,14 +1658,7 @@ void VaRest::Http::FClientState::Complete(const FVaRestExchangeRef& Exchange, FF
         if (Queued) Queued(Finish.QueueId);
         return;
     }
-	if (Finish.Error.IsError() && PrimaryError.IsBound())
-	{
-		const auto ObserverOwner=AsShared();
-		const FVaRestError Error=Finish.Error;
-		ObserverOwner->PrimaryError.Broadcast(Error);
-		if (IsShuttingDown() || IsOwnerGone(Ex) || ManagedAdmissionIsClosed()) return;
-	}
-	if (Ex.bOnHttpThread && !Handler->RequiresGameThreadDelivery())
+	if (Ex.bOnHttpThread)
 	{
 		// Decision 4: the game thread has seen the result (Completed, Task 15); the callbacks run on a worker.
 		// Decision 28 (review C-5): the owner, live here on the game thread, is pinned until the callbacks return -- a
@@ -1780,33 +1679,16 @@ void VaRest::Http::FClientState::Complete(const FVaRestExchangeRef& Exchange, FF
 #if !UE_BUILD_SHIPPING
 		++Testing::Counters().OffGameThreadDeliveries;
 #endif
-		UE::Tasks::Launch(TEXT("VaRest.DeliverOffGameThread"), [Delivered = MoveTemp(Handler), Done = MoveTemp(Finish), Kept = MoveTemp(Pin)]() mutable
+		UE::Tasks::Launch(TEXT("VaRest.DeliverOffGameThread"), [Delivered = MoveTemp(Handler), Done = MoveTemp(Finish), Login = Ex.Login, Kept = MoveTemp(Pin)]() mutable
 		{
+			Login.CheckDelivery(Done);
 			Delivered->Deliver(Done);
 			Kept.Reset(); // after the callbacks, on this worker: legal, see above
 		});
 		return;
 	}
+	Ex.Login.CheckDelivery(Finish);
 	Handler->Deliver(Finish);
-}
-
-void VaRest::Http::FClientState::DropDeferredDynamicCompletion(const FVaRestExchangeRef& Exchange)
-{
-	check(IsInGameThread());
-	auto& Ex=Internals(*Exchange);
-	if (Ex.bFinished) return;
-	Ex.bLaterFramePending=false;
-	Ex.bCompletionQueued=false;
-	Ex.CancelReason=IsShuttingDown() ? EVaRestCancelReason::Shutdown : EVaRestCancelReason::OwnerGone;
-	Ex.bCancelRequested=true;
-	Ex.PersistenceAbort->store(true,std::memory_order_relaxed);
-	// Actual owned GTK drop, with no fabricated Completed/user callback/transport cancellation or later service post.
-	FinishRequestBookkeeping(Exchange);
-	Ex.Interrupt.Reset();
-	const uint64 Ticket=Ex.PersistenceCompletionTicket;
-	Ex.PersistenceCompletionTicket=0;
-	ReleasePersistenceCompletion(Ticket);
-	if (Ex.Handler) Ex.Handler->DiscardValue();
 }
 
 void VaRest::Http::FClientState::Cancel(const FVaRestExchangeRef& Exchange, EVaRestCancelReason Reason)

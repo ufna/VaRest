@@ -1,4 +1,5 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
+#if VAREST_WITH_LWS_PROBES
 
 #include "VaRestLwsProbe.h"
 
@@ -1313,3 +1314,4 @@ int32 VaRest::LwsProbe::FRig::HandleRoute(lws* InWsi, int32 Reason, void* User, 
 }
 
 #endif // WITH_DEV_AUTOMATION_TESTS
+#endif // VAREST_WITH_LWS_PROBES

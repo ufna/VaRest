@@ -866,7 +866,7 @@ bool FVaRestHttpExcerptAppliedTokenTest::RunTest(const FString& Parameters)
 		Abandon(Rig);
 		return false;
 	}
-	Rig.Client.SetBearerToken(Token);
+	Rig.Client.SetBearerToken(Token, true);
 	Rig.Fake->Complete(0, Json(200, "{}"));
 	Rig.Fake->Complete(1, Json(200, "{}"));
 	if (!TestTrue(TEXT("released: AuthApply wrote the token and the transport has both"), PumpUntil([&Rig] { return Rig.Fake->NumCalls() == 4; })))
@@ -894,7 +894,7 @@ bool FVaRestHttpExcerptAppliedTokenTest::RunTest(const FString& Parameters)
 	}
 	Rig.Drain();
 	FlushRedactionPipe();
-	TestTrue(TEXT("the decode read the real body"), Decoded->Value.IsSet() && Decoded->Value->Get(TEXT("note")).AsString() == Token);
+	TestTrue(TEXT("logout withholds both responses"), !Decoded->Value.IsSet() && Decoded->Error.Kind == EVaRestErrorKind::Auth && Raw->Error.Kind == EVaRestErrorKind::Auth);
 	const TOptional<FVaRestTraceExcerptEvent> OnDecode = Find(Scoped.Recorder->ExcerptsOf(DecodedId), EVaRestTraceExcerptOwner::Response);
 	TestTrue(TEXT("the decode task's excerpt scrubs the applied token"), OnDecode.IsSet() && OnDecode->Excerpt.Kind == EVaRestExcerptKind::Json
 		&& OnDecode->Excerpt.ToText().Contains(TEXT("\"note\":\"***\"")) && !OnDecode->Excerpt.ToText().Contains(Token));

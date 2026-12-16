@@ -19,16 +19,16 @@ class FProperty;
  * How struct field names become JSON keys (spec 2.4). Decode accepts every policy's spelling regardless.
  * Word boundaries and case conversion use ASCII letters/digits; other characters stay unchanged on every platform.
  */
-UENUM(BlueprintType)
+UENUM()
 enum class EVaRestJsonNaming : uint8
 {
 	/**
-	 * The authored field name unchanged: the C++ property name, or a Blueprint struct field's name. A packaged game keeps
+	 * The authored field name unchanged: the C++ property name. A packaged game keeps
 	 * one casing per FName, the one registered first, so for C++ names:
 	 * - named like an engine hardcoded name (id, name) in another casing: the engine's casing (ID, Name) in every build,
 	 *   the editor included;
 	 * - any other name: its declared casing, which a packaged game may still replace with an FName of the same letters
-	 *   registered earlier (the editor warns when it sees one, e.g. Blueprint's "softobject" for a field SoftObject).
+	 *   registered earlier (the editor warns when it sees one, e.g. "softobject" for a field SoftObject).
 	 * For an exact key register a rename (FVaRestJsonNames). The other policies normalise each word's case, so only a
 	 * casing that moves a word boundary (SoftObject vs softobject) changes their output. FName values and FName map keys
 	 * are written with their FName text and share this hazard, with no rename to fix it.
@@ -139,9 +139,7 @@ struct VARESTJSON_API FVaRestJsonNames
 
 /**
  * Struct <-> JSON (spec 2.4). Every function may run on any thread. The struct's reflection must not change meanwhile:
- * a Blueprint struct recompiled in the editor while a worker thread decodes into it frees the FProperty objects that
- * decode is reading (UserDefinedStructureCompilerUtils.cpp:221-225), and dropping the cache cannot help a decode
- * already in flight. Any reflection user shares that hazard; it exists only in the editor.
+ * replacing a type during an asynchronous conversion invalidates its cached property pointers.
  * Native FString map keys of the same counted length compare without case and stop at U+0000;
  * distinct JSON keys can therefore merge (last wins).
  * A key containing U+0000 warns in lenient mode and is refused in strict mode; keep FVaRestJson for exact keys.
@@ -165,7 +163,7 @@ struct VARESTJSON_API FVaRestJsonConvert
 	/** Struct as a DOM (to Set into another document); an invalid handle plus an error log on failure */
 	static FVaRestJson StructToJson(const UScriptStruct* Struct, const void* Data, const FVaRestJsonConvertOptions& Options = FVaRestJsonConvertOptions());
 
-	/** One property's value as a DOM; Value points at the value, not at its container (the BP wildcard nodes' encode) */
+	/** One property's value as a DOM; Value points at the value, not at its container */
 	static FVaRestJson PropertyToJson(const FProperty* Property, const void* Value, const FVaRestJsonConvertOptions& Options = FVaRestJsonConvertOptions());
 
 	template <typename T>
@@ -213,7 +211,7 @@ struct VARESTJSON_API FVaRestJsonConvert
 		const FVaRestJsonConvertOptions& Options = FVaRestJsonConvertOptions(), FVaRestJsonDecodeReport* OutReport = nullptr,
 		bool* OutUsedStreaming = nullptr);
 
-	/** One property's value (Value points at the value): the BP wildcard nodes' decode. True when the value was stored. */
+	/** One property's value (Value points at the value). True when the value was stored. */
 	static bool JsonToProperty(const FVaRestJson& Json, const FProperty* Property, void* Value,
 		const FVaRestJsonConvertOptions& Options = FVaRestJsonConvertOptions(), FVaRestJsonDecodeReport* OutReport = nullptr);
 	/** Internal protocol adapter: array element i feeds converted struct field i, with one aggregate conversion budget.
@@ -250,7 +248,7 @@ struct VARESTJSON_API FVaRestJsonConvert
 		return MakeError(MoveTemp(Error));
 	}
 
-	/** Drops every cached field map. The editor calls it when a Blueprint struct changes; FVaRestJsonNames calls it too. */
+	/** Drops every cached field map. FVaRestJsonNames calls this after a rename. */
 	static void ResetCache();
 
 	/** For tests: how many (struct, naming policy) field maps are cached */

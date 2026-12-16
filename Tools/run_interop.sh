@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Real official Socket.IO peer + ordinary Unreal Editor; no Engine source edits.
 set -euo pipefail
-EDITOR= PROJECT= OUTPUT= VERSION=all PORT=19700 NO_BUILD=0 NO_INSTALL=0 MODULES_ROOT=
+EDITOR= PROJECT= OUTPUT= VERSION=4.8 PORT=19700 NO_BUILD=0 NO_INSTALL=0 MODULES_ROOT=
 while (($#)); do
   if [[ "$1" == --no-build ]]; then NO_BUILD=1;shift;continue;fi
   if [[ "$1" == --no-install ]]; then NO_INSTALL=1;shift;continue;fi
@@ -23,18 +23,27 @@ case "$VERSION" in 4.8|4.5|4.4|2|all) ;; *) echo 'fixed official server version 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 PEER="$SCRIPT_DIR/testserver/sio-interop"
 mkdir -m 700 -- "$OUTPUT" # Refuse every occupied output namespace.
-if [[ -z "$MODULES_ROOT" ]]; then MODULES_ROOT=$PEER;fi
-[[ "$MODULES_ROOT" == /* ]] || { echo 'absolute module prefix required' >&2;exit 2; }
-if (( ! NO_INSTALL )); then
-  [[ "$MODULES_ROOT" == "$PEER" ]] || { echo 'external closed module prefix requires --no-install' >&2;exit 2; }
+if (( NO_INSTALL )); then
+  MODULES_ROOT=${MODULES_ROOT:-$PEER}
+  [[ "$MODULES_ROOT" == /* ]] || { echo 'absolute module prefix required' >&2;exit 2; }
+else
+  [[ -z "$MODULES_ROOT" ]] || { echo 'external closed module prefix requires --no-install' >&2;exit 2; }
+  MODULES_ROOT="$OUTPUT/peers"
   : >"$OUTPUT/npm-user-empty.conf"
   : >"$OUTPUT/npm-global-empty.conf"
   mkdir -m 700 -- "$OUTPUT/npm-cache" "$OUTPUT/npm-logs"
-  env -u NODE_PATH -u NODE_OPTIONS -u NPM_TOKEN -u NODE_AUTH_TOKEN \
+  install_peer() {
+    local dest="$MODULES_ROOT/$1"
+    mkdir -p -- "$dest"
+    cp -f -- "$PEER/$1"/package{,-lock}.json "$dest/"
+    env -u NODE_PATH -u NODE_OPTIONS -u NPM_TOKEN -u NODE_AUTH_TOKEN \
     -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY \
-    npm ci --prefix "$PEER" --ignore-scripts --omit=optional --no-audit --no-fund --workspaces=false \
+    npm ci --prefix "$dest" --ignore-scripts --omit=optional --no-audit --no-fund --workspaces=false \
     "--userconfig=$OUTPUT/npm-user-empty.conf" "--globalconfig=$OUTPUT/npm-global-empty.conf" \
-    "--cache=$OUTPUT/npm-cache" "--logs-dir=$OUTPUT/npm-logs" >"$OUTPUT/npm.stdout" 2>"$OUTPUT/npm.stderr"
+    "--cache=$OUTPUT/npm-cache" "--logs-dir=$OUTPUT/npm-logs" >>"$OUTPUT/npm.stdout" 2>>"$OUTPUT/npm.stderr"
+  }
+  if [[ "$VERSION" == 4.8 || "$VERSION" == all ]]; then install_peer .; fi
+  if [[ "$VERSION" != 4.8 ]]; then install_peer compatibility; fi
 fi
 if (( ! NO_BUILD )); then
   ENGINE_DIR=$(cd -- "$(dirname -- "$EDITOR")/../.." && pwd -P)
@@ -55,6 +64,7 @@ with (out/'result.json').open('x') as f:json.dump({'complete':True,'versions':ro
 PY
   exit 0
 fi
+if [[ "$VERSION" != 4.8 ]]; then MODULES_ROOT="$MODULES_ROOT/compatibility"; fi
 mkdir -m 700 -- "$OUTPUT/user"
 NODE=(env -u NODE_PATH -u NODE_OPTIONS -u NODE_EXTRA_CA_CERTS -u DEBUG node --no-global-search-paths)
 PEER_PID=
@@ -103,7 +113,7 @@ good=(sys.argv[3:]==['0','0'] and sorted(actual)==sorted(expected) and not faile
 result={'complete':good,'version':version,'expected':expected,'actual':actual,'failed':failed,
         'editor_returncode':int(sys.argv[3]),'peer_returncode':int(sys.argv[4]),
         'peer_sha256':hashlib.sha256(peer).hexdigest(),'log_sha256':hashlib.sha256(log).hexdigest(),
-        'scope':'plain-loopback real official peer/native automation only; no WSS/Shipping/Blueprint/release acceptance'}
+        'scope':'plain-loopback real official peer/native automation only; no WSS/Shipping/release acceptance'}
 with (out/'result.json').open('x') as f:json.dump(result,f,indent=2,allow_nan=False);f.write('\n')
 print(json.dumps(result));sys.exit(0 if good else 1)
 PY

@@ -68,7 +68,7 @@ bool FVaRestHttpJoinTest::RunTest(const FString& Parameters)
 		const TCHAR* Path;
 		const TCHAR* Expected;
 	};
-	// OpenAPI N14: exactly one '/' at the join, never RFC 3986 resolution (which would drop /v1 for "/pets")
+	// exactly one '/' at the join, never RFC 3986 resolution (which would drop /v1 for "/pets")
 	const FCase Cases[] = {
 		{ TEXT("https://h/v1"), TEXT("/pets"), TEXT("https://h/v1/pets") },
 		{ TEXT("https://h/v1/"), TEXT("pets"), TEXT("https://h/v1/pets") },
@@ -185,7 +185,7 @@ bool FVaRestHttpQueryTest::RunTest(const FString& Parameters)
 
 	FString Url = TEXT("https://h/x");
 	AppendQuery(Url, Query);
-	TestEqualSensitive(TEXT("in order, repeats kept (OpenAPI N9), keys and values encoded"), Url, FString(TEXT("https://h/x?a=1&b=x%20y%26z&a=2")));
+	TestEqualSensitive(TEXT("in order, repeats kept, keys and values encoded"), Url, FString(TEXT("https://h/x?a=1&b=x%20y%26z&a=2")));
 
 	Url = TEXT("https://h/x?k=v");
 	AppendQuery(Url, FPairs{ { TEXT("a"), TEXT("1") } });
@@ -199,7 +199,7 @@ bool FVaRestHttpQueryTest::RunTest(const FString& Parameters)
 	AppendQuery(Url, FPairs{ { TEXT("a"), TEXT("1") } });
 	TestEqualSensitive(TEXT("the query goes before the fragment"), Url, FString(TEXT("https://h/x?a=1#frag")));
 
-	// OpenAPI N9's array styles (review I7, decision 34)
+	// Array styles (review I7, decision 34)
 	FPairs Styled;
 	const TArray<FString> Tags = { TEXT("a b"), TEXT("c") };
 	AddQueryValues(Styled, TEXT("tag"), Tags, EVaRestQueryStyle::Repeat);

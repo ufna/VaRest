@@ -45,9 +45,6 @@ public:
 	bool bFinalized = false;
 	bool bFinalizingInternal = false;
 	bool bQueuedGTK = false;
-	bool bDidDecode = false;
-	bool bLaterFramePending = false;
-	bool bLaterFrameReady = false;
 	bool WorkerDidRun() const { return bWorkerDidRun.load(std::memory_order_relaxed); } // GTK only AFTER ended acquire/prerequisite
 	FVaRestExchange& Exchange() const { return *Target; }
 

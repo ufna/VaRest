@@ -375,7 +375,7 @@ bool FVaRestLwsServiceStartupPolicyTest::RunTest(const FString& Parameters)
 	const auto Replay = [](const TCHAR* Name) { return FCString::Strcmp(Name, TEXT("HttpNetworkReplayStreaming")) == 0; };
 	const auto Server = [](const TCHAR* Name) { return FCString::Strcmp(Name, TEXT("WebSocketServer")) == 0; };
 	const auto Networking = [](const TCHAR* Name) { return FCString::Strcmp(Name, TEXT("WebSocketNetworking")) == 0; };
-#if defined(VAREST_USE_PRIVATE_LWS3) && VAREST_USE_PRIVATE_LWS3
+#if (VAREST_LWS5 || (defined(VAREST_USE_PRIVATE_LWS3) && VAREST_USE_PRIVATE_LWS3))
 	TestFalse(TEXT("private labels select an own copy even in monolithic Game"), SharesEngineLws);
 	TestFalse(TEXT("an actual private copy stays lazy even when Engine WebSockets is linked"), ShouldCreateAtStartup(SharesEngineLws, WebSockets));
 #else

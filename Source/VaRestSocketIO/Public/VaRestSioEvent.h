@@ -7,8 +7,8 @@
 #include "VaRestSocketMessage.h"
 #include "VaRestSioEvent.generated.h"
 
-/** Every BP/C++ copy shares the original native reply token, its once flag and connection/namespace pin. */
-USTRUCT(BlueprintType)
+/** Every copy shares the original native reply token, its once flag and connection/namespace pin. */
+USTRUCT()
 struct VARESTSOCKETIO_API FVaRestSioAck
 {
 	GENERATED_BODY()
@@ -29,16 +29,16 @@ private:
 };
 
 /** Immutable native event view; placeholders and the optional recovery offset remain visible in Args. */
-USTRUCT(BlueprintType)
+USTRUCT()
 struct VARESTSOCKETIO_API FVaRestSioEvent
 {
 	GENERATED_BODY()
-	UPROPERTY(BlueprintReadOnly, Category="Socket.IO") FString Namespace;
-	UPROPERTY(BlueprintReadOnly, Category="Socket.IO") FString Name;
-	UPROPERTY(BlueprintReadOnly, Category="Socket.IO") FVaRestJson Args;
-	UPROPERTY(BlueprintReadOnly, Category="Socket.IO") int32 NumAttachments = 0;
-	UPROPERTY(BlueprintReadOnly, Category="Socket.IO") FVaRestSioAck Ack;
-	UPROPERTY(BlueprintReadOnly, Category="Socket.IO") FString Offset;
+	UPROPERTY() FString Namespace;
+	UPROPERTY() FString Name;
+	UPROPERTY() FVaRestJson Args;
+	UPROPERTY() int32 NumAttachments = 0;
+	UPROPERTY() FVaRestSioAck Ack;
+	UPROPERTY() FString Offset;
 	TConstArrayView<uint8> Attachment(int32 Index) const;
 	template <typename T> TOptional<T> TryArg(int32 Index) const
 	{

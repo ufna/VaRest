@@ -7,41 +7,41 @@
 #include "VaRestSocketTypes.h"
 #include "VaRestSocketClientTypes.generated.h"
 
-UENUM(BlueprintType)
+UENUM()
 enum class EVaRestSocketState : uint8 { Disconnected, Connecting, Connected, Reconnecting };
 
-UENUM(BlueprintType)
+UENUM()
 enum class EVaRestSocketWait : uint8 { None, Backoff, Offline, Background, Auth };
 
-UENUM(BlueprintType)
+UENUM()
 enum class EVaRestSocketJitter : uint8 { Full, Ratio };
 
-UENUM(BlueprintType)
+UENUM()
 enum class EVaRestSocketBackground : uint8 { Keep, Disconnect };
 
-UENUM(BlueprintType)
+UENUM()
 enum class EVaRestSend : uint8 { Default, Volatile, Handshake };
 
-UENUM(BlueprintType)
+UENUM()
 enum class EVaRestSendResult : uint8 { Sent, Queued, Dropped, Rejected };
 
-UENUM(BlueprintType)
+UENUM()
 enum class EVaRestSocketQueueOverflow : uint8 { DropOldest, DropNewest, Reject };
 
-UENUM(BlueprintType)
+UENUM()
 enum class EVaRestHeartbeatMode : uint8 { None, ClientPing, ServerPing };
 
-UENUM(BlueprintType)
+UENUM()
 enum class EVaRestSocketAuthPlacement : uint8 { Header, Query, FirstMessage };
 
 /** Placement of a Bearer credential; cookies and other session headers keep their normal semantics. */
-USTRUCT(BlueprintType)
+USTRUCT()
 struct VARESTWEBSOCKET_API FVaRestSocketAuthPlacement
 {
 	GENERATED_BODY()
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket") EVaRestSocketAuthPlacement Mode = EVaRestSocketAuthPlacement::Header;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket") FString Name = TEXT("token");
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket") FString Route = TEXT("auth");
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket") EVaRestSocketAuthPlacement Mode = EVaRestSocketAuthPlacement::Header;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket") FString Name = TEXT("token");
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket") FString Route = TEXT("auth");
 	static FVaRestSocketAuthPlacement Header() { return {}; }
 	static FVaRestSocketAuthPlacement Query(FString Key = TEXT("token"))
 	{ FVaRestSocketAuthPlacement Out; Out.Mode = EVaRestSocketAuthPlacement::Query; Out.Name = MoveTemp(Key); return Out; }
@@ -51,17 +51,17 @@ struct VARESTWEBSOCKET_API FVaRestSocketAuthPlacement
 
 enum class EVaRestChannelEnd : uint8 { WillRetry, Ended };
 
-USTRUCT(BlueprintType)
+USTRUCT()
 struct VARESTWEBSOCKET_API FVaRestHeartbeat
 {
 	GENERATED_BODY()
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket") EVaRestHeartbeatMode Mode = EVaRestHeartbeatMode::None;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket") bool bJson = false;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket") FString Ping = TEXT("ping");
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket") FString Pong = TEXT("pong");
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket", meta=(DisplayName="Interval", ClampMin="0")) double IntervalSeconds = 20.0;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket", meta=(DisplayName="Timeout", ClampMin="0")) double TimeoutSeconds = 10.0;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket") bool bAnyInboundIsAlive = true;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket") EVaRestHeartbeatMode Mode = EVaRestHeartbeatMode::None;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket") bool bJson = false;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket") FString Ping = TEXT("ping");
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket") FString Pong = TEXT("pong");
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket", meta=(DisplayName="Interval", ClampMin="0")) double IntervalSeconds = 20.0;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket", meta=(DisplayName="Timeout", ClampMin="0")) double TimeoutSeconds = 10.0;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket") bool bAnyInboundIsAlive = true;
 	static FVaRestHeartbeat Text(FString Ping, FString Pong);
 	static FVaRestHeartbeat Json(FString PingRoute, FString PongRoute);
 	static FVaRestHeartbeat ServerPing(FString Ping, FString Pong, bool bJson = false);
@@ -69,95 +69,95 @@ struct VARESTWEBSOCKET_API FVaRestHeartbeat
 	FVaRestHeartbeat& Timeout(double Seconds) { TimeoutSeconds = Seconds; return *this; }
 };
 
-USTRUCT(BlueprintType)
+USTRUCT()
 struct VARESTWEBSOCKET_API FVaRestSocketQueuePolicy
 {
 	GENERATED_BODY()
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket", meta=(ClampMin="0")) int32 MaxQueued = 256;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket", meta=(ClampMin="0")) int64 MaxQueuedBytes = 1024 * 1024;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket") EVaRestSocketQueueOverflow Overflow = EVaRestSocketQueueOverflow::DropOldest;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket", meta=(ClampMin="0")) int32 MaxQueued = 256;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket", meta=(ClampMin="0")) int64 MaxQueuedBytes = 1024 * 1024;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket") EVaRestSocketQueueOverflow Overflow = EVaRestSocketQueueOverflow::DropOldest;
 };
 
-USTRUCT(BlueprintType)
+USTRUCT()
 struct VARESTWEBSOCKET_API FVaRestSocketLimits
 {
 	GENERATED_BODY()
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket", meta=(ClampMin="0")) int64 MaxMessageBytes = 1024 * 1024;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket", meta=(ClampMin="0")) int64 MaxPendingInboundBytes = 16 * 1024 * 1024;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket", meta=(ClampMin="0")) int64 MaxSendBytes = 16 * 1024 * 1024;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket", meta=(ClampMin="0")) int64 MaxBufferedBytes = 16 * 1024 * 1024;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket", meta=(ClampMin="0")) int64 SendHighWater = 256 * 1024;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket", meta=(ClampMin="0")) int32 MaxPendingRequests = 1024;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket", meta=(ClampMin="1")) int32 MaxChannels = 256;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket", meta=(ClampMin="0")) double ReadyTimeout = 0.0; // zero uses ConnectTimeout
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket", meta=(ClampMin="0")) int64 MaxMessageBytes = 1024 * 1024;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket", meta=(ClampMin="0")) int64 MaxPendingInboundBytes = 16 * 1024 * 1024;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket", meta=(ClampMin="0")) int64 MaxSendBytes = 16 * 1024 * 1024;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket", meta=(ClampMin="0")) int64 MaxBufferedBytes = 16 * 1024 * 1024;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket", meta=(ClampMin="0")) int64 SendHighWater = 256 * 1024;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket", meta=(ClampMin="0")) int32 MaxPendingRequests = 1024;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket", meta=(ClampMin="1")) int32 MaxChannels = 256;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket", meta=(ClampMin="0")) double ReadyTimeout = 0.0; // zero uses ConnectTimeout
 };
 
-USTRUCT(BlueprintType)
+USTRUCT()
 struct VARESTWEBSOCKET_API FVaRestReconnectPolicy
 {
 	GENERATED_BODY()
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket") bool bEnabled = true;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket", meta=(ClampMin="0")) int32 MaxAttempts = 0;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket", meta=(ClampMin="0")) double BaseDelay = 0.5;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket", meta=(ClampMin="1")) double Multiplier = 2.0;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket", meta=(ClampMin="0")) double MaxDelay = 30.0;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket") EVaRestSocketJitter Jitter = EVaRestSocketJitter::Full;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket", meta=(ClampMin="0", ClampMax="1")) double JitterRatio = 0.2;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket", meta=(ClampMin="0")) double StableAfter = 5.0;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket") bool bStopOnNormalClose = false;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket") TArray<int32> TerminalCloseCodes;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="VaRest|Socket") TArray<int32> ReconnectCloseCodes;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket") bool bEnabled = true;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket", meta=(ClampMin="0")) int32 MaxAttempts = 0;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket", meta=(ClampMin="0")) double BaseDelay = 0.5;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket", meta=(ClampMin="1")) double Multiplier = 2.0;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket", meta=(ClampMin="0")) double MaxDelay = 30.0;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket") EVaRestSocketJitter Jitter = EVaRestSocketJitter::Full;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket", meta=(ClampMin="0", ClampMax="1")) double JitterRatio = 0.2;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket", meta=(ClampMin="0")) double StableAfter = 5.0;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket") bool bStopOnNormalClose = false;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket") TArray<int32> TerminalCloseCodes;
+	UPROPERTY(EditAnywhere, Category="VaRest|Socket") TArray<int32> ReconnectCloseCodes;
 };
 
-USTRUCT(BlueprintType)
+USTRUCT()
 struct VARESTWEBSOCKET_API FVaRestSocketStatus
 {
 	GENERATED_BODY()
-	UPROPERTY(BlueprintReadOnly, Category="VaRest|Socket") EVaRestSocketState State = EVaRestSocketState::Disconnected;
-	UPROPERTY(BlueprintReadOnly, Category="VaRest|Socket") int32 Attempt = 0;
-	UPROPERTY(BlueprintReadOnly, Category="VaRest|Socket") bool bAttemptInFlight = false;
-	UPROPERTY(BlueprintReadOnly, Category="VaRest|Socket") EVaRestSocketWait WaitReason = EVaRestSocketWait::None;
-	UPROPERTY(BlueprintReadOnly, Category="VaRest|Socket") double NextAttemptIn = 0.0;
-	UPROPERTY(BlueprintReadOnly, Category="VaRest|Socket") bool bReady = false;
+	UPROPERTY() EVaRestSocketState State = EVaRestSocketState::Disconnected;
+	UPROPERTY() int32 Attempt = 0;
+	UPROPERTY() bool bAttemptInFlight = false;
+	UPROPERTY() EVaRestSocketWait WaitReason = EVaRestSocketWait::None;
+	UPROPERTY() double NextAttemptIn = 0.0;
+	UPROPERTY() bool bReady = false;
 };
 
-USTRUCT(BlueprintType)
+USTRUCT()
 struct VARESTWEBSOCKET_API FVaRestProtocolPing
 {
 	GENERATED_BODY()
 	/** Zero disables protocol ping. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Ping", meta=(ClampMin="0")) double Interval = 20.0;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Ping", meta=(ClampMin="0.05")) double Timeout = 10.0;
+	UPROPERTY(EditAnywhere, Category="Ping", meta=(ClampMin="0")) double Interval = 20.0;
+	UPROPERTY(EditAnywhere, Category="Ping", meta=(ClampMin="0.05")) double Timeout = 10.0;
 };
 
-USTRUCT(BlueprintType)
+USTRUCT()
 struct VARESTWEBSOCKET_API FVaRestSocketOpen
 {
 	GENERATED_BODY()
-	UPROPERTY(BlueprintReadOnly, Category="VaRest|Socket") int32 Attempt = 0;
-	UPROPERTY(BlueprintReadOnly, Category="VaRest|Socket") bool bReconnect = false;
-	UPROPERTY(BlueprintReadOnly, Category="VaRest|Socket") double ConnectSeconds = 0.0;
-	UPROPERTY(BlueprintReadOnly, Category="VaRest|Socket") FString Protocol;
+	UPROPERTY() int32 Attempt = 0;
+	UPROPERTY() bool bReconnect = false;
+	UPROPERTY() double ConnectSeconds = 0.0;
+	UPROPERTY() FString Protocol;
 	/** Protocol-owned public channel id; never a private Engine.IO sid or recovery pid. */
-	UPROPERTY(BlueprintReadOnly, Category="VaRest|Socket") FString PublicId;
-	UPROPERTY(BlueprintReadOnly, Category="VaRest|Socket") bool bRecovered = false;
+	UPROPERTY() FString PublicId;
+	UPROPERTY() bool bRecovered = false;
 };
 
-USTRUCT(BlueprintType)
+USTRUCT()
 struct VARESTWEBSOCKET_API FVaRestSocketClose
 {
 	GENERATED_BODY()
-	UPROPERTY(BlueprintReadOnly, Category="VaRest|Socket") int32 Code = 0;
-	UPROPERTY(BlueprintReadOnly, Category="VaRest|Socket") FString Reason;
-	UPROPERTY(BlueprintReadOnly, Category="VaRest|Socket") FVaRestJson ReasonJson;
-	UPROPERTY(BlueprintReadOnly, Category="VaRest|Socket") bool bWasClean = false;
-	UPROPERTY(BlueprintReadOnly, Category="VaRest|Socket") bool bWhileReadPaused = false;
-	UPROPERTY(BlueprintReadOnly, Category="VaRest|Socket") EVaRestSocketCloseBy By = EVaRestSocketCloseBy::Transport;
-	UPROPERTY(BlueprintReadOnly, Category="VaRest|Socket") EVaRestSocketFailure Failure = EVaRestSocketFailure::None;
-	UPROPERTY(BlueprintReadOnly, Category="VaRest|Socket") int32 HttpStatus = 0;
-	UPROPERTY(BlueprintReadOnly, Category="VaRest|Socket") bool bWillReconnect = false;
-	UPROPERTY(BlueprintReadOnly, Category="VaRest|Socket") double ReconnectDelay = 0.0;
-	UPROPERTY(BlueprintReadOnly, Category="VaRest|Socket") int32 Attempt = 0;
+	UPROPERTY() int32 Code = 0;
+	UPROPERTY() FString Reason;
+	UPROPERTY() FVaRestJson ReasonJson;
+	UPROPERTY() bool bWasClean = false;
+	UPROPERTY() bool bWhileReadPaused = false;
+	UPROPERTY() EVaRestSocketCloseBy By = EVaRestSocketCloseBy::Transport;
+	UPROPERTY() EVaRestSocketFailure Failure = EVaRestSocketFailure::None;
+	UPROPERTY() int32 HttpStatus = 0;
+	UPROPERTY() bool bWillReconnect = false;
+	UPROPERTY() double ReconnectDelay = 0.0;
+	UPROPERTY() int32 Attempt = 0;
 };
 
 /** Per-attempt mutable view. It is consumed after the hook returns; never keep references to its fields. */

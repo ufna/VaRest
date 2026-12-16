@@ -154,7 +154,6 @@ namespace VaRest::Http
 		double Time = 0.0;
 		FVaRestTraceSocketFrame Frame;
 		Excerpts::FJob Job;
-		TOptional<FVaRestTraceExcerpt> Immediate;
 	};
 }
 FVaRestSocketFrameCapture::FVaRestSocketFrameCapture() = default;
@@ -165,10 +164,7 @@ void FVaRestSocketFrameCapture::Publish()
 {
 	check(IsInGameThread());
 	auto Owned = MoveTemp(Data); if (!Owned || FVaRestTrace::Detail() == EVaRestTraceDetail::None) return;
-	const uint64 SocketId = Owned->Frame.SocketId, FrameId = Owned->Frame.FrameId;
 	FVaRestTrace::Emit(EVaRestTraceKind::SocketFrame, Owned->Time, FVaRestTracePayload(TInPlaceType<FVaRestTraceSocketFrame>(), MoveTemp(Owned->Frame)), EVaRestTraceSource::Socket);
-	if (Owned->Immediate.IsSet() && VaRest::Http::ExcerptsPrivate::Wanted())
-		VaRest::Http::ExcerptsPrivate::Emit(EVaRestTraceExcerptOwner::Frame, 0, 0, 0, MoveTemp(Owned->Immediate.GetValue()), Owned->Time, SocketId, FrameId);
 	Owned->Job.Launch();
 }
 void FVaRestTrace::EmitSocketFrame(double Time, FVaRestTraceSocketFrame&& Frame, TConstArrayView<uint8> Bytes,
@@ -180,7 +176,8 @@ void FVaRestTrace::EmitSocketFrame(double Time, FVaRestTraceSocketFrame&& Frame,
 FVaRestSocketFrameCapture FVaRestTrace::PrepareSocketFrame(double Time, FVaRestTraceSocketFrame&& InFrame, TConstArrayView<uint8> Bytes,
 	TSharedPtr<const FVaRestRedactor, ESPMode::ThreadSafe> Redactor, int32 JsonOffset, bool bRedactAllJsonValues)
 {
-	check(IsInGameThread() && InFrame.Dir == EVaRestTraceSocketDirection::Out);
+	check(IsInGameThread());
+	check(InFrame.Dir == EVaRestTraceSocketDirection::Out || InFrame.Kind == EVaRestTraceSocketFrameKind::Binary);
 	if (Detail() == EVaRestTraceDetail::None) return {};
 	FVaRestSocketFrameCapture Capture; Capture.Data = MakeUnique<VaRest::Http::FSocketFrameCaptureData>();
 	Capture.Data->Frame = MoveTemp(InFrame); Capture.Data->Time = Time;
@@ -198,7 +195,6 @@ FVaRestSocketFrameCapture FVaRestTrace::PrepareSocketFrame(double Time, FVaRestT
 	Frame.Channel = Redactor->ScrubText(Frame.Channel); Frame.Route = Redactor->ScrubText(Frame.Route); Frame.MsgId = Redactor->ScrubText(Frame.MsgId);
 	const uint64 SocketId = Frame.SocketId, FrameId = Frame.FrameId;
 	auto& Job = Capture.Data->Job;
-	auto& Immediate = Capture.Data->Immediate;
 #if VAREST_WITH_TRACE_EXCERPTS
 	if (VaRest::Http::ExcerptsPrivate::Wanted())
 	{
@@ -221,7 +217,9 @@ FVaRestSocketFrameCapture FVaRestTrace::PrepareSocketFrame(double Time, FVaRestT
 					const FTCHARToUTF8 Utf8(*Label, Label.Len());
 					Description.Bytes = MakeShared<const TArray<uint8>, ESPMode::ThreadSafe>(reinterpret_cast<const uint8*>(Utf8.Get()), Utf8.Length());
 				}
-				Immediate = MoveTemp(Description);
+				// A ready descriptor travels with the frame. Only asynchronous redaction
+				// needs a second queue entry and a lookup in the retained frame history.
+				Frame.Excerpt = MoveTemp(Description);
 			}
 			else
 			{
@@ -234,7 +232,7 @@ FVaRestSocketFrameCapture FVaRestTrace::PrepareSocketFrame(double Time, FVaRestT
 		}
 	}
 #endif
-	Frame.bExcerptPending = Job.IsSet() || Immediate.IsSet();
+	Frame.bExcerptPending = Job.IsSet();
 	return Capture;
 }
 

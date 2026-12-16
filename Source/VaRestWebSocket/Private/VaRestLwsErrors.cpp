@@ -41,6 +41,7 @@ namespace VaRest::WebSocket::Lws::VaRestLwsErrorsPrivate
 		{ TEXT("HS: Rejected at CLIENT_ESTABLISHED"), EVaRestSocketFailure::BadUpgradeResponse, 0 },
 		{ TEXT("HS: disallowed at ESTABLISHED"), EVaRestSocketFailure::BadUpgradeResponse, 0 },
 		// 22 A2: the upgrade went out and the connection closed before any status line [hs.no_upgrade_response]
+		{ TEXT("server closed before responding"), EVaRestSocketFailure::NoUpgradeResponse, 0 },
 		{ TEXT("read failed"), EVaRestSocketFailure::NoUpgradeResponse, 0 },
 		// No HTTP status at all: TCP [hs.connect_refused], TLS [tls.untrusted_rejected], DNS, the proxy
 		{ TEXT("connect failed"), EVaRestSocketFailure::ConnectFailed, 0 },
@@ -112,7 +113,7 @@ VaRest::WebSocket::Lws::FConnectionErrorClass VaRest::WebSocket::Lws::ClassifyCo
 		Out.HttpStatus = Status;
 		return Out;
 	}
-	if (Trimmed.StartsWith(ProxyError, ESearchCase::CaseSensitive))
+	if (Trimmed.StartsWith(ProxyError, ESearchCase::CaseSensitive) || Trimmed.StartsWith(TEXT("conn fail: "), ESearchCase::CaseSensitive))
 	{
 		Out.Failure = EVaRestSocketFailure::ConnectFailed;
 		return Out;

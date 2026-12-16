@@ -1,6 +1,7 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
 
 #include "VaRestSocket.h"
+#include "VaRestJsonWriterInternal.h"
 #include "VaRestSocketState.h"
 #include "VaRestSocketInbound.h"
 #include "VaRestSocketOutbox.h"
@@ -913,6 +914,13 @@ void FSocketData::BeginAttempt()
 	bAuthRetry = false;
 	Status.Attempt = FMath::Max(1, CountedAttempts);
 	Status.bAttemptInFlight = true; Status.WaitReason = EVaRestSocketWait::None;
+	const auto HttpUrl = [](const FString& Address)
+	{
+		if (Address.StartsWith(TEXT("wss://"), ESearchCase::IgnoreCase)) return TEXT("https://") + Address.Mid(6);
+		if (Address.StartsWith(TEXT("ws://"), ESearchCase::IgnoreCase)) return TEXT("http://") + Address.Mid(5);
+		return Address;
+	};
+	const FString OriginalUrl = HttpUrl(Url);
 	FVaRestSocketHandshake Attempt;
 	Attempt.Url = Url; Attempt.Headers = Headers; Attempt.Query = Query; Attempt.Protocols = Protocols; Attempt.Origin = HandshakeOrigin;
 	Attempt.Attempt = Status.Attempt; Attempt.bReconnect = bEverOpened;
@@ -921,6 +929,11 @@ void FSocketData::BeginAttempt()
 		auto Pinned = Client.PinOnGT();
 		if (!Pinned.IsValid()) { GiveUp({}, EVaRestErrorKind::Canceled, TEXTVIEW("HTTP client retired")); return; }
 		FString ConfigError;
+		if (!VaRest::Http::SameOrigin(Pinned.GetBaseUrl(), OriginalUrl))
+		{
+			GiveUp({}, EVaRestErrorKind::Config, TEXTVIEW("Socket credentials require the HTTP client origin"));
+			return;
+		}
 		const bool bApplied = Pinned.ApplyAuth(Attempt.Headers, Attempt.Query, &ConfigError);
 		Redactor = Pinned.GetRedactor();
 		if (!bApplied) { GiveUp({}, ConfigError.IsEmpty() ? EVaRestErrorKind::Auth : EVaRestErrorKind::Config, ConfigError); return; }
@@ -936,6 +949,12 @@ void FSocketData::BeginAttempt()
 		TArray<FString> Secrets; if (!Token.IsEmpty()) Secrets.Add(MoveTemp(Token));
 		Redactor = MakeShared<const FVaRestRedactor, ESPMode::ThreadSafe>(FVaRestRedactRules(), MoveTemp(Secrets));
 	}
+	// Inspect credentials before a stage can move them into a query or the first message.
+	if (!VaRest::Http::CanSendCredentials(OriginalUrl, Attempt.Headers, (bHasClient && bApplyClientAuth) || Bearer))
+	{
+		GiveUp({}, EVaRestErrorKind::Config, TEXTVIEW("Socket credentials require WSS outside loopback"));
+		return;
+	}
 	FString PlacementFailure;
 	if (!PlaceAuth(Attempt, PlacementFailure)) { GiveUp({}, EVaRestErrorKind::Config, PlacementFailure); return; }
 	EachStage([&Attempt](auto& Stage, auto& Context) { Stage.OnHandshake(Attempt, Context); });
@@ -944,6 +963,17 @@ void FSocketData::BeginAttempt()
 	if (bDisposed || Generation != StartingGeneration || bStopRequested) return;
 	if (Attempt.Url.StartsWith(TEXT("https://"), ESearchCase::IgnoreCase)) Attempt.Url = TEXT("wss://") + Attempt.Url.Mid(8);
 	else if (Attempt.Url.StartsWith(TEXT("http://"), ESearchCase::IgnoreCase)) Attempt.Url = TEXT("ws://") + Attempt.Url.Mid(7);
+	// Both the protocol stage and the game can rewrite the handshake.
+	if (HttpUrl(Attempt.Url) != OriginalUrl && !VaRest::Http::SameOrigin(OriginalUrl, HttpUrl(Attempt.Url)))
+	{
+		GiveUp({}, EVaRestErrorKind::Config, TEXTVIEW("Handshake cannot change the connection origin"));
+		return;
+	}
+	if (!VaRest::Http::CanSendCredentials(OriginalUrl, Attempt.Headers, false))
+	{
+		GiveUp({}, EVaRestErrorKind::Config, TEXTVIEW("Socket credentials require WSS outside loopback"));
+		return;
+	}
 	VaRest::Http::AppendQuery(Attempt.Url, Attempt.Query);
 	HoldAppliedSecrets(Attempt); AppliedRedactor = Redactor; LastHandshake = Attempt;
 	TraceAttempt(EVaRestTraceSocketAttemptPhase::Connecting);
@@ -1999,10 +2029,6 @@ FVaRestSocket FVaRestSocket::Use(TSharedRef<IVaRestSocketStage> Stage)
 }
 FVaRestSocket FVaRestSocket::WithClient(FVaRestClient Client) { VAREST_SOCKET_EDIT(Data.BindClient(MoveTemp(Client))); }
 FVaRestSocket FVaRestSocket::WithClient(FVaRestClient Client, bool bApplyCredentials) { VAREST_SOCKET_EDIT(Data.BindClient(MoveTemp(Client), bApplyCredentials)); }
-FVaRestSocket FVaRestSocket::WithApi(UVaRestApi* Api)
-{
-	VAREST_SOCKET_EDIT(if (auto* Hub = Data.Hub.Get()) Data.BindClient(Hub->Api(Api)));
-}
 FVaRestSocket FVaRestSocket::WithBearer(TFunction<FString()> Provider)
 {
 	VAREST_SOCKET_EDIT(Data.UnbindClient(); Data.Bearer = MoveTemp(Provider));
@@ -2231,52 +2257,6 @@ FVaRestSocketJsonRequest FVaRestSocket::RequestStructSnapshotOnGT(FStringView Ro
 	return Builder;
 }
 
-FVaRestSocketJsonRequest FVaRestSocket::PreparePropertyRequestOnGT(FStringView Route, FStringView Channel, const FProperty* Property, const void* Value)
-{
-	check(IsInGameThread()); FVaRestSocketJsonRequest Builder(*this, Route, {});
-	const auto Fail = [&](const TCHAR* Message)
-	{ FVaRestError Error; Error.Kind = EVaRestErrorKind::Config; Error.Message = Message; Builder.Options->PayloadFailure = MoveTemp(Error); };
-	auto* Object = FSocketAccess::StateOnGT(*this);
-	if (!Object || Object->Data->bDisposed || !Property || !Value)
-	{ Fail(TEXT("A prepared socket request requires a live socket and payload")); return Builder; }
-	const TStrongObjectPtr<UVaRestSocketState> StatePin(Object);
-	const TStrongObjectPtr<UStruct> PropertyOwner(Property->GetOwnerStruct());
-	auto& Data = *Object->Data; const FString RequestChannel = Data.ResolveChannel(Channel);
-	const auto Encoder = Data.Outbox->GetEncoder(RequestChannel);
-	if (!Encoder.Codec || Encoder.Context.Routing.IdField.IsEmpty() || !Data.FindChannel(RequestChannel)
-		|| Data.NextRequestId == MAX_int64 || (Encoder.Codec->GetProtocolTag() == TEXT("SocketIO") && Data.NextRequestId >= 9007199254740991LL))
-	{ Fail(TEXT("The request needs an admitted channel, correlation field and available id")); return Builder; }
-	const int64 Number = ++Data.NextRequestId;
-	const auto Id = Encoder.Context.Routing.IdFormat == EVaRestSocketIdFormat::Number ? FVaRestSocketId::Numeric(Number)
-		: FVaRestSocketId::String(Encoder.Context.ReplyIdPrefix + LexToString(Number));
-	const auto* StructProperty = CastField<FStructProperty>(Property);
-	const bool bJson = StructProperty && StructProperty->Struct == FVaRestJson::StaticStruct();
-	const auto* Json = bJson ? static_cast<const FVaRestJson*>(Value) : nullptr;
-	auto Write = [&](VaRest::Json::FCondensedWriter& Writer, bool bMembers, TConstArrayView<FString> Skip, FVaRestJsonError& Error)
-	{
-		if (Json) return WriteJsonPayload(Writer, *Json, bMembers, Skip, Error);
-		if (StructProperty) return WriteStructPayload(Writer, StructProperty->Struct, Value, Encoder.ConvertOptions, bMembers, Skip, Error);
-		return !bMembers && VaRest::Json::WritePropertyInternal(Writer, Property, Value, Encoder.ConvertOptions, 1, &Error);
-	};
-	FVaRestSocketPayloadWriter View(Write, Json ? Json->IsObject() : StructProperty != nullptr);
-	View.NativeStruct = StructProperty && !bJson ? StructProperty->Struct.Get() : nullptr; View.NativeValue = Value;
-	View.Json = Json; View.ConvertOptions = &Encoder.ConvertOptions;
-	auto Encoded = Encoder.Codec->Encode(RequestChannel, Route, View, Id, Encoder.Context);
-	if (!Encoded.HasValue())
-	{
-		auto Error = Encoded.StealError(); if (!Error.IsError()) Error.Kind = EVaRestErrorKind::Config;
-		Builder.Options->PayloadFailure = MoveTemp(Error); return Builder;
-	}
-	Builder.Options->Channel = RequestChannel; Builder.Options->PreparedId = Id;
-	Builder.Options->PreparedEpoch = Encoder.Epoch; Builder.Options->PreparedEncoderRevision = Encoder.EncoderRevision;
-	Builder.Options->PreparedQueueEpoch = Encoder.QueueEpoch;
-	Builder.Options->FrameFactory = [Frames = Encoded.StealValue()](const FVaRestSocketId&, const IVaRestSocketCodec&,
-		const FVaRestSocketCodecContext&, const FVaRestJsonConvertOptions&) mutable -> TValueOrError<TArray<FVaRestSocketFrame>, FVaRestError>
-	{ return MakeValue(MoveTemp(Frames)); };
-	// No descriptor, address, owned reflected copy or user conversion callback survives this synchronous borrow.
-	return Builder;
-}
-
 FVaRestSocketStats FVaRestSocket::GetStats() const
 {
 	if (auto* Object = FSocketAccess::StateOnGT(*this)) return Object->Data->GetStats();
@@ -2291,6 +2271,12 @@ FName FVaRestSocket::GetName() const
 {
 	if (auto* Object = FSocketAccess::StateOnGT(*this)) return Object->Data->SocketName;
 	return NAME_None;
+}
+bool FVaRestSocket::HasUrl(FStringView Url) const
+{
+	if (auto* Object = FSocketAccess::StateOnGT(*this))
+		return FStringView(Object->Data->Url).Equals(Url, ESearchCase::CaseSensitive);
+	return false;
 }
 FString FVaRestSocket::GetRedactedUrl() const
 {
@@ -2438,36 +2424,6 @@ EVaRestSendResult FVaRestSocket::EmitStruct(FStringView Channel, FStringView Rou
 	if (!Encoded.HasValue()) { Handle->Outbox->EncodingFailed(); return EVaRestSendResult::Rejected; }
 	return SendEncoded(Encoded.StealValue(), Flags, Snapshot.Epoch, {}, Snapshot.Channel, Snapshot.QueueEpoch);
 }
-EVaRestSendResult FVaRestSocket::SendPropertyOnGT(const FProperty* Property, const void* Value, EVaRestSend Flags)
-{
-	check(IsInGameThread()); if (!Property || !Value || !IsValid()) return EVaRestSendResult::Rejected;
-	const TStrongObjectPtr<UStruct> TypePin(Property->GetOwnerStruct());
-	const auto Snapshot = Handle->Outbox->GetEncoder();
-	FVaRestSocketFrame Frame; Frame.Storage.SetNumUninitialized(FrameHeadroom);
-	VaRest::Json::FUtf8Sink Sink{Frame.Storage}; VaRest::Json::FCondensedWriter Writer(Sink); FVaRestJsonError Error;
-	if (!VaRest::Json::WritePropertyInternal(Writer, Property, Value, Snapshot.ConvertOptions, 0, &Error))
-	{ Handle->Outbox->EncodingFailed(); return EVaRestSendResult::Rejected; }
-	Frame.Length = Frame.Storage.Num() - Frame.Offset;
-	TArray<FVaRestSocketFrame> Frames; Frames.Add(MoveTemp(Frame));
-	return SendEncoded(MoveTemp(Frames), Flags, Snapshot.Epoch, {}, Snapshot.Channel, Snapshot.QueueEpoch);
-}
-EVaRestSendResult FVaRestSocket::EmitPropertyOnGT(FStringView Route, const FProperty* Property, const void* Value, EVaRestSend Flags)
-{
-	check(IsInGameThread()); if (!Property || !Value || !IsValid()) return EVaRestSendResult::Rejected;
-	const TStrongObjectPtr<UStruct> TypePin(Property->GetOwnerStruct());
-	if (const auto* StructProperty = CastField<FStructProperty>(Property); StructProperty && Property->ArrayDim == 1)
-	{
-		if (StructProperty->Struct == FVaRestJson::StaticStruct()) return Emit(Route, *static_cast<const FVaRestJson*>(Value), Flags);
-		return EmitStruct({}, Route, StructProperty->Struct, Value, Flags);
-	}
-	const auto Snapshot = Handle->Outbox->GetEncoder(); if (!Snapshot.Codec) return EVaRestSendResult::Rejected;
-	auto Write = [&](VaRest::Json::FCondensedWriter& Writer, bool bMembers, TConstArrayView<FString>, FVaRestJsonError& Error)
-	{ return !bMembers && VaRest::Json::WritePropertyInternal(Writer, Property, Value, Snapshot.ConvertOptions, 1, &Error); };
-	FVaRestSocketPayloadWriter View(Write, false); View.ConvertOptions = &Snapshot.ConvertOptions;
-	auto Encoded = Snapshot.Codec->Encode(Snapshot.Channel, Route, View, {}, Snapshot.Context);
-	if (!Encoded.HasValue()) { Handle->Outbox->EncodingFailed(); return EVaRestSendResult::Rejected; }
-	return SendEncoded(Encoded.StealValue(), Flags, Snapshot.Epoch, {}, Snapshot.Channel, Snapshot.QueueEpoch);
-}
 int32 FVaRestSocket::GetQueuedCount() const { check(IsInGameThread()); return IsValid() ? Handle->Outbox->CountChannel(Handle->Outbox->GetEncoder().Channel) : 0; }
 void FVaRestSocket::ClearQueue() { check(IsInGameThread()); if (IsValid()) Handle->Outbox->ClearChannel(Handle->Outbox->GetEncoder().Channel); }
 
@@ -2512,10 +2468,6 @@ bool FVaRestSocketMessage::CanReplyOnGT() const
 EVaRestSendResult FVaRestSocketMessage::ReplyStruct(const UScriptStruct* Struct, const void* Value) const
 {
 	return ReplyToken ? ReplyToken->SendStruct(Struct, Value) : EVaRestSendResult::Rejected;
-}
-EVaRestSendResult FVaRestSocketMessage::ReplyPropertyOnGT(const FProperty* Property, const void* Value) const
-{
-	check(IsInGameThread()); return ReplyToken ? ReplyToken->SendPropertyOnGT(Property, Value) : EVaRestSendResult::Rejected;
 }
 EVaRestSendResult FVaRestSocketMessage::ReplyError(FString Code, FString Message) const
 {
@@ -2575,23 +2527,6 @@ EVaRestSendResult VaRest::WebSocket::FSocketReplyToken::SendWith(FEncodeReply En
 	if (!Encoded.HasValue()) { Pinned.Handle->Outbox->EncodingFailed(); return EVaRestSendResult::Rejected; }
 	return Pinned.SendEncoded(Encoded.StealValue(), EVaRestSend::Handshake, Snapshot.Epoch, Pin, Snapshot.Channel, Snapshot.QueueEpoch);
 }
-EVaRestSendResult VaRest::WebSocket::FSocketReplyToken::SendPropertyOnGT(const FProperty* Property, const void* Value)
-{
-	check(IsInGameThread()); if (!Property || !Value) return EVaRestSendResult::Rejected;
-	const TStrongObjectPtr<UStruct> TypePin(Property->GetOwnerStruct());
-	if (const auto* StructProperty = CastField<FStructProperty>(Property); StructProperty && Property->ArrayDim == 1)
-	{
-		if (StructProperty->Struct == FVaRestJson::StaticStruct()) return Send(*static_cast<const FVaRestJson*>(Value), false);
-		return SendStruct(StructProperty->Struct, Value);
-	}
-	return SendWith([&](const FVaRestJsonConvertOptions& Options)
-	{
-		auto Write = [&](VaRest::Json::FCondensedWriter& Writer, bool bMembers, TConstArrayView<FString>, FVaRestJsonError& Error)
-		{ return !bMembers && VaRest::Json::WritePropertyInternal(Writer, Property, Value, Options, 1, &Error); };
-		FVaRestSocketPayloadWriter View(Write, false); View.ConvertOptions = &Options;
-		return Codec->EncodeReply(Pin.Channel, Id, View, false, Context);
-	});
-}
 
 namespace VaRest::WebSocket
 {
@@ -2623,18 +2558,13 @@ FVaRestSocketRequestHandle FSocketData::StartRequest(FSocketJsonRequestOptions O
 	if (CodecContext.Routing.IdField.IsEmpty()) return Refuse(EVaRestErrorKind::Config, TEXTVIEW("Socket Request requires a routing IdField"));
 	if (!FMath::IsFinite(Options.Timeout) || Options.Timeout < 0.0) return Refuse(EVaRestErrorKind::Config, TEXTVIEW("Socket request timeout must be finite and nonnegative"));
 	if (Pending.Num() >= Limits.MaxPendingRequests) return Refuse(EVaRestErrorKind::Offline, TEXTVIEW("Socket pending request limit reached"));
-	if (!Options.PreparedId.IsSet() && NextRequestId == MAX_int64) return Refuse(EVaRestErrorKind::Config, TEXTVIEW("Socket request id space exhausted"));
-	if (!Options.PreparedId.IsSet() && Codec && Codec->GetProtocolTag() == TEXT("SocketIO") && NextRequestId >= 9007199254740991LL) return Refuse(EVaRestErrorKind::Config, TEXTVIEW("Socket.IO ack id space exhausted"));
+	if (NextRequestId == MAX_int64) return Refuse(EVaRestErrorKind::Config, TEXTVIEW("Socket request id space exhausted"));
+	if (Codec && Codec->GetProtocolTag() == TEXT("SocketIO") && NextRequestId >= 9007199254740991LL) return Refuse(EVaRestErrorKind::Config, TEXTVIEW("Socket.IO ack id space exhausted"));
 	const FString RequestChannel = ResolveChannel(Options.Channel);
 	if (!FindChannel(RequestChannel)) return Refuse(EVaRestErrorKind::Config, TEXTVIEW("Socket request channel is not registered"));
 	const auto Encoder = Outbox->GetEncoder(RequestChannel);
 	if (!Encoder.Codec) return Refuse(EVaRestErrorKind::Config, TEXTVIEW("Socket codec is unavailable"));
-	if (Options.PreparedId.IsSet() && (Options.PreparedEpoch != Encoder.Epoch || Options.PreparedEncoderRevision != Encoder.EncoderRevision
-		|| Options.PreparedQueueEpoch != Encoder.QueueEpoch))
-		return Refuse(EVaRestErrorKind::Canceled, TEXTVIEW("The request encoder or queue changed after payload preparation"));
 	auto Row = MakeShared<FSocketJsonPending>();
-	if (Options.PreparedId.IsSet()) Row->Id = Options.PreparedId.GetValue();
-	else
 	{
 		const int64 Number = ++NextRequestId;
 		Row->Id = CodecContext.Routing.IdFormat == EVaRestSocketIdFormat::Number ? FVaRestSocketId::Numeric(Number)

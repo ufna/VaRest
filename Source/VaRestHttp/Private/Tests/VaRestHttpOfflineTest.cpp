@@ -856,7 +856,7 @@ bool FVaRestOfflineInterleavingsTest::RunTest(const FString& Parameters)
         {TEXT("cache cancel"),EHold::Read,EAction::Cancel,EVaRestErrorKind::Canceled},
         {TEXT("cache deadline"),EHold::Read,EAction::Deadline,EVaRestErrorKind::Timeout},
         {TEXT("cache clear"),EHold::Read,EAction::Clear,EVaRestErrorKind::None},
-        {TEXT("cache account"),EHold::Read,EAction::Session,EVaRestErrorKind::None},
+        {TEXT("cache account"),EHold::Read,EAction::Session,EVaRestErrorKind::Auth},
         {TEXT("prepare cancel"),EHold::Prepare,EAction::Cancel,EVaRestErrorKind::Canceled},
         {TEXT("prepare deadline"),EHold::Prepare,EAction::Deadline,EVaRestErrorKind::Timeout},
         {TEXT("prepare account"),EHold::Prepare,EAction::Session,EVaRestErrorKind::Auth},
@@ -990,7 +990,7 @@ bool FVaRestOfflineInterleavingsTest::RunTest(const FString& Parameters)
             if (Row.Hold==EHold::Read)
             {
                 const bool bNew=Row.Action==EAction::Clear || Row.Action==EAction::Session;
-                TestEqual(TEXT("wire count relative to seed"),Rig.Fake->NumCalls(),bNew?2:1);
+                TestEqual(TEXT("wire count relative to seed"),Rig.Fake->NumCalls(),Row.Action==EAction::Clear?2:1);
                 ReadHooks.Reset();
                 if (bNew)
                 {

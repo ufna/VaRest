@@ -86,6 +86,17 @@ public:
     void ServeStale();
     bool CanContinue();
 private:
+    FCacheRevision MemoryRevision, DiskRevision;
+    bool Superseded() const
+    {
+        return (MemoryRevision && !*MemoryRevision) || (DiskRevision && !*DiskRevision);
+    }
+    void Publish(FCacheEntry& Value)
+    {
+        if (!Disk) return;
+        Disk->Revisions.Invalidate(Key);
+        Value.DiskRevision = Disk->Revisions.Watch(Key);
+    }
     bool bSettled=false;
     FVaRestExchangeRef Exchange;
     FVaRestStageNext Next;
@@ -147,12 +158,17 @@ void FCacheOperation::Start()
     bForceValidation=RequestRequiresCacheValidation(Ex.RequestHeaders)
         || (Ex.AuthMode!=EVaRestAuthMode::None && RequestRequiresCacheValidation(Ex.State->GetSessionData().Headers));
     auto Memory=Ex.State->GetMemoryCache().Find(Key);
+    MemoryRevision = Ex.State->GetMemoryCache().Revisions.Watch(Key);
+    if (Memory && Ex.CachePolicy.Mode == EVaRestCacheMode::MemoryAndDisk)
+    {
+        Disk = Ex.State->GetDiskCacheFor(*Ex.Config, Ex.CachePolicy.DiskBytes);
+        DiskRevision = Disk->Revisions.Watch(Key);
+    }
     if (Memory.IsValid()) { AfterLookup(MoveTemp(Memory),false); return; }
     if (Ex.CachePolicy.Mode!=EVaRestCacheMode::MemoryAndDisk) { AfterLookup(nullptr,false); return; }
     Ex.bCacheLookupPending=true;
     Wait=FPersistenceWait::Begin(Exchange,MoveTemp(Done));
     if (!Wait->IsPending()) return;
-    Disk=Ex.State->GetDiskCacheFor(*Ex.Config,Ex.CachePolicy.DiskBytes);
     FCacheReadDone Read=[Self=AsShared()](TSharedPtr<const FCacheEntry,ESPMode::ThreadSafe> Candidate)
 	{ Self->AfterLookup(MoveTemp(Candidate),true); };
 	if (!PrepareManagedCacheRead(Exchange,Read))
@@ -162,6 +178,8 @@ void FCacheOperation::Start()
 	}
 	const double Now=Ex.Config->Clock->Now();
 	if (IsManagedStopped(Exchange)) return;
+    Disk = Ex.State->GetDiskCacheFor(*Ex.Config, Ex.CachePolicy.DiskBytes);
+    DiskRevision = Disk->Revisions.Watch(Key);
     const bool bAccepted=Disk->Find(Key,Now,FDateTime::UtcNow(),MoveTemp(Read));
     if (!bAccepted)
     {
@@ -189,6 +207,21 @@ void FCacheOperation::OnResult(FVaRestAttemptOutcome&& Outcome)
     if (Ex.bCacheConditional) { VaryHeaders.Remove(TEXT("If-None-Match")); VaryHeaders.Remove(TEXT("If-Modified-Since")); }
     if (Ex.AuthMode!=EVaRestAuthMode::None)
         for (const auto& Header : Ex.State->GetSessionData().Headers) VaryHeaders.Set(Header.Key,Header.Value);
+    if (Superseded() && Outcome.Status != 200)
+    {
+        // A 304 validates the representation we actually asked about.
+        // Return that answer to its caller without resurrecting it in either cache.
+        if (Outcome.Status == 304 && !Outcome.IsTransportFailure() && Entry && Ex.bCacheConditional)
+        {
+            auto Answer = Entry->Answer();
+            Answer.EffectiveUrl = Ex.Url;
+            Answer.BytesUp = Outcome.BytesUp;
+            Answer.BytesDown = Outcome.BytesDown;
+            Complete(MoveTemp(Answer));
+        }
+        else Complete(MoveTemp(Outcome));
+        return;
+    }
     const auto Kind=ClassifyAttempt(Outcome).Kind;
     if ((Kind==EVaRestErrorKind::Connection || Kind==EVaRestErrorKind::Offline)
         && Entry.IsValid() && Ex.CachePolicy.bServeStaleOnError && !bForceValidation && Entry->Metadata.CanServeStale())
@@ -203,6 +236,8 @@ void FCacheOperation::OnResult(FVaRestAttemptOutcome&& Outcome)
         Updated.Headers=RetainedHeaders(Ex,Updated.Headers,Updated.Body.Num());
         KeepRetainedValidators(Updated);
         if (!CanContinue()) return;
+        if (Superseded()) { Complete(Entry->Answer()); return; }
+        Publish(Updated);
         Ex.State->GetMemoryCache().Remove(Key);
         if (Ex.CachePolicy.Mode==EVaRestCacheMode::MemoryAndDisk)
             Ex.State->GetDiskCacheFor(*Ex.Config,Ex.CachePolicy.DiskBytes)->Remove(Key);
@@ -230,12 +265,13 @@ void FCacheOperation::OnResult(FVaRestAttemptOutcome&& Outcome)
     {
         const auto Meta=ReadCacheMetadata(Outcome.Headers,Ex.CachePolicy.DefaultTtlSeconds,Ex.Config->Clock->Now(),FDateTime::UtcNow());
         if (Ex.Managed.IsValid() && !CanContinue()) return;
-        if (Meta.bNoStore)
+        if (Meta.bNoStore || !CacheHeadersEligible(VaryHeaders,Outcome.Headers))
         {
+            if (Disk) Disk->Revisions.Invalidate(Key);
             Ex.State->GetMemoryCache().Remove(Key);
             if (Ex.CachePolicy.Mode==EVaRestCacheMode::MemoryAndDisk) Ex.State->GetDiskCacheFor(*Ex.Config,Ex.CachePolicy.DiskBytes)->Remove(Key);
         }
-        else if (CacheHeadersEligible(VaryHeaders,Outcome.Headers))
+        else
         {
             FCacheEntry Stored;
             Stored.Key=Key; Stored.ContentType=Outcome.ContentType;
@@ -243,6 +279,7 @@ void FCacheOperation::OnResult(FVaRestAttemptOutcome&& Outcome)
             Stored.Headers=RetainedHeaders(Ex,Outcome.Headers,Stored.Body.Num());
             Stored.Metadata=Meta; KeepRetainedValidators(Stored);
             if (!CanContinue()) return;
+            Publish(Stored);
             Ex.State->GetMemoryCache().Put(Stored,Ex.CachePolicy.MemoryBytes);
             if (Ex.CachePolicy.Mode==EVaRestCacheMode::MemoryAndDisk)
             {
@@ -309,6 +346,7 @@ void FCacheOperation::AfterLookup(TSharedPtr<const FCacheEntry,ESPMode::ThreadSa
         Ex.bCacheIdentityChanged = true;
     }
     if (Ex.Managed.IsValid() && !CanContinue()) return;
+    if (Superseded() || (Candidate && Ex.Config->MaxResponseBytes > 0 && Candidate->Body.Num() > Ex.Config->MaxResponseBytes)) Candidate.Reset();
     Ex.bCacheLookupPending = false;
     if (Candidate.IsValid() && Ex.Handler.IsValid() && Ex.Handler->DecodesJson()
         && Ex.MaxJsonBytes>0 && Candidate->Body.Num()>Ex.MaxJsonBytes) Candidate.Reset();

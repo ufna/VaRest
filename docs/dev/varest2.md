@@ -1,95 +1,39 @@
-# VaRest 2.0 API guide
+# Native networking
 
-This guide describes the development source. Native compilation and runtime qualification are tracked in the [development passport](../passport/2026-11-04-varest2-development.md).
+See [WebRTC and browser transports](realtime.md) for optional peer data, WebTransport and the Wasm page contract.
 
-For a short manual Editor walkthrough and local example inputs, see [First look](first-look.md).
+## Ownership
 
-## JSON
+Create `FVaRestClient` on the game thread. Reuse it for requests to one service. A copy shares its session, concurrency limiter and configuration. Store one client per service in a subsystem or a game-owned service object.
 
-Use `VaRestJson` for `FVaRestJson` and struct conversion. A value holds its document alive. Copying a handle shares that document; `Clone()` creates an independent tree. Inserting a value from another document copies its contents. Missing/invalid values and JSON null are distinct.
+| Entry point | Lifetime and reachability |
+| --- | --- |
+| `UVaRestHub::Get(WorldContext)` | Game instance when available, otherwise the engine fallback. Check for null during startup and teardown. |
+| `Hub->MakeClient(BaseUrl)` | Every call creates a client retained until Hub teardown. Each client starts with separate reachability. |
+| `FVaRestClient::Make(BaseUrl)` | Standalone client with process scope 0 and shared default reachability. The caller manages its lifetime. |
+| `Client.GetConnectivity()` | Observe or signal this service. A successful connection can call `ReportOnline()` on the game thread. |
+| `Client.WithConnectivity(Group)` | Explicitly group services. The Hub's own group also drives its sockets and `OnConnectivityChanged`. |
 
-```cpp
-#include "VaRestJson.h"
+Use `Owner()` to suppress delivery after the recipient dies. Keep cancellation handles for pending requests. `OnComplete` receives the response, optional typed value and error. The default completion thread is the game thread. See [HTTP thread details](http-thread-completion.md) for the opt-in worker path.
 
-FVaRestJson User = FVaRestJson::Object();
-User.Set(TEXT("userId"), int64(42));
-User.Set(TEXT("name"), TEXT("Player"));
-FString Encoded = User.ToString();
-auto Parsed = FVaRestJson::Parse(FStringView(Encoded));
-if (Parsed.HasValue())
-{
-    const int64 UserId = Parsed.GetValue()[TEXT("userId")].AsInt64();
-}
-```
+Use `Hub->MakeClient(BaseUrl, Error)` for a diagnostic on startup refusal. Invalid storage paths block disk operations. Memory and network calls can still run. Keep one client per origin. Configure a same-origin HEAD endpoint with `WithHealthUrl` if requests should recover without an explicit online signal.
 
-Blueprint exposes **Parse Json**, **Make Json**, field/array operations, struct conversion and file helpers. Use conversion rules for aliases, naming and explicit field mappings. Cooked field names must come from supported rules/field maps rather than editor-only property metadata.
+## Retry and identity
 
-The explicit streaming UTF-8 typed decoder is opt-in; ordinary typed responses use DOM conversion. The nominal 10 MB fixture is actually 9,448,081 B. Its Linux LLM-off pilot measures DOM+walk at 93.61 ms and explicit SAX at 106.30 ms (0.881x), so the 1.5x condition for changing the production default is not met. This is a default-switch condition, not a release minimum. Measurements and retained-memory limits are in the [development passport](../passport/2026-11-04-varest2-development.md). Reflected results use the game-thread path; reflected worker/cooked-worker modes remain disabled.
+A successful `QueueWhenOffline` admission calls only `OnQueued`. Observe the replay separately on `OnQueuedResult`. See the [game integration guide](using-varest.md) for identity restoration and the asynchronous pause result. Worker callbacks selected by `OnHttpThread` must be safe to run on a worker and release on either the worker or the game thread.
 
-## HTTP and API assets
+Mark protected requests with `RequireAuth()` to fail before transport if the service lacks an auth provider. `SetSession` and `SetBearerToken` return false on invalid input and do not install a provider. Set `bSameIdentity` only for verified token rotation. A changed login invalidates outstanding authenticated deliveries and retries.
 
-Add `VaRestHttp`. Use `FVaRestClient::Make()` for a native process-scoped client, or obtain an API/default client from `UVaRestHub::Get(WorldContextObject)`. A real GameInstance gets its own Hub and scope. Editor utilities use the engine Hub; scope 0 alone does not provide GameInstance isolation.
+The HTTP pipeline runs offline admission, cache, retry, authentication, limiter, per-attempt stages and transport. Reads can retry under a bounded policy. A 401 can trigger a single replay after credential refresh for GET, HEAD, OPTIONS, PUT, DELETE and explicitly idempotent operations. A plain POST returns its 401 to the caller. A proactive refresh before the first send is separate.
 
-The native builder supports typed `Get`, `Post` and `Request`, bodies/headers, callbacks and a cancellation handle. Call `Send()` once on the completed builder. Normal completions reach the game thread asynchronously. Blueprint requests expose result and error pins; non-2xx HTTP status follows the error path.
+`NoRetry()` preserves the total deadline and disables both VaRest retries and replay after 401. Use `Deadline(5.f)` to override the total budget, or `Deadline(0.f)` to remove it. Use `Retry(FVaRestRetryPolicy::Disabled())` to allow eligible auth replay alone. Lower-level transport behavior can also affect the number of wire sends.
 
-Configure endpoints, environments, policy, rules and socket entries in a `UVaRestApi` asset. Use **Call Endpoint** or its API client. Asset client configuration and callback/UObject ownership belong to the game thread. Cancel/retire owned operations during teardown and release strong native client aliases before HTTP module Stop.
+Use `Idempotent()` for writes only when the server enforces deduplication. VaRest preserves an explicit `Idempotency-Key` or creates one for a logical send. Reuse an application operation key across distinct sends if they represent the same business action. See [cache and offline replay](cache-offline.md) for persistence and account separation.
 
-The pipeline combines custom outer stages with offline handling, cache, retries, auth gating, the attempt limiter, auth application, custom per-attempt stages, logging and transport. [Cache/offline documentation](cache-offline.md) covers freshness, identity scopes, queue admission, cancellation and asynchronous Flush. Durable queue admission is a queued result, not a fabricated HTTP success.
+## Long-lived connections
 
-## WebSocket
+For WebSocket link `VaRestWebSocket` and include `VaRestSocketHub.h`. Create a named socket with `UVaRestSocketHub::Get(WorldContext)->Make(Name, Url)` after checking the Hub. Keep the handle, register `OnReady` and `OnDisconnected`, then call `Connect()`. Use `Find(Name)` for a previously registered socket. `WithClient(Api)` binds session changes. Close it before discarding the owning service.
 
-The ordinary cooked Linux Shipping example now uses the public `SocketComponent` and default client: actual text echo, local Close notification, an independent peer close/EOF record and an unforced game exit. See [the real screenshot and launch commands](first-look.md#публичный-websocket-в-обычной-shipping-игре). Linux x64's current transport uses the plugin-contained private namespaced LWS3 copy; this does not require Engine source changes.
+For Socket.IO link `VaRestSocketIO` and include `VaRestSioSocket.h`. Use `FVaRestSio::Make(WorldContext, Name, Url)`, bind namespace handlers, then connect. Both protocols have native callbacks. Translate those callbacks to game-specific events in the game if needed.
 
-`Close()` immediately changes the high-level socket to Disconnected and reports a local `By=Client` notification. Its default `bWasClean=false` does not report the detached handshake result; the server's later close reply is not delivered by a second public callback. Do not treat that immediate notification as a wire acknowledgement. Transport-level terminal events have their own close classification.
-
-Add `VaRestWebSocket`. VaRest uses its own client transport and does not depend on Unreal's `WebSockets` module.
-
-Use **Make Socket** for an ad hoc connection or **Get Socket** for an API entry. Check the error, bind lifecycle/message/error delegates, then **Connect**. Open transport and application readiness are separate states. Configure routing and `ReadyWhen` if a welcome or authentication message must precede ready sends.
-
-Use text, bytes, JSON or struct sends, routed Emit, and request/reply nodes as appropriate. Check the send result: queue admission does not promise delivery. Reconnect, heartbeat, queue policy, limits and auth placement belong to configuration. Request/reply has its own cancellation/timeout. **Close**, **Stop Reconnecting** and **Reset Session** express different lifecycle decisions.
-
-Builds sharing libwebsockets with Unreal's WebSockets module can issue one warning when a nonempty query meets Verbose logging or an unobservable engine log level. This is a conservative signal: harmless query parameters can also trigger it. The message uses generic text without including connection parameters.
-
-Native entry points are `FVaRestSocket` and `UVaRestSocketHub`; `UVaRestSocketClient` is the Blueprint view. Retain subscription/cancellation state according to its owning game object. Runtime, route/platform and unresolved production resolver gates remain separate from this API inventory.
-
-## Socket.IO
-
-Add `VaRestSocketIO`. Use **Make Socket.IO** or **Get Socket.IO**, bind namespace connect/disconnect/event delegates, then connect. Socket.IO uses Engine.IO/Socket.IO framing over WebSocket; HTTP polling is outside this implementation.
-
-Namespaces share the underlying connection. An empty namespace argument selects the configured default. Use Emit and Emit With Ack, choosing argument mode deliberately. Positional arguments and binary attachments have distinct framing and limits. Use event argument/attachment accessors rather than treating the whole frame as ordinary JSON. Reply through the supplied acknowledgement value.
-
-API assets describe entries, namespace defaults and auth. Public namespace/session information shown in Inspector is scrubbed at capture. Recovery metadata is internal protocol state.
-
-The current Linux Editor reference run passes seven real cases against Socket.IO 4.8.4, Recovery against 4.5.4, Payload against 4.4.1 and UnsupportedV2 against 2.5.1. This plain-loopback ten-case result retains 24 warnings and zero errors; WSS, cooked Socket.IO and other platforms retain separate qualification scope.
-
-## OpenAPI import
-
-`VaRestOpenApi` is an Editor module. Import an OpenAPI JSON file through Content Browser, or use `UVaRestOpenApiLibrary::ImportFromFile` / `ImportFromUrl` from editor utilities. Choose an unused destination package such as `/Game/Backend/Api`.
-
-The preview controls operations and type policy. Review diagnostics and the apply plan before accepting changes. Import creates API/type/rule assets and marks packages dirty; interactive import does not silently save them. Unsupported YAML or Swagger input produces conversion diagnostics.
-
-Reimport compares source, previous generated state and local edits, preserving asset/member identities where supported. Resolve conflicts in the preview. Breaking edits and cleanup of removed declarations have separate actions; review referencers before deleting assets.
-
-URL import uses the editor engine Hub with controlled fetches and redirects. Personal fetch headers live in editor preferences rather than the generated API asset. Changing a recorded URL does not issue a request; reimport performs the fetch.
-
-The commandlet accepts these alternatives:
-
-```text
--run=VaRestOpenApi -Check=/Game/Backend/Api
--run=VaRestOpenApi -Reimport=/Game/Backend/Api
--run=VaRestOpenApi -Import=/absolute/path/openapi.json -Dest=/Game/Backend/Api
-```
-
-Check reports drift without modifying packages. Import/reimport can save changed packages in the commandlet workflow. Exit code 0 means success/no drift, 1 reports a failed operation, diagnostics or drift, and 2 reports invalid arguments.
-
-A finite Linux fixture now saves four packages through the public importer, retains imported rules and member identity through designer rename/enum-display edits, and verifies default conversion before explicit API load. Cold Editor and the archived Development Game produce the same 69-byte echo body and decode/reencode result. This qualifies the recorded imported-fixture route; URL, undo, broader merge/package behavior and release acceptance retain their separate scope. See the [passport](../passport/2026-11-04-varest2-development.md#saved-public-openapi-fixture-and-cooked-parity) for warnings and the earlier cook-preservation failure.
-
-## Existing projects
-
-The `VaRest` module retains serialized v1 class/function identities. Its Blueprint functions are deprecated and hidden from new-node searches. Convert one flow at a time and use explicit deep-copy bridges while old wrapper objects remain. See the [migration guide](../MIGRATION.md) for replacements and behavior differences.
-
-HTTP CONNECT proxy tunnels are unsupported. Native requests and Blueprint request actions refuse CONNECT in any letter case with nonretryable `Config`, before creating a transport attempt. API endpoint validation reports `Endpoint.UnsupportedVerb`; other valid custom method tokens remain supported.
-
-When the game replaces a refresh token while keeping the access token during an active refresh, VaRest invalidates the old answer immediately and starts one replacement refresh on a later game-thread task with the original provider. Parked requests and `RefreshAuth` callers wait for that replacement; rapid token edits coalesce to the latest token. Late success or rejection for the old token cannot replace or expire the current session.
-
-Cancellation returns a limiter grant held by a custom PerAttempt stage on a later game-thread task. If that stage has started a physical call, logical cancellation completes after the current call ends even when the stage still owns its outcome callback. Late stage answers share the original grant’s release claim and cannot free another request’s slot.
+[First operation](first-look.md) / [Diagnostics](inspector.md) / [Validation](host-project.md)

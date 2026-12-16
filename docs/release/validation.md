@@ -1,0 +1,96 @@
+# VaRest 2 development validation
+
+16 December 2026 / Linux x86-64 / local UE 5.9 editor libraries / 2.0.0-dev working tree
+
+## Release check on 16 December
+
+The full checkout run used the VaRest filter and a temporary Relay project linked to the local Linux editor libraries. The plugin and demo alone were compiled. An additional translation unit in the temporary Relay module included the public profile service header extracted from the packaged guide. This checks compilation with public module dependencies. Relay supplied the running game calls. Its standalone smoke also waited for a managed offline queue pause and verified the Flushed result. A separate Vulkan PIE walkthrough completed all eleven actions. After the full suite, only Inspector tab order, initial guidance and spacing changed in code. The resulting build passed all 33 Inspector tests. At 125% UI scale we repeated Profile, Retry and WebRTC and checked the floating and docked panels.
+
+The late-validator case runs two conditional reads. A new 200 or no-store response completes before the old 304. A second client with a cold memory cache then reads the same disk directory. An Inspector test presents 5,200 messages, checks that the latest one is visible and finds an old message outside the default window. A separate HAR test exports one peer with zero and one approved message IDs. These are short regression tests. The larger throughput figures below refer to an earlier run.
+
+The [production site](https://varest.ufna.dev/) serves the editor captures over HTTPS. Chromium checked all four views, the expanded Socket.IO image and suppression of the anonymous counter under privacy controls. The separate browser adapter check uses `node Tools/browser/test-adapter.cjs` for invalid options, overflow and terminal cleanup. Rows below for official interop, browser transport, source permutations, Python fixtures and alternate backends retain their earlier qualification results.
+
+The updated isolated Linux editor build ran 907 tests, followed by the separate Socket.IO interop suite and the 11 Relay checks. A second build from the staged Relay source also completed all 11 checks. The new private LWS 5.1.0 SDK passed direct and authenticated proxy WSS with dual-stack address fallback. The SDK was rebuilt independently with the same archive SHA-256. The Wasm probe links both scripts via the same em++ arguments as the UE module. A packaged UE Wasm game remains a separate build gate.
+
+## Results
+
+| Surface | Result | What was exercised |
+| --- | --- | --- |
+| Unreal Automation | 907 / 907 | HTTP 606, JSON 114, integration 83, WebSocket 59, Inspector 34, Socket.IO 9, WebRTC 1, Relay session boundary 1 |
+| Fast selection | 10 / 10 | Exact paths already included in the 907 |
+| Inspector selection | 34 / 34 | Included in the 907. The socket history test checks local cancellation, the WebRTC filter and DataChannel HAR entries without an HTTP upgrade. |
+| Source staging | 32 / 32 | All packaging flag combinations produced the expected module set, excluded test suites and refused an occupied destination. |
+| Python fixtures | 109 / 109 | HTTP 50, WebSocket 45, proxy 6, route proxy 8 |
+| Separate Socket.IO interop | 10 / 10 | Official peers over plain loopback. Seven cases on 4.8.4, recovery on 4.5.4, payload handling on 4.4.1 and **expected rejection** on 2.5.1 |
+| Relay | 11 / 11 | Callback-driven game checks with the local service. Also exercised the controls in a Vulkan game window on a private X display. |
+| Browser transports and HTTP policies | Passed | Standalone Wasm64 on a pthread, Emscripten 6.0.10 and Chromium at -O1 and -O3. Fetch, WebSocket, Socket.IO, WebRTC, WebTransport stream and datagram. Includes shared heap growth, cancellation, deadline, retry, public cache, IndexedDB across reload, isolation and rejected delivery. Verified nested binary events and acknowledgements in both directions with Socket.IO 4.8.4. |
+| AI report | Passed | 503 → 200 replay on a fake transport, baseline timing, secret exclusion and 10,000 attempts with bounded output. Included in the Inspector selection. |
+| Verse experiment | C++ passed | Relay session boundary and source staging passed. The local UE 5.9 tree lacks VerseCompilerCmd. The opt-in UE6 plugin requires VNI generation, Editor and Server checks. |
+| Native to browser | Passed | A separate temporary UE test sent five binary bytes through the real native peer and verified the echo from the website adapter in Chromium. Local file signaling only. Excluded from the 905. |
+| Website and standalone site HTML | Passed | Chromium at 320–1920 px. In-editor gallery, prompt copying, settings views, GitHub release links, reduced motion and keyboard navigation. |
+
+The site map and game pulses are illustrations. The game requests and DataChannel echoes use real transports. The public homepage presents in-editor captures. Browser echo testing remains in Tools/browser. The measurements include application scheduling. Relay ran both in a development checkout and as a separate test-free source package. Browser coverage is for the [standalone C++ probe](../../Tools/browser/README.md) and page script. Packaged Unreal Wasm, TURN, remote signaling and wide-area behavior remain open. No evidence here establishes packaged Development or Shipping support, platform parity, TLS interop with the Node peers or compatibility with UE6.
+
+## Editor onboarding pass
+
+The full source package was linked alongside RelayLab in a temporary UE 5.9 Linux project using the guarded method below. Project Settings → Plugins listed VaRest HTTP, WebSocket, Socket.IO, WebRTC and Inspector. Switching Capture Headers off and back on in the editor persisted bCaptureHeaders=False and True in the temporary project’s DefaultGame.ini. During Play in Editor we exercised retry, offline replay, WebSocket reconnect and WebRTC echo. The WebRTC filter showed both peers, opposite message directions and four payload bytes each way. The offerer reported a direct ICE path and RTT. The updated HTTP settings label and tooltip were checked in [Project Settings](json-naming.png). The site screenshots show the actual settings pages, the four scenarios and the Inspector timing, frame and WebRTC message views. Relay already opts in to VaRest in its project descriptor. This run does not qualify every project’s first compilation or a binary distribution.
+
+Chromium reported zero cumulative layout shift in the homepage check at 1366 × 768, both on a cold HTTP load with a delayed type stylesheet and when opening the standalone HTML. The check covered the menu, all twelve gallery choices, enlarged views, clipboard, the reduced-motion preference and widths from 320 to 1920 px. All three release links point to GitHub Releases. The website archive and standalone HTML exclude the two source packages. These results cover Chromium on this Linux workstation.
+
+## Desktop transport regression
+
+The UE libwebsockets 3.0 path lost frame boundaries on repeated pauses during a packed read. Three of the five wire pressure cases exposed the problem. The engine-library path now pauses the socket after the service pass and retains the unread tail in bounded per-connection storage. The existing private Linux parser still pauses inside the callback.
+
+A separate Linux x86-64 project selected UE’s library and excluded the Linux-only owner and private DNS hooks. All 123 WebSocket, Socket.IO and WebRTC checks passed in that configuration, including 65,536 ordered messages across 16 pauses, 48 consecutive single-message pauses and a 65,539-byte fragmented message. Relay completed 11 of 11. The Windows test peer also compiled to an x86-64 COFF object with MinGW using standalone type and include shims. That check covers only the fixture.
+
+## Native build method
+
+Used temporary projects with an unchanged engine and no build of the shared VaRestHost. Generated a fresh UnrealBuildTool `-WriteOutdatedActions` graph for each revised native input. Only the project plugin and demo actions were replayed. Inspected compile commands, response files, unity members, dependencies and outputs. The replay used Clang with the original PCH header as an ordinary include and debug information disabled. It wrote scratch object files, linked only plugin shared libraries against existing engine binaries, and supplied isolated editor module manifests. This exercises real loading, linking and gameplay. It is not a normal UBT end-to-end build, standalone non-unity qualification or a monolithic game link.
+
+The full checkout and staged Relay project were built separately. The default two-module consumer and official Socket.IO interop results were obtained in the previous native pass, before adding the optional browser and peer modules. In the minimal game the log confirmed loading VaRestJson and VaRestHttp, completing initialization and exiting with status zero. The Relay package passed the scripted launch through its own Python wrapper. Checking undefined VaRest symbols before launch caught two missing Inspector helpers left by the visual scripting removal. The real-peer runner exposed an empty interop filter after the old editor module was removed. Its native tests now live in VaRestSocketIO.
+
+The editor reported existing startup diagnostics including missing fx.GPUSimulationTextureSizeX/Y settings and unavailable ACL compression assets with optional engine plugins disabled. The automation log recorded `HomeScreen.EnableHomeScreen:0` from the forced device profile. This setting only addresses the editor Home Screen probe. Failure scenarios deliberately emit additional network diagnostics.
+
+For the review of library behavior and developer-facing contracts see the [independent audit](../dev/varest2-independent-review.ru.md). The [Inspector walkthrough](inspector-review.ru.md) covers the editor workflows.
+
+## Inspector under load
+
+A temporary generator in the isolated Relay project fed the trace API while the real Slate window was open on a private Vulkan display. Editor capture used the default 64 MiB history, 16 MiB pending queue and 5,000 frames per socket. The generator reused one 16 KiB binary buffer and alternated directions. Binary excerpts stayed off. This measures capture and presentation of synthetic events. There was no network transfer, signaling or codec work. The probe and timing hooks were removed before the regular build.
+
+| Input | Observation after draining |
+| --- | --- |
+| 500 editor ticks × 200 WebRTC messages | 50,000 each way, no queue drops. The last 5,000 remained, 95,000 rolled out, 13,481,600 bytes charged to the store. [Live view](inspector-load.png) |
+| HAR of the same peer | One entry, 5,000 DataChannel messages with empty data, IDs 95,001 through 100,000. The file reported both totals and 95,000 evictions. |
+| 20,000 HTTP start/completion pairs at 100 per tick | 3,089 records remained, including the last 200 OK. No queue drops. No intermediate dispatch events were generated. |
+| 4,096 HTTP pairs at 32 per tick, each with a 64 KiB request excerpt | 256 MiB submitted over time. 706 records with excerpts remained, including the latest 200 OK. No queue drops. |
+| 40,000 WebRTC messages in one tick | The queue reached 16,777,088 bytes. Capture counted 14,534 messages and dropped 25,466 events. [Overflow marker and counter](inspector-overflow.png). The next HTTP 200 and two messages appeared without a restart. Generating the burst itself took 74.7 ms on the game thread. |
+
+Clear separated the phases. After the last clear, history returned to its initial allocation of 6,005,760 bytes. The highest store charge was 67,108,672 bytes. These counters do not bound process memory or frame time. No refusal of an entire row or trace contract violation was counted at the checkpoints. This was a short single-machine run. Long sessions, multiple concurrent peers, opt-in binary capture at this rate and sustained traffic above the drain rate remain unmeasured.
+
+The original capture posted a second trace event even for a binary description with no bytes. After 90,000 generated messages that run already had 50,378 dropped **events**. Inlining the empty description removed the extra queue work. A separate slowdown remained as deleted slots accumulated in the retained-key lookup. Closing those gaps on removal restored short searches.
+
+With inline descriptions in both runs, ticks 200–549 had a median capture service time of 10.08 ms before index compaction and 0.24 ms after it. The respective p95 values were 12.99 and 0.33 ms. The final view-model refresh had a median of 1.04 ms and p95 of 3.24 ms in that window. Timers covered the service tick and model refresh separately, excluding rendering. Only durations over 0.01 ms were logged. These are local observations, with no FPS guarantee.
+
+For the updated capture views see [WebSocket](../../site/frames.png), [Socket.IO](../../site/socketio.png), [WebRTC](../../site/channel.png) and [HTTP](../../site/inspector.png). The editor and counters in these images are from a real PIE run of the eleven Relay actions.
+
+## Suite size and scope
+
+Against `e31d445`, C++ test sources fell from **206 files and 85,062 lines** to **156 files and 72,672 lines** across the native transition. Counted newline characters in .cpp, .h and .inl files below Source/VaRestTests or a Tests directory under Source. This includes the optional probes. The change removes 12,390 lines net, about 14.6%. The biggest suites are still HTTP and integration. Reducing the number of registered names alone would hide the cost of the same assertions.
+
+The default run retains behavior checks for cache freshness, queue persistence, refresh, request ownership and transport behavior. Historical raw engine libwebsockets probes are now conditional on the qualification target. Neither those probes nor benchmarks were run for this review. A source package excludes the independent test module and module-local test directories. The default runtime install contains HTTP and JSON with cache and queue.
+
+## Reproduction
+
+[Browser automation](../../Tools/browser/README.md), [dependency inventory](../dev/network-dependencies.md) and [the separate Verse experiment](../dev/verse-next.ru.md) have their own prerequisites. The legacy Socket.IO peers in the all-versions run below are isolated test dependencies. Omit `--server all` for current-only checks.
+
+See [host setup and fixture commands](../dev/host-project.md). Use a separately built development checkout for automation. The game archive excludes tests. Set VAREST_PROJECT and VAREST_ENGINE to match the editor you built. Choose an unused absolute directory for INTEROP_OUTPUT. The official peers require Node and npm.
+
+```sh
+Tools/run_tests.sh --no-build --json --smoke
+Tools/run_tests.sh --no-build --json VaRest
+Tools/run_interop.sh --no-build --server all \
+  --editor "$VAREST_ENGINE/Engine/Binaries/Linux/UnrealEditor-Cmd" \
+  --project "$VAREST_PROJECT" --output "$INTEROP_OUTPUT"
+```
+
+The runner rejects empty selections, incomplete or duplicated results, missing smoke cases and nonzero process or automation exit status. The reference runner independently checks expected names and peer completion. For the review, dependencies were installed with scripts disabled in scratch and supplied via `--no-install --modules-root`. See [Relay](../../Demo/README.md) for a separate game pass.

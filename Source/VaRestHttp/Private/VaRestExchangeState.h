@@ -32,8 +32,6 @@ namespace VaRest::Http
 	 * and ResponseFile are that dispatch's own (the probe is made per FVaRestTransportRequest), so a stale end is stamped
 	 * with its own transport times and deletes its own SaveTo file.
 	 */
-	class FDynamicFileUse;
-	struct FDynamicFileCleanupData;
 	struct FDispatchTag
 	{
 		int32 Attempt = 0;
@@ -41,8 +39,6 @@ namespace VaRest::Http
 		uint32 Serial = 0;
 		TSharedPtr<FVaRestTransportProbe, ESPMode::ThreadSafe> Probe;
 		FString ResponseFile;
-		bool bDynamicFilePreowned=false;
-		TSharedPtr<FDynamicFileUse,ESPMode::ThreadSafe> DynamicFileUse;
 	};
 
 	/**
@@ -50,6 +46,16 @@ namespace VaRest::Http
 	 * a module outside VaRestHttp -- a game, a custom stage -- cannot name a field even by mistake; the exchange holds it by
 	 * TUniquePtr, never null between its constructor and its destructor. Reach it with Internals().
 	 */
+	// Only this counter crosses to a delivery worker. No UObject, client or
+	// credential is kept alive to check the login that admitted a request.
+	struct FRequestLogin
+	{
+		TSharedPtr<std::atomic<uint64>, ESPMode::ThreadSafe> Current;
+		uint64 AtSend = 0;
+		bool Changed() const { return Current && Current->load(std::memory_order_acquire) != AtSend; }
+		void CheckDelivery(FFinish& Finish) const;
+	};
+
 	struct FExchangeState
 	{
 		/** Any thread; FVaRestExchange::IsCancelRequested() reads the same flag */
@@ -97,8 +103,6 @@ namespace VaRest::Http
 		bool bHasOwner = false;
 		const char* SourceFile = "";
 		uint32 SourceLine = 0;
-		/** Send ran on the game thread, so Enter runs inside it and the Blueprint stack is the caller's (IN-15) */
-		bool bSentOnGameThread = false;
 		FVaRestTraceInitiator Initiator;
 		/** Spec 4.8: the sender's LLM tags, under which the callbacks run (FLlmSenderTags) */
 		FLlmSenderTags SenderTags;
@@ -135,8 +139,7 @@ namespace VaRest::Http
 		FVaRestHeaders RequestHeaders;
 		float Timeout = 0.f;
 		float ActivityTimeout = 0.f;
-		int64 MaxJsonBytes = 0;
-		int64 MaxDynamicInputBytes = 0;
+		int64 MaxJsonBytes = 0, BodyLimit = 0;
 		FVaRestJsonConvertOptions DecodeOptions;
 		EVaRestLogLevel LogLevel = EVaRestLogLevel::Basic;
 		double StartedAt = 0.0;
@@ -148,10 +151,6 @@ namespace VaRest::Http
 		double LimiterWait = 0.0;
 		FVaRestHeaders AttemptHeaders;
 		FString TempFile;
-		/** Stable marker survives cleanup/weak expiry; Ex never strongly owns a native file-use token. */
-		FString DynamicPreownedFile;
-		uint32 DynamicFileSerial=0;
-		TWeakPtr<FDynamicFileCleanupData,ESPMode::ThreadSafe> DynamicFileData;
 		/** Managed current file's EXISTING finalization permission after its physical callback returns; GTK parked only. */
 		FNativeLogicalTailLease FileCleanup;
 		TSharedPtr<IVaRestTransportCall, ESPMode::ThreadSafe> TransportCall;
@@ -173,6 +172,7 @@ namespace VaRest::Http
 		// Retry (Tasks 8-9), set by Resolve:
 		/** The request's Retry()/NoRetry(), from Send */
 		TOptional<FVaRestRetryPolicy> RetryOverride;
+		bool bNoRetry = false;
 		/** That, else the client's (WithRetry) */
 		FVaRestRetryPolicy RetryPolicy = FVaRestRetryPolicy::Disabled();
 		/** Spec 4.1: an enabled policy, and an idempotent verb or Idempotent() */
@@ -207,6 +207,7 @@ namespace VaRest::Http
 		TSharedPtr<const FVaRestEnvelope, ESPMode::ThreadSafe> Envelope;
 
 		// Auth (Tasks 14-17): AuthMode from Send, the rest per attempt (game thread)
+		FRequestLogin Login;
 		EVaRestAuthMode AuthMode = EVaRestAuthMode::Required;
 		/** The refresh request itself (plan decision 23): the gate (Task 17), AuthApply and the limiter pass it through */
 		bool bIsAuthRefresh = false;
@@ -282,7 +283,6 @@ namespace VaRest::Http
 		 * (Task 8 review minor 1).
 		 */
 		bool bCompletionQueued = false;
-		bool bLaterFramePending = false, bLaterFrameReady = false, bDynamicFinalizing = false;
 		/**
 		 * Inside Enter or Cancel() on this exchange: Complete defers the callbacks (decision 3). The scope is taken in Enter, so
 		 * a game-thread Send() is covered, and so is the Enter task of a request sent from another thread (one extra hop).

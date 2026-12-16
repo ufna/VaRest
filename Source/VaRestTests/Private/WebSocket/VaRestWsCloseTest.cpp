@@ -108,7 +108,7 @@ bool FVaRestWsClosePeerOddTest::RunTest(const FString& Parameters)
 		// Plan decision 23: LWS 3.0 rewrites 1012 to 1002 before VaRest sees it [close.rewritten_codes]; pinned for W2 (VaRest-diy)
 		const TUniquePtr<FEvents> Restart = UntilServerEnds(*Transport, Request(Scheme, TEXT("/ws/close/1012?key=") + NewKey()));
 		const FVaRestSocketEvent* RestartEnd = Closed(*Restart);
-		TestTrue(FString::Printf(TEXT("%s: a server's 1012 arrives as 1002 on LWS 3.0 (%s)"), Scheme.Name, *Restart->Describe()), RestartEnd && RestartEnd->End.Code == 1002);
+		TestTrue(FString::Printf(TEXT("%s: server restart close code matches the backend (%s)"), Scheme.Name, *Restart->Describe()), RestartEnd && RestartEnd->End.Code == (VaRest::WebSocket::Testing::UsesLws5() ? 1012 : 1002));
 		// close.reason_utf8_bytes: "пока ✓", percent-encoded into the query
 		const FString Bye = TEXT("пока ✓");
 		// Unicode, not Utf8: VaRest::WsTest::Utf8 is a function the using-directive brings in (C4459, review spec M-10)

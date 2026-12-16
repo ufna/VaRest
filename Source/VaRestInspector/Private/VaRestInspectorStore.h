@@ -411,7 +411,7 @@ private:
 	bool ApplySocketAttempt(FRow& Row,FPacket& Packet);
 	void UpdateSocketDeadline(FRow& Row);
 	static void VisitSocketAttempts(const void*,TFunctionRef<void(const FVaRestInspectorSocketAttemptView&)>);
-	static void VisitSocketFrames(const void*,TFunctionRef<void(const FVaRestInspectorSocketFrameView&)>);
+	static void VisitSocketFrames(const void*,TFunctionRef<void(const FVaRestInspectorSocketFrameView&)>,bool);
 	static void VisitSocketChannels(const void*,TFunctionRef<void(const FVaRestInspectorPacketView&)>);
 	int32 PrepareSocketChannel(FRow&,FStringView,bool& Replaced);
 	void ArchiveSocketChannel(FRow&,uint64 Serial,FStorePacketPtr& Owner);
@@ -459,6 +459,7 @@ private:
 	bool IsKeyRetained(const FRowKey& Key) const;
 	bool IsKeyCleared(const FRowKey& Key) const;
 	void ForgetRetainedKey(const FRowKey& Key);
+	void EraseRetainedLookup(int32 Index);
 	void RetainKey(const FRowKey& Key,const FStatsCaptureState* Stats=nullptr,bool Cleared=false,uint64 Scope=0,bool ContextKnown=false);
 	void RetainRemovedId(const FRow& Row,bool Cleared=false);
 	void ResetRetainedIds();

@@ -84,6 +84,7 @@ namespace VaRest::WebSocket::Testing
 
 	/** Compiled backend identity, using the same guard as the real context's numeric-only policy; no IO or user override. */
 	VARESTWEBSOCKET_API bool UsesPrivateNumericRoute();
+	VARESTWEBSOCKET_API bool UsesLws5();
 
 	/** Any thread: this module's wss attempts that LWS has neither established nor destroyed, across every transport (review conc I-3) */
 	VARESTWEBSOCKET_API int32 GetTlsHandshakesInFlight();

@@ -1,0 +1,17 @@
+{
+    "FileVersion": 3,
+    "Version": 1,
+    "VersionName": "probe",
+    "FriendlyName": "VaRest Verse Lab",
+    "Description": "Local Relay experiment for a UE6 source project with VNI.",
+    "EnabledByDefault": false,
+    "IsExperimentalVersion": true,
+    "CanContainVerse": true,
+    "Modules": [{"Name": "VaRestVerseLab", "Type": "Runtime", "LoadingPhase": "Default"}],
+    "Plugins": [
+        {"Name": "VaRest", "Enabled": true},
+        {"Name": "Verse", "Enabled": true},
+        {"Name": "VerseSimulation", "Enabled": true},
+        {"Name": "Solaris", "Enabled": true}
+    ]
+}

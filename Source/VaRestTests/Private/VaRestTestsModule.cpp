@@ -2,6 +2,7 @@
 
 #include "Modules/ModuleManager.h"
 
+#if VAREST_WITH_LWS_PROBES
 namespace VaRest::LwsProbe
 {
 	/**
@@ -22,3 +23,6 @@ public:
 };
 
 IMPLEMENT_MODULE(FVaRestTestsModule, VaRestTests);
+#else
+IMPLEMENT_MODULE(FDefaultModuleImpl, VaRestTests);
+#endif

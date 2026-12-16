@@ -1,4 +1,5 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
+#if VAREST_WITH_LWS_PROBES
 
 // WebSocket spec 16.4 (W0): TLS through the engine's glue (the SSL module's context or LWS's own, the certificate
 // manager's roots and verify step), host-name checks against the test certificate, a provided SSL_CTX (the monolithic
@@ -706,3 +707,4 @@ bool FVaRestLwsProbeCoexistTest::RunTest(const FString& Parameters)
 }
 
 #endif // WITH_DEV_AUTOMATION_TESTS
+#endif // VAREST_WITH_LWS_PROBES

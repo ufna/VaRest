@@ -194,10 +194,10 @@ void VisitSnapshotSocketChannels(const void* Source,TFunctionRef<void(const FVaR
  const auto& Copy=*static_cast<const FSnapshotRowCopy*>(Source);
  for (auto* Node=Copy.SocketChannels;Node;Node=Node->Next) Visitor(PacketView(Node->Packet));
 }
-void VisitSnapshotSocketFrames(const void* Source,TFunctionRef<void(const FVaRestInspectorSocketFrameView&)> Visitor)
+void VisitSnapshotSocketFrames(const void* Source,TFunctionRef<void(const FVaRestInspectorSocketFrameView&)> Visitor,bool bNewestFirst)
 {
  const auto& Copy=*static_cast<const FSnapshotRowCopy*>(Source);
- for (auto* Node=Copy.SocketFrames;Node;Node=Node->Next)
+ for (auto* Node=bNewestFirst ? Copy.SocketFramesTail : Copy.SocketFrames;Node;Node=bNewestFirst ? Node->Previous : Node->Next)
  {
   FVaRestInspectorSocketFrameView V; V.FrameId=Node->Id; V.AttemptId=Node->Attempt; V.ExcerptState=Node->State; V.Metadata=PacketView(Node->Metadata);
   if (Node->Excerpt.bPresent) V.Excerpt=PacketView(Node->Excerpt); else if (Node->State!=EVaRestInspectorDetailState::Pending) V.Excerpt=V.Metadata;
@@ -491,6 +491,7 @@ bool FSnapshotBuilder::ConstructSocketFrame(FSnapshotRowCopy& Copy,const FVaRest
  void* Memory=AllocateChild(sizeof(FSnapshotSocketFrame),alignof(FSnapshotSocketFrame),ESnapshotAllocationKind::SocketFrame); if (!Memory) return false;
  auto* Node=new(Memory) FSnapshotSocketFrame(); SetConstructed(Memory,1); Node->Id=V.FrameId; Node->Attempt=V.AttemptId; Node->State=V.ExcerptState;
  if (!ConstructPacket(V.Metadata,Inline,Node->Metadata) || (Late.Fixed && !ConstructPacket(Late,LateOwner,Node->Excerpt))) return false;
+ Node->Previous=Copy.SocketFramesTail;
  if (Copy.SocketFramesTail) Copy.SocketFramesTail->Next=Node; else Copy.SocketFrames=Node; Copy.SocketFramesTail=Node; return true;
 }
 bool FSnapshotBuilder::FinishMeasurement()

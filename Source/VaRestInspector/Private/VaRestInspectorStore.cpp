@@ -456,7 +456,15 @@ public:
   }
   return Charge;
  }
- FSocketFrameSlot* Add(TRefCountPtr<FBudgetAccount> Account,int32 DesiredCapacity)
+ bool Contains(uint64 Id) const
+ {
+  // IDs normally increase. A worker can deliver an older frame after a newer one,
+  // so only IDs above the high-water mark are guaranteed to be new.
+  if (Id>HighestId) return false;
+  for (int32 I=Count-1;I>=0;--I) if (At(I).Id==Id) return true;
+  return false;
+ }
+ FSocketFrameSlot* Add(TRefCountPtr<FBudgetAccount> Account,int32 DesiredCapacity,uint64 Id)
  {
   if (!Account || !Account->Lifetime) return nullptr;
   auto& Allocator=Account->Lifetime->Allocator;
@@ -478,7 +486,8 @@ public:
    void* Memory=Allocator.AllocateReserved(sizeof(FSocketFrameChunk),alignof(FSocketFrameChunk),Bound.GetValue()); if (!Memory) return nullptr;
    Chunk=new(Memory) FSocketFrameChunk(); Chunk->Credit=MoveTemp(Credit.GetValue());
   }
-  auto& Slot=Chunk->Slots[Next%64]; check(Slot.Id==0 && !Slot.Metadata && !Slot.Excerpt); ++Count; return &Slot;
+  auto& Slot=Chunk->Slots[Next%64]; check(Slot.Id==0 && !Slot.Metadata && !Slot.Excerpt);
+  Slot.Id=Id; HighestId=FMath::Max(HighestId,Id); ++Count; return &Slot;
  }
  void Pop()
  {
@@ -499,10 +508,11 @@ public:
   {
    auto Credit=MoveTemp(Chunk->Credit); Chunk->~FSocketFrameChunk(); Allocator.Free(Chunk); Credit.Reset();
   }
-  Allocator.Free(Directory); Directory=nullptr; Capacity=Chunks=Head=Count=0; DirectoryCredit.Reset();
+  Allocator.Free(Directory); Directory=nullptr; Capacity=Chunks=Head=Count=0; HighestId=0; DirectoryCredit.Reset();
  }
 private:
  FStoreCredit DirectoryCredit;
+ uint64 HighestId=0;
  FSocketFrameChunk** Directory=nullptr;
  int32 Capacity=0,Chunks=0,Head=0,Count=0;
 };
@@ -1660,7 +1670,7 @@ void FStore::ApplyScope(uint64 Id,bool Open,FStringView Label,bool Omitted,int32
  if (!Label.IsEmpty() && Label.GetData() && Label.Len()>0)
  {
   TCHAR Prefix[64]{};
-  const int32 PrefixLen=PIEInstance==INDEX_NONE ? 0 : FCString::Snprintf(Prefix,UE_ARRAY_COUNT(Prefix),TEXT("PIE %llu · "),Entry->Session);
+  const int32 PrefixLen=PIEInstance==INDEX_NONE ? 0 : FCString::Snprintf(Prefix,UE_ARRAY_COUNT(Prefix),TEXT("PIE %llu / "),Entry->Session);
   Entry->Chars=int32(FMath::Min<int64>(128,int64(PrefixLen)+Label.Len()));
   const int32 P=FMath::Min(Entry->Chars,PrefixLen);
   if (P) FMemory::Memcpy(Entry->Label,Prefix,P*sizeof(TCHAR));
@@ -2833,6 +2843,29 @@ bool FStore::IsKeyCleared(const FRowKey& Key) const
  }
  return false;
 }
+// Ring eviction is steady-state work on a busy socket. Leaving deleted slots
+// eventually removes every empty bucket and turns misses into full-table scans.
+// Shift entries whose circular probe path crosses the hole, fixing back-links.
+void FStore::EraseRetainedLookup(int32 Index)
+{
+	const uint32 Mask = uint32(Storage->RetainedLookupCapacity - 1);
+	uint32 Hole = uint32(Index);
+	for (uint32 Scan = (Hole + 1) & Mask; ; Scan = (Scan + 1) & Mask)
+	{
+		const auto& Entry = Storage->RetainedLookup[int32(Scan)];
+		if (Entry.State == FStorage::EIndexState::Empty)
+			break;
+		check(Entry.State == FStorage::EIndexState::Occupied);
+		const uint32 Home = HashRowKey(FRowKey(Entry.Kind, Entry.RequestId)) & Mask;
+		if (((Hole - Home) & Mask) < ((Scan - Home) & Mask))
+		{
+			Storage->RetainedLookup[int32(Hole)] = Entry;
+			Storage->RetainedIds[Entry.RingSlot].LookupSlot = int32(Hole);
+			Hole = Scan;
+		}
+	}
+	Storage->RetainedLookup[int32(Hole)] = {};
+}
 void FStore::ForgetRetainedKey(const FRowKey& Key)
 {
  if (!Storage || !Key.Id || Storage->RetainedLookupCapacity<=0) return;
@@ -2843,7 +2876,7 @@ void FStore::ForgetRetainedKey(const FRowKey& Key)
   if (Entry.State==FStorage::EIndexState::Occupied && Entry.RequestId==Key.Id && Entry.Kind==Key.Kind)
   {
    if (Entry.RingSlot>=0 && Entry.RingSlot<Storage->RetainedCapacity) Storage->RetainedIds[Entry.RingSlot]={};
-   Entry={}; Entry.State=FStorage::EIndexState::Deleted; return;
+   EraseRetainedLookup(int32((Start+Offset)&Mask)); return;
   }
  }
 }
@@ -2896,7 +2929,7 @@ void FStore::RetainKey(const FRowKey& Key,const FStatsCaptureState* Stats,bool C
 			check(OldLookup >= 0 && OldLookup < Storage->RetainedLookupCapacity);
 			auto& OldEntry = Storage->RetainedLookup[OldLookup];
 			check(OldEntry.State == FStorage::EIndexState::Occupied && OldEntry.RequestId == Retained.RequestId && OldEntry.Kind == Retained.Kind && OldEntry.RingSlot == RingSlot);
-			OldEntry.State = FStorage::EIndexState::Deleted; OldEntry.RequestId = 0; OldEntry.RingSlot = INDEX_NONE;
+			EraseRetainedLookup(OldLookup);
 		}
 		Storage->RetainedHead = (Storage->RetainedHead + 1) % Storage->RetainedCapacity;
 	}
@@ -2911,25 +2944,11 @@ void FStore::RetainKey(const FRowKey& Key,const FStatsCaptureState* Stats,bool C
 	for (uint32 Offset = 0; Offset <= Mask; ++Offset)
 	{
 		const int32 Candidate = int32((Start + Offset) & Mask);
-		auto& Entry = Storage->RetainedLookup[Candidate];
-		if (Entry.State == FStorage::EIndexState::Occupied)
+		if (Storage->RetainedLookup[Candidate].State == FStorage::EIndexState::Empty)
 		{
-			if (Entry.RequestId == RequestId && Entry.Kind == Key.Kind)
-			{
-				LookupSlot = Candidate;
-				break;
-			}
-			continue;
-		}
-		if (Entry.State == FStorage::EIndexState::Deleted)
-		{
-			if (LookupSlot == INDEX_NONE)
-				LookupSlot = Candidate;
-			continue;
-		}
-		if (LookupSlot == INDEX_NONE)
 			LookupSlot = Candidate;
-		break;
+			break;
+		}
 	}
 	check(LookupSlot != INDEX_NONE);
 	auto& Lookup = Storage->RetainedLookup[LookupSlot];

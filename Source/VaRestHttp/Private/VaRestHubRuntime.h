@@ -3,35 +3,45 @@
 #pragma once
 
 #include "VaRestClientState.h"
-#include "VaRestDynamicBudget.h"
 #include "VaRestNativeScope.h"
 
 namespace VaRest::Http
 {
 /** GT owner of native host state. No strong UObject/World/GI/facade/wrapper reference can enter this object. */
-class FHubRuntime final : public TSharedFromThis<FHubRuntime,ESPMode::ThreadSafe>
+class FHubRuntime final : public TSharedFromThis<FHubRuntime, ESPMode::ThreadSafe>
 {
 public:
-	static TSharedPtr<FHubRuntime,ESPMode::ThreadSafe> CreateOnGT(FVaRestTraceScope Info,FString Profile,FString& Error);
+	static TSharedPtr<FHubRuntime, ESPMode::ThreadSafe> CreateOnGT(FVaRestTraceScope Info, FString Profile, FString& Error);
 	~FHubRuntime();
-	FVaRestClient CreateClientOnGT(FClientConfig&& Initial,FString& Error,TFunction<void(const FVaRestClient&)> BeforeCreated={});
-	bool SetStorageProfileOnGT(FString Profile,FString& Error);
+	FVaRestClient CreateClientOnGT(FClientConfig&& Initial, FString& Error);
+	bool SetStorageProfileOnGT(FString Profile, FString& Error);
 	void CloseAdmissionOnGT();
 	void RetireOnGT();
-	bool IsClosedOnGT() const { check(IsInGameThread()); return bClosed; }
+	bool IsClosedOnGT() const
+	{
+		check(IsInGameThread());
+		return bClosed;
+	}
 	uint64 ScopeId() const { return Scope->GetId(); }
-	const FString& StorageProfileOnGT() const { check(IsInGameThread()); return Profile; }
-	TSharedRef<FVaRestConnectivity,ESPMode::ThreadSafe> ConnectivityOnGT() const { check(IsInGameThread()); return Connectivity.ToSharedRef(); }
-	TSharedPtr<FVaRestDynamicBudget,ESPMode::ThreadSafe> DynamicBudgetOnGT() const { check(IsInGameThread()); return DynamicBudget; }
-	static bool ValidatePartition(FStringView Text,bool bAllowEmpty,FString& Error);
-	static bool QueueName(FStringView ApiPath,FStringView StorageProfile,FStringView Environment,FStringView Account,FString& Name,FString& Error);
+	const FString& StorageProfileOnGT() const
+	{
+		check(IsInGameThread());
+		return Profile;
+	}
+	TSharedRef<FVaRestConnectivity, ESPMode::ThreadSafe> ConnectivityOnGT() const
+	{
+		check(IsInGameThread());
+		return Connectivity.ToSharedRef();
+	}
+	static bool ValidatePartition(FStringView Text, bool bAllowEmpty, FString& Error);
+	static bool QueueName(FStringView Service, FStringView StorageProfile, FStringView Environment, FStringView Account, FString& Name, FString& Error);
+
 private:
-	TSharedPtr<FNativeScopeLifetime,ESPMode::ThreadSafe> Scope;
-	TSharedPtr<FVaRestConnectivity,ESPMode::ThreadSafe> Connectivity;
-	TSharedPtr<FVaRestDynamicBudget,ESPMode::ThreadSafe> DynamicBudget;
+	TSharedPtr<FNativeScopeLifetime, ESPMode::ThreadSafe> Scope;
+	TSharedPtr<FVaRestConnectivity, ESPMode::ThreadSafe> Connectivity;
 	TArray<FVaRestClient> Clients;
 	FString Profile;
-	bool bClosed=false,bRetired=false,bEverAdmitted=false;
-	uint32 Creating=0;
+	bool bClosed = false, bRetired = false, bEverAdmitted = false;
+	uint32 Creating = 0;
 };
-}
+} // namespace VaRest::Http

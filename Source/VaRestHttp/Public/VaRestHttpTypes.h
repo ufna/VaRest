@@ -8,7 +8,7 @@
 #include "VaRestHttpTypes.generated.h"
 
 /** Limiter queue order (spec 4.6): Highest first, FIFO within one priority. Strict: under steady higher-priority load a Low request can wait indefinitely. */
-UENUM(BlueprintType)
+UENUM()
 enum class EVaRestPriority : uint8
 {
 	Highest,
@@ -18,7 +18,7 @@ enum class EVaRestPriority : uint8
 };
 
 /** Spec 4.5 */
-UENUM(BlueprintType)
+UENUM()
 enum class EVaRestLogLevel : uint8
 {
 	None,
@@ -34,7 +34,7 @@ enum class EVaRestLogLevel : uint8
 };
 
 /** Spec 3.3 */
-UENUM(BlueprintType)
+UENUM()
 enum class EVaRestErrorKind : uint8
 {
 	/** No error */
@@ -59,10 +59,10 @@ enum class EVaRestErrorKind : uint8
 };
 
 /**
- * OpenAPI N9: how an array-valued query parameter is written (decision 34). Repeat: tag=a&tag=b; the others one pair,
- * the values joined before encoding: Csv "a,b", Ssv "a b", Pipes "a|b". A UENUM because M5's nodes take it.
+ * how an array-valued query parameter is written (decision 34). Repeat: tag=a&tag=b; the others one pair,
+ * the values joined before encoding: Csv "a,b", Ssv "a b", Pipes "a|b".
  */
-UENUM(BlueprintType)
+UENUM()
 enum class EVaRestQueryStyle : uint8
 {
 	Repeat,
@@ -149,32 +149,32 @@ private:
 	TArray<FPair> Pairs;
 };
 
-/** Spec 3.3. A USTRUCT because M5 hands it to Blueprints. */
-USTRUCT(BlueprintType)
+/** Spec 3.3. */
+USTRUCT()
 struct VARESTHTTP_API FVaRestError
 {
 	GENERATED_BODY()
 
-	UPROPERTY(BlueprintReadOnly, Category = "VaRest|Http")
+	UPROPERTY()
 	EVaRestErrorKind Kind = EVaRestErrorKind::None;
 
 	/** 0 when there was no response */
-	UPROPERTY(BlueprintReadOnly, Category = "VaRest|Http")
+	UPROPERTY()
 	int32 HttpStatus = 0;
 
 	/** From the envelope (M4) or the transport; may be empty */
-	UPROPERTY(BlueprintReadOnly, Category = "VaRest|Http")
+	UPROPERTY()
 	FString Code;
 
 	/** Human-readable; never empty for an error */
-	UPROPERTY(BlueprintReadOnly, Category = "VaRest|Http")
+	UPROPERTY()
 	FString Message;
 
 	/**
 	 * The parsed error body when it is JSON, else an invalid handle. For the envelope's errors (spec 3.4) it is the whole 2xx
 	 * body: the one whose predicate failed (Kind=Server), or the one a struct's data path was missing from (Kind=Decode).
 	 */
-	UPROPERTY(BlueprintReadOnly, Category = "VaRest|Http")
+	UPROPERTY()
 	FVaRestJson Body;
 
 	/**
@@ -183,14 +183,14 @@ struct VARESTHTTP_API FVaRestError
 	 * of a body refused for its size (over MaxJsonBytes) or its Content-Type before parsing; and the unparsed prefix of a
 	 * SaveTo() error body read back from its temp file when the whole body is over 4 KiB.
 	 */
-	UPROPERTY(BlueprintReadOnly, Category = "VaRest|Http")
+	UPROPERTY()
 	FString RawBody;
 
 	/** Decode errors: the JSON path of the value that did not fit ("items[3].level") */
-	UPROPERTY(BlueprintReadOnly, Category = "VaRest|Http")
+	UPROPERTY()
 	FString Path;
 
-	UPROPERTY(BlueprintReadOnly, Category = "VaRest|Http")
+	UPROPERTY()
 	int32 Attempts = 0;
 
 	/**
@@ -198,14 +198,14 @@ struct VARESTHTTP_API FVaRestError
 	 * 408/425/429/500/502/503/504 -- except a completion the transport dropped (TransportDropped) and a request past its
 	 * retry Deadline, which would only fail again
 	 */
-	UPROPERTY(BlueprintReadOnly, Category = "VaRest|Http")
+	UPROPERTY()
 	bool bRetryable = false;
 
-	UPROPERTY(BlueprintReadOnly, Category = "VaRest|Http")
+	UPROPERTY()
 	FName Tag;
 
 	/** The request URL, redacted */
-	UPROPERTY(BlueprintReadOnly, Category = "VaRest|Http")
+	UPROPERTY()
 	FString Url;
 
 	bool IsError() const { return Kind != EVaRestErrorKind::None; }

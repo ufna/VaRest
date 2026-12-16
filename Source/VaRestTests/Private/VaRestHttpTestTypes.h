@@ -37,3 +37,33 @@ struct FVaRestHttpTestProfile
 	UPROPERTY()
 	int32 Score = 7;
 };
+
+USTRUCT()
+struct FVaRestDemoProfile
+{
+	GENERATED_BODY()
+
+	UPROPERTY() FString DisplayName;
+	UPROPERTY() int32 Level = 0;
+	UPROPERTY() bool bOnline = false;
+};
+
+USTRUCT()
+struct FVaRestDemoCreateMatch
+{
+	GENERATED_BODY()
+
+	UPROPERTY() FString Map;
+	UPROPERTY() int32 MaxPlayers = 0;
+	UPROPERTY() bool bRanked = false;
+};
+
+USTRUCT()
+struct FVaRestDemoMatch
+{
+	GENERATED_BODY()
+
+	UPROPERTY() FString Id;
+	UPROPERTY() FString Status;
+	UPROPERTY() int32 Players = 0;
+};

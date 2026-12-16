@@ -13,7 +13,7 @@ public class VaRestHttp : ModuleRules
 			"Core",
 			"CoreUObject",
 
-			// PUBLIC: M5 API assets, subsystem hosts and Blueprint actions expose Engine runtime types.
+			// PUBLIC: Hub subsystems expose Engine runtime types.
 			"Engine",
 
 			// PUBLIC: FVaRestError carries an FVaRestJson; bodies and results are FVaRestJson and structs (FVaRestJsonConvert)
@@ -25,10 +25,9 @@ public class VaRestHttp : ModuleRules
 
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
-			// The default transport uses FHttpModule. The optional legacy adapter only forward-declares IHttpRequest,
-			// so ordinary VaRestHttp consumers do not need to include the engine HTTP headers.
+			// The default transport uses FHttpModule.
 			"HTTP",
-			"Projects", // version metadata, without depending on the legacy VaRest module
+			"Projects", // plugin version metadata
 		});
 	}
 }

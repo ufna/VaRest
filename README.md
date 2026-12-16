@@ -1,63 +1,64 @@
-# VaRest 2.0
+[![VaRest 2 / Networking for your game](docs/release/varest2.png)](https://varest.ufna.dev/)
 
-HTTP, JSON, WebSocket and Socket.IO for Unreal Engine, with C++ and Blueprint APIs.
+# VaRest 2 for Unreal Engine
 
-This branch is **2.0.0-dev**, targeting **Unreal Engine 5.8**. Linux Editor, selected packaged Development and Shipping Blueprint checks, and real Socket.IO reference interop have measured passes. Remaining platform and release qualification continue; see the [development passport](docs/passport/2026-11-04-varest2-development.md) for their scope and limits.
+**Networking since [June 22, 2014](https://github.com/ufna/VaRest/commit/3eeb49abe5d3b9cdbd33142638653a2ae5d17c5e).** More than twelve years of VaRest across thousands of Unreal projects, according to the author.
 
-## What is in 2.0
+[Setup](#enable-varest-in-unreal-editor) / [Play Relay](Demo/README.md) / [First request](docs/dev/first-look.md) / [Agent guide](docs/dev/using-varest.md) / [Network Inspector](docs/dev/inspector.md) / [Site](https://varest.ufna.dev/)
 
-- `FVaRestJson`: UTF-8 parsing, document-backed values, JSON writing and struct conversion with naming rules.
-- HTTP request builders and API assets: typed results, cancellation, retries, auth refresh, envelopes, caching and a durable offline queue.
-- GameInstance Hubs for game clients and sockets; an engine Hub for editor utilities.
-- VaRest's own WebSocket transport, routed messages, request/reply, heartbeat, reconnect and send queues.
-- Socket.IO namespaces, events, acknowledgements and binary attachments over WebSocket.
-- Network Inspector: HTTP attempts, socket frames, namespace state, statistics, redacted cURL and HAR export.
-- OpenAPI JSON import, generated types and endpoints, previews, reports and controlled reimport.
-- Deprecated 1.x Blueprint nodes retained for existing assets. New graphs use the 2.0 nodes.
+**AI-friendly C++ networking for Unreal Engine.** Give a coding agent a service description, example payloads or an API specification. The agent writes ordinary game code and verifies it against a local service. The game has no AI runtime dependency.
 
-## Current limits
+**2.0.0-dev is a breaking release.** Projects use C++ callbacks and typed data. The plugin has no Blueprint nodes or events, 1.x compatibility layer, schema importer or code generator. Any game-specific visual scripting bridge lives in the game. See the [Verse integration plan](docs/dev/verse-next.ru.md).
 
-- OpenAPI import accepts JSON. YAML and Swagger 2.0 input need conversion before import.
-- Socket.IO uses WebSocket transport; HTTP polling is not implemented. WebRTC is outside the 2.0 scope.
-- Reflected response conversion uses the game-thread path. Reflected worker/cooked-worker modes remain disabled pending transfer qualification.
-- The explicit streaming UTF-8 typed decoder remains opt-in. The nominal 10 MB pilot (9,448,081 B) misses the 1.5x default-switch condition; ordinary typed responses retain DOM conversion.
-- HTTP `CONNECT` requests are refused before transport.
+## Enable VaRest in Unreal Editor
 
-## Get started
+1. Look for **VaRest2-plugin-source.zip** under 2.x in [GitHub Releases](https://github.com/ufna/VaRest/releases). Extract **VaRest** into your project’s **Plugins** folder. The developer preview ships as source and requires a UE 5.9 C++ toolchain.
+2. Open **Edit → Plugins** in Unreal Editor. Find **VaRest**, enable it and allow Unreal to build the modules and restart when prompted.
+3. Open **Edit → Project Settings → Plugins**. Choose [VaRest HTTP](site/settings/http.png), [VaRest WebSocket](site/settings/websocket.png), [VaRest Socket.IO](site/settings/socketio.png) [VaRest WebRTC](site/settings/webrtc.png) or [VaRest Inspector](site/settings/inspector.png).
 
-1. Put this repository in your project's `Plugins/VaRest` directory and enable VaRest.
-2. Regenerate project files and build your Unreal Editor target with a compatible C++ toolchain.
-3. In Blueprint, use **Get Json** or **Send Request**, or create a `VaRestApi` asset and use **Call Endpoint**. Bind success, error and cancellation paths.
-4. Open **Tools → Debug → VaRest Network Inspector** to inspect captured traffic.
+Give your coding agent the [integration guide](docs/dev/using-varest.md) and a description of your service. The game owns each operation. The plugin handles transport and delivery. You can set project defaults directly in the editor.
 
-For C++, add the modules you use to your project's `Build.cs`: `VaRestJson`, `VaRestHttp`, `VaRestWebSocket`, or `VaRestSocketIO`. The legacy `VaRest` module is needed only by compatibility code.
+## Debug traffic in Unreal
+
+Choose **Tools → VaRest Network Inspector** and play. Compare HTTP attempts, inspect cache hits, follow offline writes through replay and browse [WebSocket frames](site/frames.png). Filter by Socket.IO to inspect events or [WebRTC](site/channel.png) to compare messages on both peers.
+
+Select a request or connection and open **AI** to compare it with a baseline, review the sanitized JSON and copy it to your assistant. Replay complete HTTP status sequences locally with the fake transport.
+
+[![VaRest Network Inspector inside Unreal Editor](site/inspector.png)](docs/dev/inspector.md)
+
+The [Relay demo](Demo/README.md) lives in `Demo/` alongside the plugin source. Run eleven experiments, from a failed request to an offline save or a [WebRTC exchange](site/peer.jpg). Start from a [2.x checkout](Demo/README.md#first-launch) or choose **VaRest2-Relay-source.zip** in a [2.x GitHub release](https://github.com/ufna/VaRest/releases). The sample archive includes the plugin and a local Python server. **VaRest2-plugin-source.zip** contains just the plugin. Your game needs no Python installation.
+
+[![Relay running in Unreal Engine](docs/release/relay.jpg)](Demo/README.md)
+
+## Platforms
+
+Windows, macOS and Linux share the same C++ networking API, five settings pages and built-in Network Inspector. Android and iOS use the native networking modules. The experimental Wasm module links Fetch, WebSocket, Socket.IO, WebRTC data channels and WebTransport. It includes retries, a public GET cache and an account-scoped IndexedDB queue.
+
+**PlayStation, Xbox and Nintendo Switch support is available on request.** Console ports include HTTP, typed JSON, retries and memory caching. Disk cache and offline replay need platform storage. WebSocket, Socket.IO and WebRTC data channels depend on the target SDK and available transports. The public source archive covers desktop, mobile and Web.
+
+See [DataChannels and browser setup](docs/dev/realtime.md) and [the browser check](Tools/browser/README.md). Relay experiment 11 connects two real WebRTC peers in one process.
+
+## First request
+
+Create and retain a client once per service on the game thread. The Hub belongs to the game instance. Here `this` is a live object in that world and `Api` is a member of type `FVaRestClient`.
 
 ```cpp
-#include "VaRestClient.h"
-#include "VaRestJson.h"
+#include "VaRestHub.h"
 
-// Configure and own the client on the game thread.
-FVaRestClient Client = FVaRestClient::Make(TEXTVIEW("https://api.example.test"));
-FVaRestRequestHandle Request = Client.Get<FVaRestJson>(TEXTVIEW("/profile"))
-    .OnSuccess([](const FVaRestJson& Profile) { /* consume the JSON */ })
-    .OnError([](const FVaRestError& Error) { /* handle the failure */ })
-    .Send();
+if (UVaRestHub* Hub = UVaRestHub::Get(this))
+{
+    Api = Hub->MakeClient(TEXT("https://api.example.com"));
+}
 ```
 
-Keep client state in a game-thread owner and release native client aliases before HTTP module shutdown. A GameInstance Hub supplies game-scoped clients; a standalone `Make()` client uses process scope 0.
+Start with [a typed profile request and a local match service](docs/dev/first-look.md). See [ownership, cancellation and connections](docs/dev/varest2.md), [cache and offline replay](docs/dev/cache-offline.md) and [the Network Inspector](docs/dev/inspector.md).
 
-## Guides
+## Development
 
-- [2.0 APIs, ownership, sockets and OpenAPI](docs/dev/varest2.md)
-- [Network Inspector](docs/dev/inspector.md)
-- [HTTP cache, offline queue and connectivity](docs/dev/cache-offline.md)
-- [Migrating existing 1.x projects](docs/MIGRATION.md)
-- [Development and qualification status](docs/passport/2026-11-04-varest2-development.md)
-- [Local development host](docs/dev/host-project.md)
+The checkout contains all modules and automation fixtures. Staged source packages omit the test module and module-local test suites. See [the development host and validation process](docs/dev/host-project.md). Pre-transition measurements and [the architecture review in Russian](docs/dev/varest2-ai-first-review.ru.md) describe earlier code. See the [Linux development results and remaining release limits](docs/release/validation.md). Packaged platform qualification is still open.
 
-The descriptor declares Win64, Mac, Linux, Android and iOS runtime modules. The live Inspector window is desktop-only; runtime capture and HAR export are separate from that UI. A descriptor entry does not establish a successful native build on each platform.
+Open the [static website](https://varest.ufna.dev/) locally in a browser.
 
 ## License
 
 See [LICENSE](LICENSE). Unreal and Unreal Engine are trademarks or registered trademarks of Epic Games, Inc.
-

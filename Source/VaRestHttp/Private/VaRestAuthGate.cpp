@@ -434,7 +434,8 @@ namespace VaRest::Http::AuthGatePrivate
 		// rule with no delay (VaRestRetry.cpp:102-107), which answers the last attempt's outcome; Timeout (Deadline) stays
 		// for a park the deadline cuts (ArmParkDeadline)
 		if (Ex.bFinished || Ex.bCompletionQueued || Ex.Phase != EVaRestExchangePhase::InChain || Run->Exchange->IsCancelRequested() || IsOwnerGone(Ex)
-			|| Run->bReplayed || Outcome.IsTransportFailure() || !Run->Auth->IsAuthFailure(Outcome.Status)
+			|| Ex.Login.Changed() || Ex.bNoRetry || Run->bReplayed || (!Ex.bIdempotent && !IsIdempotentVerb(Ex.Verb))
+			|| Outcome.IsTransportFailure() || !Run->Auth->IsAuthFailure(Outcome.Status)
 			|| (Ex.DeadlineAt > 0.0 && Ex.Config->Clock->Now() >= Ex.DeadlineAt))
 		{
 			Run->Answer(MoveTemp(Outcome));
@@ -488,6 +489,14 @@ namespace VaRest::Http::AuthGatePrivate
 	{
 		FExchangeState& Ex = Internals(*Run->Exchange);
 		FClientState& Client = *Ex.State;
+		if (Ex.Login.Changed())
+		{
+			FVaRestAttemptOutcome Refused;
+			Refused.Failure = EVaRestTransportFailure::Other;
+			Refused.FailureDetail = TEXT("SessionCleared");
+			Run->Answer(MoveTemp(Refused));
+			return;
+		}
 		const FVaRestSessionData& Session = Client.GetSessionData();
 		// Spec 4.2: a refresh in flight parks every request that starts meanwhile; a due expiry refreshes first ("proactively"),
 		// when a refresh can start at all (CanRefreshNow, M4a final review B5)

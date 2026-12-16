@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 #include "UObject/Object.h"
 #include "VaRestSioSocket.h"
+#include "VaRestClient.h"
 #include "VaRestSioStage.h"
 #include "VaRestSioState.generated.h"
 
@@ -45,6 +46,8 @@ public:
 	FVaRestSocketWeak Socket;
 	TWeakPtr<FVaRestSioStage> Stage;
 	FVaRestSioStageOptions Options;
+	FVaRestClientWeak BoundClient;
+	bool bUseClientSession = true;
 	FVaRestSioLimits Limits;
 	TSharedPtr<FVaRestSioCodec, ESPMode::ThreadSafe> Codec;
 	double AckTimeout = 10.0;
@@ -55,7 +58,6 @@ public:
 	VaRest::Sio::TObservers<void(const FVaRestError&, const FVaRestSioConnectError&)> AnyConnectError;
 	VaRest::Sio::TObservers<void(const FVaRestSioDisconnect&)> AnyDisconnect;
 	VaRest::Sio::TObservers<void(const FVaRestSocketMessage&)> AnyEvent;
-	TWeakObjectPtr<class UVaRestSioClient> BlueprintClient;
 	int32 CallbackCount = 0, DispatchDepth = 0;
 	bool bRetired = false;
 	void RetireOnGT();

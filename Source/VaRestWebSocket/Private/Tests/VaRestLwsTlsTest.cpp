@@ -446,7 +446,13 @@ namespace VaRest::WebSocket::Lws::VaRestLwsTlsTestPrivate
 				return Fail(TEXT("proxy CONNECT read"));
 			}
 			TArray<FString> Lines; FString(UTF8_TO_TCHAR(Header)).ParseIntoArrayLines(Lines);
-			if (Lines.IsEmpty() || Lines[0] != TEXT("CONNECT service.invalid:18443 HTTP/1.0") || Used < 4
+#if VAREST_LWS5
+			if (!Lines.Contains(TEXT("Host: service.invalid:18443"))) return Fail(TEXT("proxy Host authority"));
+			const TCHAR* ConnectLine = TEXT("CONNECT service.invalid:18443 HTTP/1.1");
+#else
+			const TCHAR* ConnectLine = TEXT("CONNECT service.invalid:18443 HTTP/1.0");
+#endif
+			if (Lines.IsEmpty() || Lines[0] != ConnectLine || Used < 4
 				|| FMemory::Memcmp(Header + Used - 4, "\r\n\r\n", 4) != 0) return Fail(TEXT("proxy original authority"));
 			int32 Auth = 0;
 			for (int32 I = 1; I < Lines.Num(); ++I)
@@ -708,6 +714,8 @@ bool FVaRestLwsNamedTlsRouteTest::RunTest(const FString& Parameters)
 		while (Transport.GetCounters()->LiveConnections.load() && FPlatformTime::Seconds() < Retire) FPlatformProcess::SleepNoStats(0.001f);
 		Peer.StopAndJoin();
 		TestTrue(FString::Printf(TEXT("the real peer completed (%s)"), *Peer.GetErrorAfterJoin()), Peer.GetErrorAfterJoin().IsEmpty());
+		if (!Opens) AddInfo(FString::Printf(TEXT("Route proxy=%d, candidates=%d, terminal=%d, detail=%s"), bProxy,
+			Transport.GetCounters()->PrivateNumericCandidates.load(), int(Terminal.End.Failure), *Terminal.End.Detail));
 		TestTrue(TEXT("strict hostname TLS and original Host survived numeric TCP routing"), Opens == 1 && Messages == 1 && bSent && bPayload && Terminals == 1
 			&& Peer.MatchedSni() && Peer.Upgraded() && Peer.EchoedText() && Peer.EchoedClose() && Terminal.End.Code == 1000 && Terminal.End.bWasClean);
 		TestEqual(TEXT("all actual WSIs retired under the same context"), Transport.GetCounters()->LiveConnections.load(), 0);

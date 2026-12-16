@@ -61,6 +61,7 @@ void SocketHistory(FCaptureFixture& F,uint64 Id)
    Emit(EVaRestTraceKind::SocketFrame,12.+double(I)*0.01,MoveTemp(Frame));
   }
   Attempt.Phase=EVaRestTraceSocketAttemptPhase::Closed; Attempt.Close.Code=1000; Attempt.Close.bClean=true;
+  if (A==20) Attempt.Close.ErrorKind=EVaRestErrorKind::Canceled;
   Emit(EVaRestTraceKind::SocketAttempt,double(A)*10+2,MoveTemp(Attempt));
  }
  FVaRestTraceSocketNote Channel; Channel.SocketId=Id; Channel.AttemptId=20; Channel.Kind=EVaRestTraceSocketNoteKind::Channel;
@@ -120,6 +121,7 @@ bool FVaRestInspectorFeatureExportTest::RunTest(const FString& Parameters)
   ++Sockets; FVaRestInspectorFilter Filter; Filter.SetText(TEXT("is:socket is:sio scope:77"));
   TestTrue(TEXT("shared filter matches actual socket protocol and scope"),Filter.Matches(R));
   Filter.SetText(TEXT("-is:socket")); TestFalse(TEXT("socket negation excludes actual socket"),Filter.Matches(R));
+  TestTrue(TEXT("explicit local close stays out of the error filter"),R.EndState==EVaRestInspectorEndState::Canceled);
   TestEqual(TEXT("retained frame cap"),R.SocketFramesRetained,3);
   TestEqual(TEXT("old frames evicted"),R.SocketFramesEvicted,uint64(2));
   TestEqual(TEXT("row cumulative bytes include evicted frames"),R.WireBytesDown,uint64(60));
@@ -185,6 +187,39 @@ bool FVaRestInspectorFeatureExportTest::RunTest(const FString& Parameters)
   }
  }
  TestEqual(TEXT("one orphan attempt"),Orphans,1); TestEqual(TEXT("only retained frames exported"),Messages,3);
+ // No HTTP upgrade or WebSocket opcodes on a native DataChannel.
+ FVaRestTraceSocket Peer; Peer.SocketId=FVaRestTrace::NewSocketId(); Peer.Protocol=TEXT("WebRTC"); Peer.Url=TEXT("webrtc://peer/7/varest");
+ FeatureTesting::Emit(EVaRestTraceKind::Socket,1.,Peer);
+ FVaRestTraceSocketAttempt Open; Open.SocketId=Peer.SocketId; Open.AttemptId=1; Open.Phase=EVaRestTraceSocketAttemptPhase::Open; Open.Protocol=TEXT("Offerer");
+ FeatureTesting::Emit(EVaRestTraceKind::SocketAttempt,2.,Open);
+ FVaRestTraceSocketFrame Packet; Packet.SocketId=Peer.SocketId; Packet.AttemptId=1; Packet.FrameId=FVaRestTrace::NewSocketFrameId(); Packet.Kind=EVaRestTraceSocketFrameKind::Binary; Packet.Bytes=4;
+ FeatureTesting::Emit(EVaRestTraceKind::SocketFrame,3.,MoveTemp(Packet)); F.DrainCapture();
+ FVaRestInspectorFilter Peers; Peers.SetText(TEXT("is:webrtc method:RTC"));
+ Inspector.ForEachRecord([&](const FVaRestInspectorRecordView& R)
+ {
+  TestTrue(TEXT("RTC filters match the peer"),Peers.Matches(R));
+  TestEqual(TEXT("No HTTP upgrade status in capture"),R.FinalStatus,0);
+ });
+ const FString PeerPath=FPaths::Combine(Directory,TEXT("peer.har"));
+ Jobs.Add(Inspector.ExportHar(PeerPath,{}));
+ const auto PeerEntries=ReadHar(*this,PeerPath,Jobs.Last());
+ if (!TestEqual(TEXT("One peer exported"),PeerEntries.Num(),1)) return false;
+ const auto PeerEntry=PeerEntries[0];
+ TestEqual(TEXT("RTC resource"),PeerEntry.Get(TEXT("_resourceType")).AsString(),FString(TEXT("webrtc")));
+ TestEqual(TEXT("No HTTP upgrade status in HAR"),PeerEntry.Get(TEXT("response")).Get(TEXT("status")).AsInt(),0);
+ TestEqual(TEXT("Only actual data messages"),PeerEntry.Get(TEXT("_dataChannelMessages")).Num(),1);
+ TestEqual(TEXT("Peer role"),PeerEntry.Get(TEXT("_varest")).Get(TEXT("role")).AsString(),FString(TEXT("Offerer")));
+ FVaRestInspectorExportOptions Subset;
+ Subset.SocketIds.Add(Peer.SocketId); Subset.bRestrictFrameIds=true;
+ for (int32 N=0;N<2;++N)
+ {
+  if (N) Subset.FrameIds.Add(Packet.FrameId);
+  const FString Path=FPaths::Combine(Directory,FString::Printf(TEXT("subset%d.har"),N));
+  Jobs.Add(Inspector.ExportHar(Path,Subset));
+  const auto Entries=ReadHar(*this,Path,Jobs.Last());
+  if (!TestEqual(TEXT("Only selected connection"),Entries.Num(),1)) return false;
+  TestEqual(TEXT("Only explicitly selected messages"),Entries[0].Get(TEXT("_dataChannelMessages")).Num(),N);
+ }
  // Explicit empty and sockets-disabled selection are checked on a fresh, nonempty capture.
  SocketHistory(F,Id); FVaRestInspectorExportOptions Empty; Empty.bRestrictRequestIds=true;
  const FString EmptyPath=FPaths::Combine(Directory,TEXT("empty.har")); Jobs.Add(Inspector.ExportHar(EmptyPath,Empty));

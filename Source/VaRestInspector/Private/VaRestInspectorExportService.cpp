@@ -109,6 +109,11 @@ bool MakeDocument(IVaRestInspector& Inspector,const FVaRestInspectorExportOption
  TSet<uint64> Selection,SocketSelection;
  for (uint64 Id:Options.RequestIds) Selection.Add(Id);
  for (uint64 Id:Options.SocketIds) SocketSelection.Add(Id);
+ const bool FilterFrames=Options.bRestrictFrameIds || !Options.FrameIds.IsEmpty();
+ if (FilterFrames && (Options.FrameIds.Num()>5000 || SocketSelection.Num()!=1 || !Selection.IsEmpty() || !Options.bIncludeSockets))
+ { Error=TEXT("Select one connection and at most 5000 messages."); return false; }
+ TSet<uint64> Frames;
+ for (uint64 Id:Options.FrameIds) Frames.Add(Id);
  const bool Restrict=Options.bRestrictRequestIds || !Selection.IsEmpty() || !SocketSelection.IsEmpty();
  const auto Matches=[&](const FVaRestInspectorRecordView& R)
  {
@@ -134,7 +139,7 @@ bool MakeDocument(IVaRestInspector& Inspector,const FVaRestInspectorExportOption
   else
   {
    R.ForEachSocketAttempt([&](const FVaRestInspectorSocketAttemptView& A) { Add(sizeof(FSocketAttempt)); Add(FPacket::Measure(A.Connecting)); Add(FPacket::Measure(A.Opened)); Add(FPacket::Measure(A.Closed)); });
-   R.ForEachSocketFrame([&](const FVaRestInspectorSocketFrameView& F) { Add(sizeof(FSocketFrame)); Add(FPacket::Measure(F.Metadata)); Add(FPacket::Measure(F.Excerpt)); });
+   R.ForEachSocketFrame([&](const FVaRestInspectorSocketFrameView& F) { if (FilterFrames && !Frames.Contains(F.FrameId)) return; Add(sizeof(FSocketFrame)); Add(FPacket::Measure(F.Metadata)); Add(FPacket::Measure(F.Excerpt)); });
    R.ForEachSocketChannel([&](const FVaRestInspectorPacketView& P) { Add(sizeof(FPacket)); Add(FPacket::Measure(P)); });
   }
  });
@@ -174,7 +179,8 @@ bool MakeDocument(IVaRestInspector& Inspector,const FVaRestInspectorExportOption
     T.Connecting.Copy(A.Connecting); T.Opened.Copy(A.Opened); T.Closed.Copy(A.Closed);
    });
    R.ForEachSocketFrame([&](const FVaRestInspectorSocketFrameView& F)
-   { auto& T=D.Frames.AddDefaulted_GetRef(); T.Id=F.FrameId; T.AttemptId=F.AttemptId; T.State=F.ExcerptState; T.Metadata.Copy(F.Metadata); T.Excerpt.Copy(F.Excerpt); });
+   { if (FilterFrames && !Frames.Contains(F.FrameId)) { D.Partial=true; return; }
+     auto& T=D.Frames.AddDefaulted_GetRef(); T.Id=F.FrameId; T.AttemptId=F.AttemptId; T.State=F.ExcerptState; T.Metadata.Copy(F.Metadata); T.Excerpt.Copy(F.Excerpt); });
    R.ForEachSocketChannel([&](const FVaRestInspectorPacketView& P) { D.Channels.AddDefaulted_GetRef().Copy(P); });
   }
  });

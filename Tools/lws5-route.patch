@@ -1,0 +1,151 @@
+--- a/include/libwebsockets/lws-client.h
++++ b/include/libwebsockets/lws-client.h
+@@ -136,0 +137 @@
++#include "varest_numeric.h"
+@@ -137,0 +139 @@
++	const struct varest_private3_tcp_route *varest_private3_tcp_route;
+--- a/lib/core-net/private-lib-core-net.h
++++ b/lib/core-net/private-lib-core-net.h
+@@ -1243,0 +1244,2 @@
++	struct varest_private3_tcp_route vr_route;
++	int vr_tcp_connected;
+--- a/lib/io/client/connect.c
++++ b/lib/io/client/connect.c
+@@ -296,0 +297,2 @@
++	if (i->varest_private3_tcp_route)
++		wsi->vr_route = *i->varest_private3_tcp_route;
+--- a/lib/sansio/client-connect4.c
++++ b/lib/sansio/client-connect4.c
+@@ -41,0 +42,2 @@
++	wsi->vr_tcp_connected = 1;
++
+--- a/lib/io/client/connect2.c
++++ b/lib/io/client/connect2.c
+@@ -52,0 +53,41 @@
++/* VaRest resolves the actual TCP endpoint off the service thread. Keep
++ * the HTTP Host, CONNECT target and certificate name owned by lws. */
++int
++varest_private3_get_tcp_route(const struct lws_client_connect_info *i,
++                             struct varest_private3_tcp_route *out)
++{
++	struct lws_vhost *vh = i->vhost ? i->vhost :
++		lws_get_vhost_by_name(i->context, "default");
++	const char *host;
++	int port;
++	size_t len;
++
++	if (!vh)
++		return 1;
++	memset(out, 0, sizeof(*out));
++	if (vh->http.http_proxy_port) {
++		host = vh->http.http_proxy_address;
++		port = (int)vh->http.http_proxy_port;
++		out->kind = 2;
++	} else {
++		host = i->address;
++		port = i->port;
++		out->kind = 1;
++	}
++	if (!host || port < 1 || port > 65535)
++		return 1;
++	len = strlen(host);
++	if (!len || len >= sizeof(out->physical_host))
++		return 1;
++	memcpy(out->physical_host, host, len + 1);
++	out->port = (uint16_t)port;
++	out->allowed_families = 3;
++	return 0;
++}
++
++int
++varest_private3_tcp_is_connected(const struct lws *wsi)
++{
++	return wsi && wsi->vr_tcp_connected;
++}
++
+@@ -130 +171,16 @@
+-		n = getaddrinfo(ads, NULL, &hints, result);
++		{
++			const struct varest_private3_tcp_route *r = &wsi->vr_route;
++			char ip[INET6_ADDRSTRLEN + 16];
++			size_t len;
++
++			if ((r->family != 4 && r->family != 6) ||
++			    strcmp(ads, r->physical_host) ||
++			    !inet_ntop(r->family == 4 ? AF_INET : AF_INET6,
++			               r->address, ip, sizeof(ip)))
++				return EAI_FAIL;
++			len = strlen(ip);
++			if (r->family == 6 && r->scope)
++				lws_snprintf(ip + len, sizeof(ip) - len, "%%%u", r->scope);
++			hints.ai_flags |= AI_NUMERICHOST;
++			n = getaddrinfo(ip, NULL, &hints, result);
++		}
+--- a/lib/tls/openssl/openssl-client.c
++++ b/lib/tls/openssl/openssl-client.c
+@@ -229 +229 @@
+-					const X509_NAME *subject = X509_get_subject_name(cert);
++					X509_NAME *subject = X509_get_subject_name(cert);
+--- a/lib/core-net/client/client.c
++++ b/lib/core-net/client/client.c
+@@ -81,0 +82,3 @@
++	/* Keep host and port separate. The resolver always receives a host only. */
++	if (strlen(proxy + brackets) >= sizeof(vhost->http.http_proxy_address))
++		return -1;
+@@ -84,13 +87,23 @@
+-
+-	p = vhost->http.http_proxy_address;
+-
+-#if defined(LWS_WITH_IPV6)
+-	if (brackets) {
+-		char *ncp;
+-
+-		/* original is IPv6 format "[::1]:443" */
+-
+-		ncp = (char *)strchr(vhost->http.http_proxy_address, ']');
+-		if (!ncp) {
+-			lwsl_vhost_err(vhost, "malformed proxy '%s'", proxy);
+-
++	{
++		char *address = vhost->http.http_proxy_address;
++		char *sep = strchr(address, brackets ? ']' : ':');
++		if (brackets) {
++			if (!sep || (sep[1] && sep[1] != ':'))
++				return -1;
++			*sep++ = 0;
++			if (!*sep)
++				sep = NULL;
++		}
++		if (sep) {
++			unsigned int port = 0;
++			*sep++ = 0;
++			while (*sep) {
++				if (*sep < '0' || *sep > '9')
++					return -1;
++				port = port * 10u + (unsigned int)(*sep++ - '0');
++				if (port > 65535u)
++					return -1;
++			}
++			vhost->http.http_proxy_port = port;
++		}
++		if (!*address || !vhost->http.http_proxy_port)
+@@ -98,13 +110,0 @@
+-		}
+-		*ncp++ = '\0';
+-	}
+-#endif
+-
+-	p = (char *)strchr(p, ':');
+-	if (!p && !vhost->http.http_proxy_port) {
+-		lwsl_vhost_err(vhost, "http_proxy needs to be ads:port");
+-
+-		return -1;
+-	}
+-	if (p) {
+-		vhost->http.http_proxy_port = (unsigned int)atoi(p + 1);
+--- a/lib/io/vhost.c
++++ b/lib/io/vhost.c
+@@ -692 +692,2 @@
+-		lws_set_proxy(vh, info->http_proxy_address);
++		if (lws_set_proxy(vh, info->http_proxy_address))
++			goto bail;

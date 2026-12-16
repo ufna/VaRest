@@ -1,15 +1,19 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
 
 using UnrealBuildTool;
+using System.Linq;
 
-// WebSocket spec 1.1: VaRest's own WebSocket transport on the libwebsockets 3.0 the engine bundles (ruling R1), and from W2
-// on the socket, its stages and its Blueprint surface. Dependencies mirror the engine's WebSockets module
-// (WebSockets.Build.cs:92-120). Development Game automation code additionally links WebSockets for the opt-in fixture below.
+// Native transport selection and platform dependencies are kept here.
 public class VaRestWebSocket : ModuleRules
 {
 	public VaRestWebSocket(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+
+		if (Target.Platform == UnrealTargetPlatform.Win64)
+		{
+			PublicSystemLibraries.Add("ws2_32.lib");
+		}
 
 		if (Target.Platform == UnrealTargetPlatform.Linux)
 		{
@@ -20,7 +24,7 @@ public class VaRestWebSocket : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[]
 		{
 			"Core",
-			// PUBLIC: VaRestSocketTypes.h declares UENUMs (W3-W5 hand them to Blueprints)
+			// PUBLIC: VaRestSocketTypes.h declares UENUMs
 			"CoreUObject",
 			"Engine",
 			"DeveloperSettings",
@@ -40,7 +44,7 @@ public class VaRestWebSocket : ModuleRules
 
 		// The engine's own link of libwebsockets (WebSockets.Build.cs:118; ModuleRules.cs:1601-1607 makes them private
 		// dependencies): static OpenSSL, libwebsockets and zlib, one copy per module in modular builds (spec 1.2)
-		//419 external C labels isolate this archive from the Engine LWS copy even in monolithic Game.
+		// Prefixed symbols isolate the private archive from the engine LWS copy.
 		// EditorDevelopment modular is qualified; ordinary Game Dev/Shipping qualification is a separate gate.
 		// Android qualification is a separate explicit default-OFF source opt-in; no UE/device support follows from selection.
 		// Unsupported architectures/tuples, merged and precompiled private WS remain outside this tranche.
@@ -58,9 +62,20 @@ public class VaRestWebSocket : ModuleRules
 		{
 			throw new BuildException("Android private LWS qualification requires Game ARM64 Development/Shipping monolithic, non-merged source builds; no fallback for an explicit unsupported opt-in.");
 		}
-		bool bPrivateLws = bLinuxPrivateLws || bAndroidPrivateLws;
+		// Stock Linux x64 uses the private, symbol-isolated 5.1 client. Retain the previous
+		// implementation only for explicit native-owner qualification and Android opt-in.
+		bool bLws5 = bLinuxPrivateLws && !Target.ProjectDefinitions.Contains("VAREST_LWS_PROBES=1");
+		bool bPrivateLws = (bLinuxPrivateLws && !bLws5) || bAndroidPrivateLws;
+		PrivateDefinitions.Add("VAREST_LWS5=" + (bLws5 ? "1" : "0"));
 		PrivateDefinitions.Add("VAREST_USE_PRIVATE_LWS3=" + (bPrivateLws ? "1" : "0"));
-		if (bPrivateLws)
+		if (bLws5)
+		{
+			string Root = System.IO.Path.Combine(ModuleDirectory, "..", "ThirdParty", "VaRestLws5");
+			PrivateIncludePaths.Add(System.IO.Path.Combine(Root, "include"));
+			PublicAdditionalLibraries.Add(System.IO.Path.Combine(Root, "libvarest_lws5.a"));
+			AddEngineThirdPartyPrivateStaticDependencies(Target, "OpenSSL", "zlib");
+		}
+		else if (bPrivateLws)
 		{
 			if (bUsePrecompiled)
 			{

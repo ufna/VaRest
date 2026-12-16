@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include <atomic>
+#include "VaRestOffline.h"
 
 namespace VaRest::Http
 {
@@ -82,6 +83,13 @@ public:
 		, Coordinator(MoveTemp(InCoordinator))
 	{
 	}
+	~FQueueBinding()
+	{
+		if (Pause && Pause->load() == EVaRestQueuePause::Pending)
+			Pause->store(EVaRestQueuePause::ShutdownDiscarded, std::memory_order_release);
+	}
+	// Installed on the game thread before revocation. No callback during slot reclamation.
+	TSharedPtr<std::atomic<EVaRestQueuePause>, ESPMode::ThreadSafe> Pause;
 	const FQueueMemberKey& GetKey() const { return Key; }
 	/** Called under the SAME client config read lock as the Send snapshot. No callout or IO. */
 	bool TryCapture(FQueueCaptureLease& Out)

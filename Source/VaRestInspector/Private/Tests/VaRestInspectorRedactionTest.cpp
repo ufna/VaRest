@@ -190,7 +190,7 @@ bool UnionRotation(FAutomationTestBase& T,FPrivacyVerdicts& V)
  auto O=MakeOutcome<FVaRestJson>(); const auto H=F.Track(Observe(F.Rig.Client.Get(TEXT("/union")),O).Send());
  T.TestEqual(TEXT("Task13 target still waits behind public holder"),F.Rig.Fake->NumCalls(),1);
  // Applied is absent at Send and current is added after Send; source stays only in the held send snapshot.
- F.Rig.Client.ClearSecretValues(); F.Rig.Client.SetSecretValue(TEXT("union"),Current); F.Rig.Client.SetBearerToken(Applied);
+ F.Rig.Client.ClearSecretValues(); F.Rig.Client.SetSecretValue(TEXT("union"),Current); F.Rig.Client.SetBearerToken(Applied, true);
  F.Rig.Fake->Complete(0,Json(200));
  if(!T.TestTrue(TEXT("Task13 late Apply reaches actual target wire"),PumpUntil([&]{return F.Rig.Fake->NumCalls()==2;}))) return false;
  T.TestEqualSensitive(TEXT("Task13 wire really used late applied bearer"),F.Rig.Fake->GetCall(1).Request.Headers.Get(TEXT("Authorization")),TEXT("Bearer ")+Applied);
@@ -199,7 +199,7 @@ bool UnionRotation(FAutomationTestBase& T,FPrivacyVerdicts& V)
   TEXT("{\"note\":\"")+Source+TEXT(" ")+Current+TEXT(" ")+Applied+TEXT("\",\"projectVault\":\"Project-Union-Canary\",\"ok\":\"benign-union\"}"),TEXT("application/json")));
  if(!T.TestTrue(TEXT("Task13 union response and holder complete"),F.Rig.Wait(O) && F.Rig.Wait(Holder))) return false;
  F.Settle();
- T.TestTrue(TEXT("Task13 decoder sees real unredacted entity"),O->Value.IsSet() && O->Value->Get(TEXT("note")).AsString().Contains(Applied));
+ T.TestTrue(TEXT("logout hides the entity from the new login"),!O->Value.IsSet() && O->Error.Kind==EVaRestErrorKind::Auth);
  FRedactionScan S({Source,Current,Applied,TEXT("Project-Union-Canary")}); ScanRetained(F,S);
  V.Known &= !S.Leaked() && S.Contains(TEXT("***")) && S.Contains(TEXT("benign-union"));
  return true;

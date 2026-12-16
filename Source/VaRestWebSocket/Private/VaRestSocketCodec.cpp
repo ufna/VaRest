@@ -1,6 +1,7 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
 
 #include "VaRestSocketCodec.h"
+#include "VaRestJsonWriterInternal.h"
 #include "VaRestSocketText.h"
 #include "VaRestWebSocketLog.h"
 #include "VaRestTrace.h"

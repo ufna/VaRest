@@ -8,6 +8,12 @@
 
 namespace VaRest::Http
 {
+	/** Compare scheme, host and effective port of two absolute HTTP(S) URLs. Invalid origins never match. */
+	VARESTHTTP_API bool SameOrigin(FStringView Left, FStringView Right);
+
+	/** HTTP(S) URL after scheme mapping. Credentials require TLS except on explicit local development origins. */
+	VARESTHTTP_API bool CanSendCredentials(FStringView Url, const FVaRestHeaders& Headers, bool bSession);
+
 	/** Raw scalar/array arguments only. Encoding and the fixed comma separator are owned by template substitution. */
 	struct FPathParam
 	{
@@ -32,7 +38,7 @@ namespace VaRest::Http
 	VARESTHTTP_API bool IsAbsoluteHttpUrl(FStringView Url);
 
 	/**
-	 * BaseUrl + Path with exactly one '/' between them (OpenAPI N14: https://h/v1 + /pets is https://h/v1/pets, never
+	 * BaseUrl + Path with exactly one '/' between them (https://h/v1 + /pets is https://h/v1/pets, never
 	 * RFC 3986 resolution -- though curl still removes dot-segments from a literal path, which is why ExpandPathTemplate
 	 * refuses "." and ".."). An absolute Path replaces BaseUrl; a Path starting with '?' or '#' is appended as is. Both are
 	 * trimmed first (v1's iOS fix, spec 3.2). The base's fragment is dropped. After the authority, every non-ASCII byte,
@@ -67,11 +73,11 @@ namespace VaRest::Http
 	/** Same checked substitution, plus simple-style arrays: separately encode elements, then insert literal commas. */
 	VARESTHTTP_API TValueOrError<FString, FString> ExpandPathParameters(FStringView Template, TConstArrayView<FPathParam> Params);
 
-	/** Appends ?k=v&... (or &k=v when Url has a query), each key and value PercentEncode'd, in order, repeats kept (OpenAPI N9), before any '#' */
+	/** Appends ?k=v&... (or &k=v when Url has a query), each key and value PercentEncode'd, in order, repeats kept, before any '#' */
 	VARESTHTTP_API void AppendQuery(FString& Url, TConstArrayView<TPair<FString, FString>> Query);
 
 	/**
-	 * OpenAPI N9's array styles (decision 34): adds Values to Query as Style says -- Repeat one pair per value, Csv/Ssv/Pipes
+	 * Array styles (decision 34): adds Values to Query as Style says -- Repeat one pair per value, Csv/Ssv/Pipes
 	 * one pair, each value encoded on its own and joined by a literal ',', "%20" or '|' (RFC 6570 form
 	 * expansion; a delimiter inside a value stays encoded). Every value after the first is a pair with a one-character
 	 * marker key (a lone surrogate) that only AppendQuery turns into the literal; values are never inspected. No values: no pair.

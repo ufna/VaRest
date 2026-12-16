@@ -8,7 +8,7 @@
 
 /** No Slate types: all borrowed capture views are consumed synchronously into bounded presentation values. */
 enum class EVaRestInspectorColumn : uint8 { Status, Method, Name, Initiator, Duration, Size, Attempts, Scope, Client, Url, Cache, Offline, Tag, Id, Time, Count };
-enum class EVaRestInspectorKindFilter : uint8 { All, Http, WebSocket, SocketIO, Errors, Markers };
+enum class EVaRestInspectorKindFilter : uint8 { All, Http, WebSocket, SocketIO, WebRTC, Errors, Markers };
 struct FVaRestInspectorRowIdentity
 {
 	uint64 Id = 0, Arrival = 0;
@@ -44,6 +44,7 @@ struct FVaRestInspectorFrameRowModel
 	EVaRestTraceSocketDirection Direction = EVaRestTraceSocketDirection::In;
 	EVaRestTraceSocketFrameKind FrameKind = EVaRestTraceSocketFrameKind::Text;
 	FText MarkerDescription;
+	int64 CachedBytes = 0;
 	int64 PresentationBytes() const;
 };
 struct FVaRestInspectorScopeOption
@@ -64,11 +65,13 @@ struct FVaRestInspectorWaterfallLane
 };
 struct FVaRestInspectorDetailModel
 {
+	TSharedPtr<const struct FVaRestInspectorBrief> Brief;
 	FText Overview, Request, Response, Timing;
 	FText Connection, FrameOverview, FrameStatus;
 	FVaRestInspectorBodySource FrameSource;
 	uint64 LinkedFrameId = 0;
 	bool bSocket = false;
+	bool bPeer = false;
 	FText AttemptLabel;
 	FString Curl, Url, Id;
 	TArray<FVaRestInspectorWaterfallLane> Waterfall;
@@ -114,6 +117,7 @@ public:
 	bool Refresh(double Now);
 	void SetFilter(FString Text, double Now);
 	void SetScope(TOptional<uint64> Id);
+	EVaRestInspectorKindFilter GetKind() const { return Kind; }
 	void SetKind(EVaRestInspectorKindFilter Value) { Revealed.Reset(); Kind = Value; Invalidate(); }
 	void SetHideEngineIo(bool Value) { RevealedFrame = 0; bHideEngineIo = Value; Invalidate(); }
 	void SetFrameFilter(FString Text) { RevealedFrame = 0; FrameTerms = FVaRestInspectorFilter::Tokenize(Text.Left(1024)); Invalidate(); }
@@ -138,10 +142,15 @@ public:
 	void SortStats(int32 Column, bool bAscending);
 	FString StatsTsv() const;
 	const TArray<TSharedPtr<FVaRestInspectorFrameRowModel>>& Frames() const { return FrameRows; }
+	const FText& CaptureWarningText() const { return CaptureWarning; }
+	bool IsRevealing() const { return Revealed.IsSet(); }
 	const FText& StatusText() const { return Status; }
 	bool IsCapturing() const { return bCapturing; }
 	bool IsAttached() const { return !bDetached; }
 private:
+	#if WITH_DEV_AUTOMATION_TESTS
+	friend class FVaRestInspectorHistoryTest;
+#endif
 	FVaRestInspectorViewModel() = default;
 	bool Matches(const FVaRestInspectorRowModel& Row) const;
 	void Refilter();
@@ -182,7 +191,7 @@ private:
 	bool bStatsAscending = true, bStatsPresentationOmitted = false;
 	uint64 SelectedDispatch = 0;
 	bool bRequestAsBuilt = false, bStatsEnabled = false;
-	FText Status;
+	FText Status, CaptureWarning;
 	FString Filter, PendingFilter;
 	FVaRestInspectorFilter Query;
 	TFunction<void()> Wake;

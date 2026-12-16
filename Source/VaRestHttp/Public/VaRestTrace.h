@@ -138,7 +138,7 @@ struct FVaRestTraceInitiator
 	FString OwnerPath;
 	FString ScriptObject;
 	FString ScriptFunction;
-	/** Code - Script of the top Blueprint frame; -1 without one */
+	/** Optional script offset supplied by an external trace producer */
 	int32 ScriptCodeOffset = INDEX_NONE;
 	FString SourceFile;
 	int32 SourceLine = 0;
@@ -371,7 +371,7 @@ struct FVaRestTraceClient
 	bool bCreated = true;
 	uint64 ClientId = 0;
 	uint64 ScopeId = 0;
-	/** The asset path (M5), WithName (value-scrubbed), or the current base URL (URL-redacted) */
+	/** WithName (value-scrubbed), or the current base URL (URL-redacted) */
 	FString DisplayName;
 };
 
@@ -468,7 +468,7 @@ enum class EVaRestTraceSocketDirection : uint8 { In, Out };
 enum class EVaRestTraceSocketFrameKind : uint8 { Text, Binary };
 enum class EVaRestTraceSocketMessageKind : uint8 { Message, Request, Reply, ErrorReply, Control };
 enum class EVaRestTraceSocketLane : uint8 { Bypass, Ready, Backlog };
-enum class EVaRestTraceSocketNoteKind : uint8 { SendDropped, RequestEnded, Flow, Backpressure, Channel, Ping };
+enum class EVaRestTraceSocketNoteKind : uint8 { SendDropped, RequestEnded, Flow, Backpressure, Channel, Ping, Peer };
 enum class EVaRestTraceSocketDropReason : uint8 { Volatile, Overflow, Rejected, StalePin, SendLimit };
 enum class EVaRestTraceSocketRequestOutcome : uint8 { Replied, ErrorReply, Timeout, Connection, Canceled };
 enum class EVaRestTraceSocketChannelState : uint8 { Up, Down, Refused };
@@ -532,9 +532,9 @@ struct FVaRestTraceSocketFrame
 	bool bAutoReplied = false;
 	double ReceivedAt = 0.0, CalledAt = 0.0;
 	EVaRestTraceSocketLane Lane = EVaRestTraceSocketLane::Backlog;
-	/** Inbound only: prepared on the native socket pipe. */
+	/** Ready excerpt from the native pipe or an inline descriptor with no payload bytes. */
 	FVaRestTraceExcerpt Excerpt;
-	/** Outbound only: a later Excerpt{Frame} resolves this by SocketId and FrameId. */
+	/** Game-thread capture: a later Excerpt{Frame} resolves this by SocketId and FrameId. */
 	bool bExcerptPending = false;
 };
 
@@ -709,7 +709,7 @@ public:
 
 	/** Stamps Seq and hands the event to every sink. Game thread for every kind but Excerpt. Callers checked Detail() first. */
 	static void Emit(EVaRestTraceKind Kind, double Time, FVaRestTracePayload&& Payload, EVaRestTraceSource Source = EVaRestTraceSource::Http);
-	/** GT, at outgoing hand-off: bounded copy, metadata announcement, then redaction on the core pipe.
+	/** GT, at outgoing hand-off or binary DataChannel delivery: bounded copy, metadata announcement, then redaction on the core pipe.
 	 * The worker owns only native bytes, immutable redactor and native admission leases. */
 	static void EmitSocketFrame(double Time, FVaRestTraceSocketFrame&& Frame, TConstArrayView<uint8> Bytes,
 		TSharedPtr<const FVaRestRedactor, ESPMode::ThreadSafe> Redactor);
