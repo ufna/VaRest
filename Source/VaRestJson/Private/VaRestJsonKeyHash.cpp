@@ -3,6 +3,9 @@
 #include "VaRestJsonKeyHash.h"
 #include "VaRestJsonNode.h"
 #include "VaRestJsonLog.h"
+#if defined(__EMSCRIPTEN__)
+#include <emscripten/emscripten.h>
+#endif
 #if PLATFORM_LINUX || PLATFORM_ANDROID
 #include <errno.h>
 #if PLATFORM_ANDROID
@@ -69,7 +72,13 @@ uint32 VaRest::Json::HashKey(FUtf8StringView Input)
 		// GUID providers can contain timestamps, fixed bits or noncryptographic fallbacks.
 		// Every supported target obtains the full key from its OS, with no weak fallback.
 		FProcessKey Key{};
-#if PLATFORM_LINUX || PLATFORM_ANDROID
+#if defined(__EMSCRIPTEN__)
+		// Web Crypto rejects a view backed by shared Wasm memory. Copy from a private array.
+		EM_ASM({
+			const bytes = crypto.getRandomValues(new Uint8Array(Number($1)));
+			HEAPU8.set(bytes, Number($0));
+		}, &Key, sizeof(Key));
+#elif PLATFORM_LINUX || PLATFORM_ANDROID
 		auto* Bytes = reinterpret_cast<uint8*>(&Key);
 		SIZE_T Filled = 0;
 		while (Filled < sizeof(Key))

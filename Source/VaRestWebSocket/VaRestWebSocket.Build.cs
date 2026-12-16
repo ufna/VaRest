@@ -33,6 +33,13 @@ public class VaRestWebSocket : ModuleRules
 			"VaRestHttp",
 		});
 
+		if (Target.Platform.ToString() == "Wasm")
+		{
+			PrivateDependencyModuleNames.AddRange(new[] { "VaRestBrowser", "HTTP" });
+			PrivateDefinitions.AddRange(new[] { "VAREST_HAS_PRIVATE_DNS=0", "VAREST_USE_PRIVATE_LWS3=0", "VAREST_LWS5=0" });
+			return;
+		}
+
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
 			// FPlatformHttp::GetConfiguredProxyAddress (GenericPlatformHttp.h:193), as LwsWebSocketsManager.cpp:196-203

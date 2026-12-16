@@ -26,7 +26,7 @@ The module embeds the official [Socket.IO 4.8.4 browser distribution](https://so
 
 ## Packaged UE 5.9 game
 
-WebRelay is a Wasm-only C++ game. It runs one sequence on the game thread using the public VaRestBrowser header. It checks worker dispatch and cross-origin isolation, fetches a profile, grows shared Wasm memory, then checks binary WebSocket echo, a Socket.IO join acknowledgement, a WebRTC round trip, and both WebTransport datagrams and bidirectional streams. The peers exchange SDP in memory. The game prints the outcome in its viewport and the browser console.
+WebRelay is a Wasm-only C++ game. It runs one sequence on the game thread using the same typed HTTP, WebSocket, Socket.IO and WebRTC API as the desktop game. The last two exchanges use the browser WebTransport adapter. It checks worker dispatch and cross-origin isolation, fetches a profile, grows shared Wasm memory, then checks binary WebSocket echo, a Socket.IO join acknowledgement, a WebRTC round trip, and both WebTransport datagrams and bidirectional streams. The peers exchange SDP in memory. The game prints the outcome in its viewport and the browser console.
 
 On Linux, point `UE` at a UE 5.9 source tree with a working editor, ShaderCompileWorker, UnrealPak, the Wasm platform and Emscripten 6.0.10. Set `RUN` to a new absolute directory outside the repository. Use a separate tree for this build. The engine's Wasm tools require Python with Brotli and Playwright installed.
 

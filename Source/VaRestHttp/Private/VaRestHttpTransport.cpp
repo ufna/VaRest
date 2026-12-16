@@ -1,6 +1,9 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
 
 #include "VaRestTransport.h"
+#if WITH_EDITOR
+namespace VaRest::Simulation { TSharedRef<IVaRestTransport> Wrap(TSharedRef<IVaRestTransport> Base); }
+#endif
 
 #include "GenericPlatform/GenericPlatformFile.h"
 #include "HAL/FileManager.h"
@@ -602,10 +605,17 @@ bool VaRest::Http::IsBodyVerb(FStringView Verb)
 		|| Verb.Equals(TEXTVIEW("PATCH"), ESearchCase::IgnoreCase) || Verb.Equals(TEXTVIEW("DELETE"), ESearchCase::IgnoreCase);
 }
 
+#if !defined(__EMSCRIPTEN__)
 TSharedRef<IVaRestTransport, ESPMode::ThreadSafe> VaRest::Http::GetDefaultTransport()
 {
 	// Leaked: nothing in VaRestHttp runs at static destruction (review I-4, task 7 review M-7)
 	static TSharedRef<IVaRestTransport, ESPMode::ThreadSafe>* const Instance =
 		new TSharedRef<IVaRestTransport, ESPMode::ThreadSafe>(MakeShared<HttpTransportPrivate::FHttpModuleTransport, ESPMode::ThreadSafe>());
+#if WITH_EDITOR
+	static auto* const WithSimulation = new TSharedRef<IVaRestTransport>(VaRest::Simulation::Wrap(*Instance));
+	return *WithSimulation;
+#else
 	return *Instance;
+#endif
 }
+#endif

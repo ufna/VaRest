@@ -20,7 +20,7 @@ def prepare(output):
         'Intermediate', 'Saved', 'Binaries', 'DerivedDataCache', 'Plugins'))
     (output / 'Content').mkdir(exist_ok=True)
     subprocess.run([sys.executable, '-IB', ROOT / 'Tools/package_source.py',
-                    output / 'Plugins', '--browser'], check=True)
+                    output / 'Plugins', '--browser', '--socketio', '--webrtc', '--inspector'], check=True)
     # UE scans cooked data for the build user's login. On the author's machine both
     # public URLs match it. These editor-only links aren't needed by the test game.
     descriptor = output / 'Plugins/VaRest/VaRest.uplugin'

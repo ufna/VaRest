@@ -23,6 +23,9 @@ public class VaRestHttp : ModuleRules
 			"DeveloperSettings",
 		});
 
+		if (Target.Platform.ToString() == "Wasm")
+			PrivateDependencyModuleNames.Add("VaRestBrowser");
+
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
 			// The default transport uses FHttpModule.

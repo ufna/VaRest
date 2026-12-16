@@ -1,4 +1,5 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
+#if !defined(__EMSCRIPTEN__)
 
 #include "VaRestNativeOwnerCallerEntry.h"
 #include "VaRestNativeOwnerPump.h"
@@ -195,4 +196,5 @@ namespace CallerEntryDispositionDetail1
     return Status;
 }
 }
+#endif
 #endif

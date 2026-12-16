@@ -1,4 +1,5 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
+#if !defined(__EMSCRIPTEN__)
 
 #include "VaRestLwsErrors.h"
 
@@ -195,3 +196,4 @@ VaRest::WebSocket::Lws::FConnectionErrorEnd VaRest::WebSocket::Lws::DescribeConn
 	Out.By = Out.Failure == EVaRestSocketFailure::ConnectTimeout ? EVaRestSocketCloseBy::Timeout : EVaRestSocketCloseBy::Transport;
 	return Out;
 }
+#endif

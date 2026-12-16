@@ -7,7 +7,7 @@
   const limit = 64 * 1024;
   let nextId = 1;
 
-  async function readAll(stream, max) {
+  async function readAll(stream, max, activity) {
     if (!stream) return new Uint8Array();
     const reader = stream.getReader();
     const chunks = [];
@@ -16,6 +16,7 @@
       for (;;) {
         const {value, done} = await reader.read();
         if (done) break;
+        if (activity) activity();
         size += value.byteLength;
         if (size > max) {
           await reader.cancel();
@@ -249,15 +250,15 @@
       session.send = session.signal = null;
       try { session.stop(); } catch { /* Still deliver the terminal event. */ }
     }
-    function finish(type, message = '') {
+    function finish(type, message = '', status = 0) {
       if (closed) return;
       stop();
-      if (queue.length >= 128) {
+      if (queue.length >= Math.min(128, options.maxEvents || 128)) {
         queue.length = 0;
         type = 'error';
         message = 'Receive limit exceeded';
       }
-      queue.push({type, data:encode.encode(String(message).slice(0, 4096)), status:0});
+      queue.push({type, data:encode.encode(String(message).slice(0, 4096)), status});
     }
     function fail(reason) {
       // DOM exceptions, URLs and parser errors can contain credentials or payload fragments.
@@ -268,7 +269,7 @@
     }
     function push(type, data = new Uint8Array(), status = 0) {
       if (closed) return;
-      if (queue.length >= 128 || data.byteLength > limit) return fail(Error('Receive limit exceeded'));
+      if (queue.length >= Math.min(128, options.maxEvents || 128) || data.byteLength > limit) return fail(Error('Receive limit exceeded'));
       if (type === 'open') clearTimeout(timeout);
       stats.received += data.length;
       if (status) stats.status = status;
@@ -278,16 +279,17 @@
 
     function attach(channel, max) {
       channel.binaryType = 'arraybuffer';
-      channel.onopen = () => push('open');
+      channel.onopen = () => push('open', encode.encode(channel.protocol || ''));
       channel.onerror = () => fail(Error('Channel error'));
-      channel.onclose = () => finish('closed');
+      channel.onclose = event => finish('closed', '', event?.code || 0);
+      session.channel = channel;
       channel.onmessage = event => {
         if (typeof event.data === 'string') push('text', encode.encode(event.data));
         else push('message', new Uint8Array(event.data));
       };
       session.send = (data, text) => {
         if (channel.readyState !== 'open' && channel.readyState !== 1) return false;
-        if (data.length > max || data.length + channel.bufferedAmount > 262144) return false;
+        if (data.length > max || data.length + channel.bufferedAmount > Math.min(16777216, options.maxBuffered || 262144)) return false;
         channel.send(text ? new TextDecoder('utf-8', {fatal:true}).decode(data) : data);
         return true;
       };
@@ -381,7 +383,7 @@
         socket.connect();
       } else if (kind === 'ws') {
         if (!['ws:', 'wss:'].includes(url.protocol) || (url.protocol === 'ws:' && !loopback(url))) throw Error('Expected WS(S)');
-        const socket = new WebSocket(url);
+        const socket = new WebSocket(url, options.protocols || []);
         session.stop = () => socket.close();
         attach(socket, limit);
       } else if (kind === 'datagram' || kind === 'stream') {
@@ -439,7 +441,57 @@
     return id;
   }
 
+  // One attempt for the UE client. Its native stages own retries, cache, deadlines and replay.
+  // Never retain heap views across an await (a pthread can grow memory).
+  const attempts = new Map();
+  function beginAttempt(target, verb, headers, body, cap, timeout, idle) {
+    if (attempts.size >= 128 || nextId > 2147483647) return 0;
+    const url = new URL(target);
+    if ((url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback(url))) ||
+        url.username || url.password) return 0;
+    const id = nextId++;
+    const abort = new AbortController();
+    const entry = {state:0, abort, data:null, meta:null};
+    attempts.set(id, entry);
+    let expired = false;
+    const expire = () => { expired = true; abort.abort(); };
+    const total = setTimeout(expire, timeout || 90000);
+    let timer;
+    function activity() {
+      clearTimeout(timer);
+      timer = setTimeout(expire, idle || 30000);
+    }
+    activity();
+    (async () => {
+      try {
+        const response = await fetch(url.href, {method:verb, headers, body:body.length ? body : undefined,
+          signal:abort.signal, redirect:'error', credentials:'omit', cache:'no-store', referrerPolicy:'no-referrer'});
+        activity();
+        const meta = encode.encode(JSON.stringify(Array.from(response.headers)));
+        if (meta.length > 65536) throw Error('Response too large');
+        const data = await readAll(response.body, cap, activity);
+        entry.data = data;
+        entry.meta = meta;
+        entry.state = response.status;
+      } catch (error) {
+        entry.state = expired ? -2 : error.message === 'Response too large' ? -3 : -1;
+        abort.abort();
+      } finally {
+        clearTimeout(total);
+        clearTimeout(timer);
+      }
+    })();
+    return id;
+  }
+
   page.VaRestWeb = Object.freeze({
+    beginAttempt,
+    attempt(id) { return attempts.get(id); },
+    cancelAttempt(id) {
+      const entry = attempts.get(id);
+      attempts.delete(id);
+      if (entry && !entry.state) entry.abort.abort();
+    },
     connect,
     snapshot(id) {
       const session = sessions.get(id);
@@ -451,6 +503,22 @@
       if (!s || !s.signal || typeof sdp !== 'string' || sdp.length > limit) return false;
       s.signal(type, sdp).catch(s.fail);
       return true;
+    },
+    buffered(id) {
+      return Math.min(2147483647, sessions.get(id)?.channel?.bufferedAmount || 0);
+    },
+    closeSocket(id, code, reason) {
+      const session = sessions.get(id);
+      if (session?.stats.kind !== 'ws' || !session.channel) return;
+      const allowed = code === 1000 || (code >= 3000 && code <= 4999);
+      try { session.channel.close(allowed ? code : 1000, new TextDecoder().decode(reason)); }
+      catch { session.close(); }
+    },
+    frame(id, bytes, asText) {
+      const session = sessions.get(id);
+      if (session?.stats.kind !== 'ws' || !(bytes instanceof Uint8Array) || bytes.length > limit) return false;
+      if (!bytes.length) return session.channel?.readyState === 1 && session.send(bytes, asText);
+      return this.send(id, bytes, asText);
     },
     sendText(id, text) {
       const session = sessions.get(id);

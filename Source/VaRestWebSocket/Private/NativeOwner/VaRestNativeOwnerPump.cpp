@@ -1,4 +1,5 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
+#if !defined(__EMSCRIPTEN__)
 
 #include "VaRestNativeOwnerPump.h"
 
@@ -201,4 +202,5 @@ namespace VaRest::WebSocket::Lws
     }
 }
 
+#endif
 #endif

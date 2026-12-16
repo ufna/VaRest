@@ -1284,6 +1284,10 @@ void VaRest::Http::FClientState::OnAttemptDone(const FVaRestExchangeRef& Exchang
 		if (Ex.Managed.IsValid() && (IsManagedClosed(Exchange) || Ex.IsCancelRequested()))
 			bEvidence = false;
 	}
+#if WITH_EDITOR
+	// Synthetic statuses must not change actual reachability on leaving simulation.
+	if (Result.FailureDetail == TEXT("VaRestSimulation")) bEvidence = false;
+#endif
 	if (bEvidence && Result.FailureDetail != FName(TEXT("TransportDropped")) && Result.Failure != EVaRestTransportFailure::Canceled)
 	{
 		// A received status proves reachability even if its body hit a shorter wire timeout.

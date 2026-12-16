@@ -1,4 +1,5 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
+#if !defined(__EMSCRIPTEN__)
 
 #include "VaRestSocketTesting.h"
 
@@ -145,3 +146,4 @@ bool VaRest::WebSocket::Testing::CertificateMatchesIp(TConstArrayView<uint8> Pem
 }
 
 #endif // WITH_DEV_AUTOMATION_TESTS
+#endif

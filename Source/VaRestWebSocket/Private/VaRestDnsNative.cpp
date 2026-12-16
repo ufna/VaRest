@@ -1,4 +1,5 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
+#if !defined(__EMSCRIPTEN__)
 
 #if defined(__linux__) && !defined(_GNU_SOURCE)
 #define _GNU_SOURCE 1
@@ -361,3 +362,4 @@ namespace VaRest::WebSocket::Dns
 }
 
 #endif // VAREST_HAS_PRIVATE_DNS
+#endif

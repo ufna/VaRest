@@ -1,4 +1,5 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
+#if !defined(__EMSCRIPTEN__)
 
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE 1
@@ -2025,4 +2026,5 @@ C1_BODY EStatus1 DestroyAfterContext1(FStorageJournal1* J, const FResourceBindin
 }
 }
 #undef C1_BODY
+#endif
 #endif

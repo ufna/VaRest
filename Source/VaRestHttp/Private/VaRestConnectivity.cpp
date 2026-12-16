@@ -1,6 +1,7 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
 
 #include "VaRestConnectivity.h"
+#include "VaRestSimulation.h"
 
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformMisc.h"
@@ -24,6 +25,9 @@ namespace VaRest::Http::ConnectivityPrivate
     bool Forced()
     {
 #if !UE_BUILD_SHIPPING
+#if WITH_EDITOR
+        if (VaRest::Simulation::Get() == EVaRestSimulation::Offline) return true;
+#endif
         return Force.GetValueOnGameThread() != 0;
 #else
         return false;

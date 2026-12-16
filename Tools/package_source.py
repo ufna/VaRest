@@ -67,6 +67,11 @@ def main():
     descriptor["Modules"] = [m for m in descriptor["Modules"] if m["Name"] in modules]
     if modules != {m["Name"] for m in descriptor["Modules"]}:
         parser.error("module list does not match VaRest.uplugin")
+    # Source bundles without the page adapter are native-only.
+    if not args.browser:
+        for module in descriptor["Modules"]:
+            if "Wasm" in module["PlatformAllowList"]:
+                module["PlatformAllowList"].remove("Wasm")
     descriptor["Description"] = "Native Unreal networking. " + ", ".join(sorted(modules))
     output.mkdir(parents=True)
     for module in sorted(modules):

@@ -3,6 +3,10 @@
 #include "VaRestPeerTrace.h"
 #include "VaRestWebRTCSettings.h"
 #include "Modules/ModuleManager.h"
+#if defined(__EMSCRIPTEN__)
+#include "VaRestBrowser.h"
+#include "Serialization/JsonWriter.h"
+#else
 #include <atomic>
 
 THIRD_PARTY_INCLUDES_START
@@ -15,16 +19,19 @@ THIRD_PARTY_INCLUDES_START
 #include "rtc_base/thread.h"
 #include "PostWebRTCApi.h"
 THIRD_PARTY_INCLUDES_END
+#endif
 
 IMPLEMENT_MODULE(FDefaultModuleImpl, VaRestWebRTC)
 
 namespace VaRest::Rtc
 {
-using FPeer = webrtc::PeerConnectionInterface;
-using FChannel = webrtc::DataChannelInterface;
 using EEvent = EVaRestPeerEvent;
 constexpr int32 MaxSdp = 64 * 1024;
-
+#if defined(__EMSCRIPTEN__)
+#include "VaRestWasmPeer.inl"
+#else
+using FPeer = webrtc::PeerConnectionInterface;
+using FChannel = webrtc::DataChannelInterface;
 // Network and worker threads belong to the factory. Signaling must pump even when the game is idle.
 struct FService
 {
@@ -334,6 +341,7 @@ private:
 	rtc::scoped_refptr<FChannel> Channel;
 	bool bStarted = false, bCaller = false, bRemote = false, bPublished = false;
 };
+#endif
 // Trace observers run synchronously. A game can close or even release its
 // handle from one. Keep the native observer alive through the outer call.
 class FPeerHandle final : public IVaRestPeer
@@ -372,10 +380,14 @@ TUniquePtr<IVaRestPeer> IVaRestPeer::Create(TConstArrayView<FVaRestIceServer> Se
 {
 	using namespace VaRest::Rtc;
 	check(IsInGameThread());
+#if defined(__EMSCRIPTEN__)
+	auto Connection = MakeShared<FConnection>(*GetDefault<UVaRestWebRTCSettings>());
+#else
 	static TWeakPtr<FService> Shared;
 	auto Service = Shared.Pin();
 	if (!Service) Shared = Service = MakeShared<FService>();
 	auto Connection = MakeShared<FConnection>(Service.ToSharedRef(), *GetDefault<UVaRestWebRTCSettings>());
+#endif
 	if (!Connection->Initialize(Servers, ScopeId)) return nullptr;
 	return MakeUnique<FPeerHandle>(MoveTemp(Connection));
 }

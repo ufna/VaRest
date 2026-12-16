@@ -7,6 +7,9 @@ public class VaRestWebRTC : ModuleRules
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "DeveloperSettings" });
         PrivateDependencyModuleNames.Add("VaRestHttp");
-        AddEngineThirdPartyPrivateStaticDependencies(Target, "WebRTC");
+        if (Target.Platform.ToString() == "Wasm")
+            PrivateDependencyModuleNames.AddRange(new[] { "VaRestBrowser", "Json" });
+        else
+            AddEngineThirdPartyPrivateStaticDependencies(Target, "WebRTC");
     }
 }

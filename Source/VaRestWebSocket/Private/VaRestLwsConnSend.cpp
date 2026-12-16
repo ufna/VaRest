@@ -1,4 +1,5 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
+#if !defined(__EMSCRIPTEN__)
 
 // FConn's write path (WebSocket spec 2.4, 2.5): one lws_write per WRITEABLE, a message in fragments of FragmentBytes
 
@@ -169,3 +170,4 @@ void VaRest::WebSocket::Lws::FConn::DropOutbox()
 		Link->BufferedBytes.fetch_sub(Bytes);
 	}
 }
+#endif

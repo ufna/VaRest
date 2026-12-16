@@ -1,4 +1,5 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
+#if !defined(__EMSCRIPTEN__)
 
 #include "VaRestNativeOwnerEntryGate.h"
 
@@ -211,4 +212,5 @@ namespace VaRest::WebSocket::Lws
 	}
 }
 
+#endif
 #endif

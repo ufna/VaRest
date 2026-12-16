@@ -1,4 +1,5 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
+#if !defined(__EMSCRIPTEN__)
 
 #include "VaRestDnsNative.h"
 
@@ -496,3 +497,4 @@ namespace VaRest::WebSocket::Dns
 }
 
 #endif // Explicit Android ARM64 private-DNS source qualification opt-in only.
+#endif

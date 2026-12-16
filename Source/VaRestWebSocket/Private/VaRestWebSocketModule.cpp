@@ -1,4 +1,5 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
+#if !defined(__EMSCRIPTEN__)
 
 #include "Containers/Ticker.h"
 #include "VaRestDnsNative.h"
@@ -140,3 +141,4 @@ private:
 };
 
 IMPLEMENT_MODULE(FVaRestWebSocketModule, VaRestWebSocket);
+#endif

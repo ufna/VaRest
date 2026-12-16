@@ -1,4 +1,5 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
+#if !defined(__EMSCRIPTEN__)
 
 #include "VaRestSocketQueryWarning.h"
 #include "VaRestLwsCopyPolicy.h"
@@ -50,3 +51,4 @@ void VaRest::WebSocket::Lws::WarnForSharedQueryLogging(FStringView Path)
 		UE_LOG(LogVaRestSocket, Warning, TEXT("Shared libwebsockets may expose WebSocket query credentials if LogWebSockets is Verbose; disable Verbose logging in credential-bearing builds"));
 #endif
 }
+#endif

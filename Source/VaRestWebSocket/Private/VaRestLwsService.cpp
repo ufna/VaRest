@@ -1,4 +1,5 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
+#if !defined(__EMSCRIPTEN__)
 
 #include "VaRestLwsService.h"
 #include "VaRestLwsCopyPolicy.h"
@@ -1809,3 +1810,4 @@ void VaRest::WebSocket::Lws::FService::ReleaseSsl()
 		bSslInitialized = false;
 	}
 }
+#endif

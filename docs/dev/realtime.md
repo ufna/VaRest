@@ -15,18 +15,19 @@ Open **Tools → VaRest Network Inspector → WebRTC** to compare [DataChannel m
 
 ## Wasm in UE 5.9
 
-[Unreal Engine 5.9 web support](https://www.unrealengine.com/news/unreal-engine-5-9-is-now-available?lang=en) is experimental and needs a C++ source project. Add the module in the game's Build.cs. The module passes both local JavaScript files to em++ at link time. Start the game with the engine's normal page template. Keep cross-origin isolation enabled and allow the service in the page's connect-src and the service's CORS rules.
+[Unreal Engine 5.9 web support](https://www.unrealengine.com/news/unreal-engine-5-9-is-now-available?lang=en) is experimental and needs a C++ source project. Use the same game modules and request builders on desktop and Wasm. Select the full source bundle with the browser adapter. UBT links the browser scripts into Wasm without a CDN. Keep cross-origin isolation enabled and permit the game service in both CSP and CORS.
 
 ```csharp
-if (Target.Platform.ToString() == "Wasm")
-{
-    PrivateDependencyModuleNames.Add("VaRestBrowser");
-}
-else
-{
-    PrivateDependencyModuleNames.AddRange(new[] { "VaRestHttp", "VaRestJson" });
-}
+PrivateDependencyModuleNames.AddRange(new[] {
+    "VaRestHttp", "VaRestJson", "VaRestWebSocket", "VaRestSocketIO", "VaRestWebRTC"
+});
 ```
+
+Use `FVaRestClient` for typed requests, `UVaRestSocketHub` for sockets, `FVaRestSio` for events and `IVaRestPeer` for DataChannels. HTTP stages own retry policy across platforms. The browser sends one Fetch per attempt, omits ambient credentials, rejects redirects and requires HTTPS except on loopback. Browser requests support in-memory bodies. Streamed files and direct SaveTo fail before dispatch. A browser WebSocket cannot set custom upgrade headers or control ping frames. The page adapter caps messages at 64 KiB, and WebRTC DataChannels use at most 16 KiB.
+
+### Browser-only transports and low-level probes
+
+Only depend on `VaRestBrowser` directly for WebTransport or low-level browser integration. The packaged WebRelay game uses the common API up to the WebTransport step.
 
 Include `VaRestBrowser.h` under `#if defined(__EMSCRIPTEN__)`. Keep one `FVaRestBrowser` instance per operation. The bridge copies input on the browser main thread and can be called from the Unreal game thread on a worker. For the same retry flow as Relay, start once with a unique 32-digit hexadecimal suffix.
 

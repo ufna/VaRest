@@ -1,4 +1,5 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
+#if !defined(__EMSCRIPTEN__)
 
 #include "VaRestNativeOwnerResources.h"
 #if defined(__linux__) && defined(__x86_64__) && !defined(__ANDROID__)
@@ -1036,4 +1037,5 @@ C2_BODY C2ResourcesC1::FResourceProgress1 FNativeOwnerResources1::ReconcileAfter
 }
 }
 #undef C2_BODY
+#endif
 #endif

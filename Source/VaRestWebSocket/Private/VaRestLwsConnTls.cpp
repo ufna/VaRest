@@ -1,4 +1,5 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
+#if !defined(__EMSCRIPTEN__)
 
 #include "VaRestLwsConn.h"
 
@@ -75,3 +76,4 @@ int32 VaRest::WebSocket::Lws::FConn::OnVerifyServerCertificate(FService& Service
 	}
 	return Verdict;
 }
+#endif

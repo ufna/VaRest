@@ -1,4 +1,5 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
+#if !defined(__EMSCRIPTEN__)
 #include "VaRestLwsRootTransfer.h"
 
 #if defined(__linux__) && defined(__x86_64__) && !defined(__ANDROID__) && defined(VAREST_USE_PRIVATE_LWS3) && VAREST_USE_PRIVATE_LWS3
@@ -203,4 +204,5 @@ extern "C" [[gnu::used, gnu::visibility("hidden")]] int32_t varest_ws_c2l_borrow
 {
     return VaRest::WebSocket::Lws::FTrackedEngineRoots1::BorrowExtraTrustedPem(Vhost, Ctx, View, Row, Data, Bytes, Out);
 }
+#endif
 #endif

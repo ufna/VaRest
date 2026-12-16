@@ -1,4 +1,5 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
+#if !defined(__EMSCRIPTEN__)
 
 #if defined(__linux__) && defined(__x86_64__) && !defined(__ANDROID__)
 
@@ -1194,4 +1195,5 @@ namespace CallerSupplierReadDetail1
 }
 
 } // VaRest::WebSocket::Lws
+#endif
 #endif

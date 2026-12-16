@@ -1,4 +1,5 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
+#if !defined(__EMSCRIPTEN__)
 
 #include "VaRestNumericConnectorNative.h"
 
@@ -201,4 +202,5 @@ static_assert(sizeof(FParsedHeader1) == 16 && alignof(FParsedHeader1) == 4);
 static_assert(sizeof(FIngressExpectation1) == 24 && alignof(FIngressExpectation1) == 8);
 static_assert(std::is_trivial_v<FParsedHeader1> && std::is_standard_layout_v<FIngressExpectation1>);
 }
+#endif
 #endif

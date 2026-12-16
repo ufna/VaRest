@@ -25,6 +25,7 @@
 #include "UObject/UnrealType.h"
 #include "VaRestAuth.h"
 #include "VaRestConnectivity.h"
+#include "VaRestSimulation.h"
 #include "VaRestHub.h"
 #include "VaRestUrl.h"
 #include "VaRestWebSocketLog.h"
@@ -793,6 +794,16 @@ void FSocketData::Tick()
 		{
 			bStable = true; CountedAttempts = 0; ProtocolFailures = 0; bRefreshSpent = false;
 		}
+#if WITH_EDITOR
+		if (VaRest::Simulation::Get() == EVaRestSimulation::Offline)
+		{
+			if (Connection && !Connection->HasEnded())
+				Connection->Abort(TEXTVIEW("Simulated connection loss"), EVaRestSocketCloseBy::Transport, EVaRestSocketFailure::ConnectFailed);
+			if (IsWaiting() && !Status.bAttemptInFlight && Status.WaitReason != EVaRestSocketWait::Auth)
+				Status.WaitReason = EVaRestSocketWait::Offline;
+		}
+		else
+#endif
 		// Attempt admission is exclusive to this tick. No lifecycle callback can start a physical connection.
 		if (IsWaiting() && !Status.bAttemptInFlight && !bStopRequested && !bBackground
 			&& Status.WaitReason != EVaRestSocketWait::Auth && Time >= NextAttemptAt) BeginAttempt();

@@ -70,6 +70,27 @@ public:
 		}, Id, Data, Size);
 	}
 
+	// Frame length is authoritative. A WebSocket text message may contain NUL.
+	bool SendFrame(const uint8_t* Data, int32_t Size, bool Text)
+	{
+		if (!Id || Size < 0 || Size > Capacity || (!Data && Size)) return false;
+		return MAIN_THREAD_EM_ASM_INT({
+			return +globalThis.VaRestWeb.frame($0, new Uint8Array(HEAPU8.subarray(Number($1), Number($1) + $2)), !!$3);
+		}, Id, Data, Size, int(Text));
+	}
+
+	int32_t BufferedAmount() const
+	{
+		return Id ? MAIN_THREAD_EM_ASM_INT({ return globalThis.VaRestWeb.buffered($0); }, Id) : 0;
+	}
+
+	void CloseSocket(int32_t Code, const uint8_t* Reason, int32_t Size)
+	{
+		if (Id) MAIN_THREAD_EM_ASM({
+			globalThis.VaRestWeb.closeSocket($0, $1, new Uint8Array(HEAPU8.subarray(Number($2), Number($2) + $3)));
+		}, Id, Code, Reason, Size);
+	}
+
 	// Supply Capacity + 1 bytes. Size is authoritative even for embedded zeros.
 	EEvent Poll(uint8_t* Out, int32_t Space, int32_t& Size, int32_t& HttpStatus)
 	{

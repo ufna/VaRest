@@ -1,4 +1,5 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
+#if !defined(__EMSCRIPTEN__)
 
 #include "VaRestLwsTransport.h"
 #include "VaRestLwsCopyPolicy.h"
@@ -689,3 +690,4 @@ void VaRest::WebSocket::Lws::ResetDefaultAfterFork()
 	GetDefault().ResetAfterFork();
 	OnModuleStartup();
 }
+#endif

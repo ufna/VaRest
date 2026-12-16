@@ -1,4 +1,5 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
+#if !defined(__EMSCRIPTEN__)
 
 #include "VaRestLwsConn.h"
 
@@ -147,3 +148,4 @@ void VaRest::WebSocket::Lws::FConn::Fail(FService& Service, int32 Code, const TC
 	bool bTruncated = false;
 	Close(Service, Code, CloseReasonBytes(Reason, bTruncated), EVaRestSocketCloseBy::Transport, Failure);
 }
+#endif

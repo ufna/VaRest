@@ -1,4 +1,5 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
+#if !defined(__EMSCRIPTEN__)
 
 #include "VaRestLwsConn.h"
 
@@ -1233,3 +1234,4 @@ void VaRest::WebSocket::Lws::FConn::EndOpen(int32 Code, FString Reason, bool bCl
 	UE_LOG(LogVaRestSocket, Verbose, TEXT("%s: closed %d by %s%s"), *GetLabel(), Code, LexToString(By), bClean ? TEXT(", clean") : TEXT(""));
 	Link->Push(MoveTemp(Event));
 }
+#endif

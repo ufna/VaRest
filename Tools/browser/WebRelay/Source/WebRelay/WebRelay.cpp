@@ -5,6 +5,13 @@
 #include "Engine/GameViewportClient.h"
 #include "Modules/ModuleManager.h"
 #include "VaRestBrowser.h"
+#include "WebProfile.h"
+#include "Engine/GameInstance.h"
+#include "VaRestClient.h"
+#include "VaRestSioSocket.h"
+#include "VaRestSioTyped.h"
+#include "VaRestPeer.h"
+#include "VaRestSocketHub.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Layout/SBorder.h"
@@ -27,7 +34,7 @@ public:
 	{
 		FTSTicker::GetCoreTicker().RemoveTicker(TickHandle);
 		Client.Close();
-		Peer.Close();
+		for (auto& Peer : Peers) Peer.Reset();
 	}
 private:
 	bool Tick(float)
@@ -56,84 +63,98 @@ private:
 			if (emscripten_is_main_browser_thread() || !MAIN_THREAD_EM_ASM_INT({ return globalThis.crossOriginIsolated ? 1 : 0; }))
 				return Finish(false);
 			Deadline = FPlatformTime::Seconds() + 45;
-			if (!Client.Get("http://127.0.0.1:18773/web-profile", R"({"timeout":10000})")) return Finish(false);
-		}
-		if (FPlatformTime::Seconds() >= Deadline) return Finish(false);
-
-		for (auto* Connection : {&Client, &Peer})
-		{
-			int32 Size = 0, Status = 0;
-			const EEvent Event = Connection->Poll(Bytes, sizeof Bytes, Size, Status);
-			const char* Text = reinterpret_cast<const char*>(Bytes);
-			if (Event == EEvent::None) continue;
-			switch (Step)
-			{
-			case EStep::Profile:
-			{
-				if (Event != EEvent::Response || Status != 200 || Size <= 0 || Size >= int32(sizeof TransportOptions)
-					|| !FCStringAnsi::Strstr(Text, "certificateHash") || !FCStringAnsi::Strstr(Text, "online")) return Finish(false);
-				// The loopback fixture supplies the ephemeral HTTP/3 certificate pin.
-				FMemory::Memcpy(TransportOptions, Bytes, Size + 1);
-				Client.Close();
-				const size_t Before = emscripten_get_heap_size();
-				if (!emscripten_resize_heap(Before + 65536) || emscripten_get_heap_size() <= Before) return Finish(false);
-				UE_LOG(LogTemp, Display, TEXT("VAREST_WEB_WORKER isolated=1 grew=1"));
-				Step = EStep::Socket;
-				if (!Client.Connect("ws", "ws://127.0.0.1:18773/ws/echo")) return Finish(false);
-				break;
-			}
-			case EStep::Socket:
-				if (Event == EEvent::Open) return Client.Send(Packet, sizeof Packet) || Finish(false);
-				if (Event != EEvent::Message || !Matches(Size)) return Finish(false);
-				Client.Close();
-				Step = EStep::Lobby;
-				if (!Client.Connect("sio", "http://127.0.0.1:18773/")) return Finish(false);
-				break;
-			case EStep::Lobby:
-				if (Event == EEvent::Open)
-					return Client.SendText(R"({"name":"join","args":["lobby-02"],"ack":true})") || Finish(false);
-				if (Event != EEvent::Ack || !FCStringAnsi::Strstr(Text, "joined")) return Finish(false);
-				Client.Close();
-				Step = EStep::Peers;
-				if (!Client.Connect("rtc") || !Peer.Connect("rtc") || !Client.Signal("start")) return Finish(false);
-				break;
-			case EStep::Peers:
-				switch (Event)
+			Context = GEngine->GameViewport->GetGameInstance();
+			if (!Context.IsValid()) return Finish(false);
+			Api = FVaRestClient::Make(TEXT("http://127.0.0.1:18773"));
+			Api.Get<FWebProfile>(TEXT("/web-profile")).Owner(Context.Get())
+				.Retry(FVaRestRetryPolicy::Exponential(2).WithDeadline(8.f))
+				.OnSuccess([this](const FWebProfile& Profile, const FVaRestResponse& Reply)
 				{
-				case EEvent::Offer: return Peer.Signal("offer", Text) || Finish(false);
-				case EEvent::Answer: return Client.Signal("answer", Text) || Finish(false);
-				case EEvent::Open: return Connection == &Peer || Client.Send(Packet, sizeof Packet) || Finish(false);
-				case EEvent::Message:
-					if (!Matches(Size)) return Finish(false);
-					if (Connection == &Peer) return Peer.Send(Bytes, Size) || Finish(false);
-					Peer.Close();
-					Client.Close();
+					if (!Profile.bOnline || Profile.CertificateHash.Len() != 44 || Reply.Status != 200) { bFailed = true; return; }
+					Pin = Profile.CertificateHash;
+				})
+				.OnError([this](const FVaRestError&) { bFailed = true; }).Send();
+		}
+		if (bFailed || FPlatformTime::Seconds() >= Deadline || !Context.IsValid()) return Finish(false);
+		if (Step == EStep::Profile && !Pin.IsEmpty())
+		{
+			const size_t Before = emscripten_get_heap_size();
+			if (!emscripten_resize_heap(Before + 65536) || emscripten_get_heap_size() <= Before) return Finish(false);
+			UE_LOG(LogTemp, Display, TEXT("VAREST_WEB_WORKER isolated=1 grew=1"));
+			Step = EStep::Socket;
+			auto* Hub = UVaRestSocketHub::Get(Context.Get());
+			if (!Hub) return Finish(false);
+			Radio = Hub->Make(TEXT("ws://127.0.0.1:18773/ws/echo")).NoReconnect()
+				.OnReady(Context.Get(), [this](const FVaRestSocketOpen&) { Radio.SendBinary(TArray<uint8>(Packet, sizeof Packet)); })
+				.OnMessage(Context.Get(), [this](const FVaRestSocketMessage& Reply)
+				{
+					bEcho = Reply.IsBinary() && Reply.Bytes() == TArray<uint8>(Packet, sizeof Packet);
+					bFailed = !bEcho;
+				})
+				.OnGaveUp(Context.Get(), [this](const FVaRestError&, const FVaRestSocketClose&) { bFailed = true; }).Connect();
+		}
+		if (Step == EStep::Socket && bEcho)
+		{
+			UE_LOG(LogTemp, Display, TEXT("VAREST_WEB_SOCKET echo"));
+			Radio.Close();
+			Step = EStep::Lobby;
+			Dispatch = FVaRestSio::Make(Context.Get(), TEXT("ws://127.0.0.1:18773")).NoReconnect()
+				.OnConnect(Context.Get(), [this](const FVaRestSioConnect&)
+				{
+					(void)Dispatch.EmitWithAck(TEXT("join"), FString(TEXT("lobby-02"))).Owner(Context.Get()).Timeout(4.)
+						.OnSuccess([this](const FString& Reply) { bJoined = Reply == TEXT("joined"); })
+						.OnError([this](const FVaRestError&) { bFailed = true; }).Send();
+				}).OnError(Context.Get(), [this](const FVaRestError&) { bFailed = true; }).Connect();
+		}
+		if (Step == EStep::Lobby && bJoined)
+		{
+			UE_LOG(LogTemp, Display, TEXT("VAREST_WEB_SIO joined"));
+			Dispatch.Close();
+			Step = EStep::Peers;
+			for (auto& Peer : Peers) Peer = IVaRestPeer::Create();
+			if (!Peers[0] || !Peers[1] || !Peers[0]->StartOffer()) return Finish(false);
+		}
+		if (Step == EStep::Peers)
+		{
+			for (int32 I = 0; I < 2; ++I)
+			{
+				FVaRestPeerEvent Event;
+				if (!Peers[I]->Poll(Event)) continue;
+				switch (Event.Kind)
+				{
+				case EVaRestPeerEvent::Offer: return Peers[1]->AcceptOffer(Event.Description) || Finish(false);
+				case EVaRestPeerEvent::Answer: return Peers[0]->AcceptAnswer(Event.Description) || Finish(false);
+				case EVaRestPeerEvent::Open: return I == 1 || Peers[0]->Send(Packet) || Finish(false);
+				case EVaRestPeerEvent::Message:
+					if (Event.Bytes != TArray<uint8>(Packet, sizeof Packet)) return Finish(false);
+					if (I == 1) return Peers[I]->Send(Event.Bytes) || Finish(false);
+					for (auto& Peer : Peers) Peer.Reset();
 					Step = EStep::Datagram;
-					return Client.Connect("datagram", TransportUrl, TransportOptions) || Finish(false);
+					TransportOptions = FString::Printf(TEXT("{\"certificateHash\":\"%s\"}"), *Pin);
+					return Client.Connect("datagram", TransportUrl, TCHAR_TO_UTF8(*TransportOptions)) || Finish(false);
 				default: return Finish(false);
 				}
-			case EStep::Datagram:
-			case EStep::Stream:
-				if (Event == EEvent::Open) return Client.Send(Packet, sizeof Packet) || Finish(false);
-				if (Event != EEvent::Message || !Matches(Size)) return Finish(false);
-				if (Step == EStep::Stream) return Finish(true);
-				Client.Close();
-				Step = EStep::Stream;
-				return Client.Connect("stream", TransportUrl, TransportOptions) || Finish(false);
 			}
 		}
+		if (Step == EStep::Datagram || Step == EStep::Stream)
+		{
+			int32 Size, Status;
+			const EEvent Event = Client.Poll(Bytes, sizeof Bytes, Size, Status);
+			if (Event == EEvent::None) return true;
+			if (Event == EEvent::Open) return Client.Send(Packet, sizeof Packet) || Finish(false);
+			if (Event != EEvent::Message || Size != sizeof Packet || FMemory::Memcmp(Bytes, Packet, Size)) return Finish(false);
+			if (Step == EStep::Stream) return Finish(true);
+			Client.Close();
+			Step = EStep::Stream;
+			return Client.Connect("stream", TransportUrl, TCHAR_TO_UTF8(*TransportOptions)) || Finish(false);
+		}
 		return true;
-	}
-
-	bool Matches(int32 Size) const
-	{
-		return Size == int32(sizeof Packet) && FMemory::Memcmp(Bytes, Packet, sizeof Packet) == 0;
 	}
 
 	bool Finish(bool Ok)
 	{
 		Client.Close();
-		Peer.Close();
+		for (auto& Peer : Peers) Peer.Reset();
 		Label->SetText(FText::FromString(Ok
 			? TEXT("HTTP 200      /      WebSocket echo      /      Socket.IO joined\nWebRTC echo      /      WebTransport datagram and stream\n\nAll checks passed")
 			: TEXT("Network check failed. See the browser console.")));
@@ -144,9 +165,15 @@ private:
 	TSharedPtr<STextBlock> Label;
 	EStep Step = EStep::Profile;
 	double Deadline = 0;
-	FVaRestBrowser Client, Peer;
+	TWeakObjectPtr<UGameInstance> Context;
+	FVaRestClient Api;
+	FVaRestSocket Radio;
+	FVaRestSioSocket Dispatch;
+	TUniquePtr<IVaRestPeer> Peers[2];
+	FVaRestBrowser Client;
+	FString Pin, TransportOptions;
+	bool bEcho = false, bJoined = false, bFailed = false;
 	static constexpr uint8 Packet[] = {42, 0, 255, 7};
-	char TransportOptions[256]{};
 	uint8 Bytes[FVaRestBrowser::Capacity + 1]{};
 };
 

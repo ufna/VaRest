@@ -1,4 +1,5 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
+#if !defined(__EMSCRIPTEN__)
 
 #include "VaRestLwsConn.h"
 #include "HAL/PlatformTime.h"
@@ -127,3 +128,4 @@ TOptional<int32> VaRest::WebSocket::Lws::FConn::WriteServiceControl(lws* InWsi)
 	}
 	return {};
 }
+#endif
