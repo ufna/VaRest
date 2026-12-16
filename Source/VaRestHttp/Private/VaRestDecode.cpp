@@ -219,7 +219,7 @@ void VaRest::Http::CheckEnvelopePredicate(FFinish& Finish)
 	}
 	if (Finish.LogLevel != EVaRestLogLevel::None && UE_LOG_ACTIVE(LogVaRestHttp, Warning))
 	{
-		UE_LOG(LogVaRestHttp, Warning, TEXT("#%llu VaRest: the envelope's predicate could not be checked (%s)"), Finish.Response.RequestId, *EscapeForLog(Unchecked));
+		UE_LOGF(LogVaRestHttp, Warning, "#%llu VaRest: the envelope's predicate could not be checked (%ls)", Finish.Response.RequestId, *EscapeForLog(Unchecked));
 	}
 }
 

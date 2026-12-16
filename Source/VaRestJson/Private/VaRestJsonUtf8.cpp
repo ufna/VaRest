@@ -231,7 +231,7 @@ namespace VaRest::Json
 		const int64 Length = Utf8Length(Text);
 		if (Length > MAX_int32)
 		{
-			UE_LOG(LogVaRestJson, Error, TEXT("FVaRestJson: a string of %lld UTF-8 bytes is too long and was stored as empty"), Length);
+			UE_LOGF(LogVaRestJson, Error, "FVaRestJson: a string of %lld UTF-8 bytes is too long and was stored as empty", Length);
 			Scratch.Reset();
 			return FUtf8StringView(Scratch.GetData(), 0);
 		}
@@ -241,7 +241,7 @@ namespace VaRest::Json
 		check(Written == Scratch.Num()); // sized by Utf8Length, the same rules
 		if (Replaced > 0 && bWarn)
 		{
-			UE_LOG(LogVaRestJson, Warning, TEXT("FVaRestJson: %d unpaired UTF-16 surrogate(s) replaced with U+FFFD"), Replaced);
+			UE_LOGF(LogVaRestJson, Warning, "FVaRestJson: %d unpaired UTF-16 surrogate(s) replaced with U+FFFD", Replaced);
 		}
 		return FUtf8StringView(Scratch.GetData(), Scratch.Num());
 	}
@@ -254,7 +254,7 @@ namespace VaRest::Json
 		}
 		Scratch.Reset();
 		const int32 Replaced = AppendRepairedUtf8(Text, Scratch);
-		UE_LOG(LogVaRestJson, Warning, TEXT("FVaRestJson: %d invalid UTF-8 sequence(s) replaced with U+FFFD"), Replaced);
+		UE_LOGF(LogVaRestJson, Warning, "FVaRestJson: %d invalid UTF-8 sequence(s) replaced with U+FFFD", Replaced);
 		return FUtf8StringView(Scratch.GetData(), Scratch.Num());
 	}
 }

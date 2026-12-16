@@ -32,7 +32,7 @@ namespace VaRest::Json
 		}
 		if (State.NonFinite > 0)
 		{
-			UE_LOG(LogVaRestJson, Warning, TEXT("FVaRestJson: %d non-finite number(s) written as null (JSON has no NaN/Infinity)"), State.NonFinite);
+			UE_LOGF(LogVaRestJson, Warning, "FVaRestJson: %d non-finite number(s) written as null (JSON has no NaN/Infinity)", State.NonFinite);
 		}
 		return true;
 	}

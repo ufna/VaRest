@@ -167,7 +167,7 @@ VaRest::Json::FDocument* FVaRestJson::PrepareContainer(EVaRestJsonType Kind, con
 	{
 		if (Doc)
 		{
-			UE_LOG(LogVaRestJson, Error, TEXT("FVaRestJson: cannot %s on a missing value (a lookup missed); set the field on its parent first, e.g. Parent.Set(Key, FVaRestJson::Object())"), Operation);
+			UE_LOGF(LogVaRestJson, Error, "FVaRestJson: cannot %ls on a missing value (a lookup missed); set the field on its parent first, e.g. Parent.Set(Key, FVaRestJson::Object())", Operation);
 			return nullptr;
 		}
 		*this = Kind == EVaRestJsonType::Object ? Object() : Array();
@@ -177,7 +177,7 @@ VaRest::Json::FDocument* FVaRestJson::PrepareContainer(EVaRestJsonType Kind, con
 	{
 		return Doc.Get();
 	}
-	UE_LOG(LogVaRestJson, Error, TEXT("FVaRestJson: cannot %s on a %s"), Operation, VaRest::Json::HandlePrivate::TypeName(Node->Type));
+	UE_LOGF(LogVaRestJson, Error, "FVaRestJson: cannot %ls on a %ls", Operation, VaRest::Json::HandlePrivate::TypeName(Node->Type));
 	return nullptr;
 }
 
@@ -238,22 +238,22 @@ VaRest::Json::FDocument* FVaRestJson::PrepareSetAt(int32 Index)
 	{
 		if (Doc)
 		{
-			UE_LOG(LogVaRestJson, Error, TEXT("FVaRestJson: cannot SetAt index %d on a missing value (a lookup missed)"), Index);
+			UE_LOGF(LogVaRestJson, Error, "FVaRestJson: cannot SetAt index %d on a missing value (a lookup missed)", Index);
 		}
 		else
 		{
-			UE_LOG(LogVaRestJson, Error, TEXT("FVaRestJson: cannot SetAt index %d on an invalid handle"), Index);
+			UE_LOGF(LogVaRestJson, Error, "FVaRestJson: cannot SetAt index %d on an invalid handle", Index);
 		}
 		return nullptr;
 	}
 	if (Node->Type != EVaRestJsonType::Array)
 	{
-		UE_LOG(LogVaRestJson, Error, TEXT("FVaRestJson: cannot SetAt index %d on a %s"), Index, VaRest::Json::HandlePrivate::TypeName(Node->Type));
+		UE_LOGF(LogVaRestJson, Error, "FVaRestJson: cannot SetAt index %d on a %ls", Index, VaRest::Json::HandlePrivate::TypeName(Node->Type));
 		return nullptr;
 	}
 	if (Index < 0 || Index >= static_cast<int32>(Node->Arr.Num))
 	{
-		UE_LOG(LogVaRestJson, Error, TEXT("FVaRestJson: cannot SetAt index %d on an array of %d elements"), Index, static_cast<int32>(Node->Arr.Num));
+		UE_LOGF(LogVaRestJson, Error, "FVaRestJson: cannot SetAt index %d on an array of %d elements", Index, static_cast<int32>(Node->Arr.Num));
 		return nullptr;
 	}
 	return Doc.Get();
@@ -320,7 +320,7 @@ FVaRestJson FVaRestJson::Clone() const
 	VaRest::Json::FNode* Root = NewDoc->DeepCopy(*Node);
 	if (!Root)
 	{
-		UE_LOG(LogVaRestJson, Error, TEXT("FVaRestJson::Clone: cannot copy a value nested deeper than %d levels"), VaRest::Json::MaxDepth);
+		UE_LOGF(LogVaRestJson, Error, "FVaRestJson::Clone: cannot copy a value nested deeper than %d levels", VaRest::Json::MaxDepth);
 		return {};
 	}
 	NewDoc->Root = Root;
@@ -341,7 +341,7 @@ bool FVaRestJson::Equals(const FVaRestJson& Other) const
 	const bool bEqual = VaRest::Json::FDocument::Equals(*Node, *Other.Node, &bTooDeep);
 	if (bTooDeep)
 	{
-		UE_LOG(LogVaRestJson, Error, TEXT("FVaRestJson::Equals: cannot compare values nested deeper than %d levels; treated as not equal"), VaRest::Json::MaxDepth);
+		UE_LOGF(LogVaRestJson, Error, "FVaRestJson::Equals: cannot compare values nested deeper than %d levels; treated as not equal", VaRest::Json::MaxDepth);
 	}
 	return bEqual;
 }
@@ -373,7 +373,7 @@ VaRest::Json::FNode* FVaRestJson::MakeCopy(VaRest::Json::FDocument& InDoc, const
 	VaRest::Json::FNode* Copy = InDoc.DeepCopy(*Value.Node);
 	if (!Copy)
 	{
-		UE_LOG(LogVaRestJson, Error, TEXT("FVaRestJson: cannot copy a value nested deeper than %d levels; nothing was written"), VaRest::Json::MaxDepth);
+		UE_LOGF(LogVaRestJson, Error, "FVaRestJson: cannot copy a value nested deeper than %d levels; nothing was written", VaRest::Json::MaxDepth);
 	}
 	return Copy;
 }

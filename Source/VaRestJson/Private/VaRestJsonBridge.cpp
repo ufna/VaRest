@@ -244,7 +244,7 @@ TSharedPtr<FJsonValue> FVaRestJson::ToJsonValue() const
 	TSharedPtr<FJsonValue> Result = VaRest::Json::BridgePrivate::ToEngine(*Node, 0, bTooDeep);
 	if (bTooDeep)
 	{
-		UE_LOG(LogVaRestJson, Error, TEXT("FVaRestJson::ToJsonValue: cannot convert a value nested deeper than %d levels"), VaRest::Json::MaxDepth);
+		UE_LOGF(LogVaRestJson, Error, "FVaRestJson::ToJsonValue: cannot convert a value nested deeper than %d levels", VaRest::Json::MaxDepth);
 		return nullptr;
 	}
 	return Result;
@@ -271,7 +271,7 @@ FVaRestJson FVaRestJson::FromJsonValue(const TSharedPtr<FJsonValue>& Value)
 	VaRest::Json::FNode* Root = VaRest::Json::BridgePrivate::FromEngine(*NewDoc, *Value, 0, bTooDeep);
 	if (bTooDeep)
 	{
-		UE_LOG(LogVaRestJson, Error, TEXT("FVaRestJson::FromJsonValue: cannot convert a value nested deeper than %d levels (or a cyclic FJsonObject graph)"), VaRest::Json::MaxDepth);
+		UE_LOGF(LogVaRestJson, Error, "FVaRestJson::FromJsonValue: cannot convert a value nested deeper than %d levels (or a cyclic FJsonObject graph)", VaRest::Json::MaxDepth);
 		return FVaRestJson();
 	}
 	NewDoc->Root = Root;

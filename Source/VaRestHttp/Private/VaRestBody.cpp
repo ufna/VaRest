@@ -343,12 +343,12 @@ void FVaRestSegmentStream::Serialize(void* Data, int64 Length)
 				const FString Shown = VaRest::Http::EscapeForLog(FPaths::GetCleanFilename(Segment.FilePath));
 				if (RequestId != 0)
 				{
-					UE_LOG(LogVaRestHttp, Warning, TEXT("#%llu VaRest: upload file %s could not be read at byte %lld (missing, or its size changed since the body was built); sending zeros"),
+					UE_LOGF(LogVaRestHttp, Warning, "#%llu VaRest: upload file %ls could not be read at byte %lld (missing, or its size changed since the body was built); sending zeros",
 						RequestId, *Shown, Offset);
 				}
 				else
 				{
-					UE_LOG(LogVaRestHttp, Warning, TEXT("VaRest: upload file %s could not be read at byte %lld (missing, or its size changed since the body was built); sending zeros"), *Shown, Offset);
+					UE_LOGF(LogVaRestHttp, Warning, "VaRest: upload file %ls could not be read at byte %lld (missing, or its size changed since the body was built); sending zeros", *Shown, Offset);
 				}
 			}
 		}
@@ -370,7 +370,7 @@ FVaRestRequestBody FVaRestRequestBody::FromBytes(TArray<uint8>&& InBytes, EVaRes
 	}
 	else
 	{
-		UE_LOG(LogVaRestHttp, Warning, TEXT("VaRest: a request body content type holding a control character was dropped"));
+		UE_LOGF(LogVaRestHttp, Warning, "VaRest: a request body content type holding a control character was dropped");
 	}
 	Out.ContentLength = InBytes.Num();
 	Out.Bytes = MoveTemp(InBytes);

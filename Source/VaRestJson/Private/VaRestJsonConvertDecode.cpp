@@ -1157,7 +1157,7 @@ bool Refuse(FVaRestJsonDecodeReport* Report, const FString& Message)
 	}
 	else
 	{
-		UE_LOG(LogVaRestJson, Warning, TEXT("FVaRestJsonConvert: %s"), *Message);
+		UE_LOGF(LogVaRestJson, Warning, "FVaRestJsonConvert: %ls", *Message);
 	}
 	return false;
 }
@@ -1175,7 +1175,7 @@ bool Finish(const FDecodeContext& Context, bool bStored, const FString& What)
 	if (!Context.Report && NumIssues > 0)
 	{
 		// One line per decode, not per issue: a big response with a systematic mismatch must not flood the log
-		UE_LOG(LogVaRestJson, Warning, TEXT("FVaRestJsonConvert: decoding %s: %d warning(s), %d error(s); first at '%s': %s"),
+		UE_LOGF(LogVaRestJson, Warning, "FVaRestJsonConvert: decoding %ls: %d warning(s), %d error(s); first at '%ls': %ls",
 			*What, Context.NumWarnings, Context.NumErrors, *Context.FirstIssue.Path, *Context.FirstIssue.Message);
 	}
 	return bStored && !Context.bAborted && Context.NumErrors == 0;

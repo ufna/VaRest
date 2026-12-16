@@ -46,7 +46,7 @@ bool Refuse(FString* OutError, const FString& Error)
 	}
 	else
 	{
-		UE_LOG(LogVaRestJson, Warning, TEXT("JSON rules: %s"), *Error);
+		UE_LOGF(LogVaRestJson, Warning, "JSON rules: %ls", *Error);
 	}
 	return false;
 }

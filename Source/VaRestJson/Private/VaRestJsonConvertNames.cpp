@@ -246,7 +246,7 @@ FFieldMapRef Build(const UScriptStruct* Struct, EVaRestJsonNaming Naming, const 
 	{
 		if (!FindFProperty<FProperty>(Struct, Rename.Key))
 		{
-			UE_LOG(LogVaRestJson, Warning, TEXT("FVaRestJsonConvert: %s.%s: registered rename matches no property"),
+			UE_LOGF(LogVaRestJson, Warning, "FVaRestJsonConvert: %ls.%ls: registered rename matches no property",
 				*Struct->GetName(), *Rename.Key.ToString());
 		}
 	}
@@ -262,7 +262,7 @@ FFieldMapRef Build(const UScriptStruct* Struct, EVaRestJsonNaming Naming, const 
 		FString Why;
 		if (!IsSupported(Property, Why))
 		{
-			UE_LOG(LogVaRestJson, Warning, TEXT("FVaRestJsonConvert: %s.%s is skipped: %s"), *Struct->GetName(), *Property->GetName(), *Why);
+			UE_LOGF(LogVaRestJson, Warning, "FVaRestJsonConvert: %ls.%ls is skipped: %ls", *Struct->GetName(), *Property->GetName(), *Why);
 			continue;
 		}
 		const bool bBool = Property->IsA<FBoolProperty>();
@@ -296,7 +296,7 @@ FFieldMapRef Build(const UScriptStruct* Struct, EVaRestJsonNaming Naming, const 
 				return Map;
 			}
 			// One key twice would write a duplicate and make decode depend on member order
-			UE_LOG(LogVaRestJson, Warning, TEXT("FVaRestJsonConvert: %s.%s is skipped: its JSON name \"%s\" is already used by another field"), *Struct->GetName(), *Property->GetName(), *JsonName);
+			UE_LOGF(LogVaRestJson, Warning, "FVaRestJsonConvert: %ls.%ls is skipped: its JSON name \"%ls\" is already used by another field", *Struct->GetName(), *Property->GetName(), *JsonName);
 			continue;
 		}
 #if WITH_CASE_PRESERVING_NAME
@@ -315,7 +315,7 @@ FFieldMapRef Build(const UScriptStruct* Struct, EVaRestJsonNaming Naming, const 
 					// Authored is the engine's spelling: what every build writes, so the editor already shows it
 					if (!ApplyNaming(Declared, bBool, Naming).Equals(JsonName, ESearchCase::CaseSensitive))
 					{
-						UE_LOG(LogVaRestJson, Warning, TEXT("FVaRestJsonConvert: %s.%s is written as \"%s\" in the editor and in a packaged game: a packaged game keeps one casing per FName, and \"%s\" was registered first. For exact casing register a rename with FVaRestJsonNames::Register."),
+						UE_LOGF(LogVaRestJson, Warning, "FVaRestJsonConvert: %ls.%ls is written as \"%ls\" in the editor and in a packaged game: a packaged game keeps one casing per FName, and \"%ls\" was registered first. For exact casing register a rename with FVaRestJsonNames::Register.",
 							*Struct->GetName(), *Declared, *JsonName, *Authored);
 					}
 				}
@@ -326,7 +326,7 @@ FFieldMapRef Build(const UScriptStruct* Struct, EVaRestJsonNaming Naming, const 
 					const FString PackagedKey = ApplyNaming(Comparison, bBool, Naming);
 					if (!PackagedKey.Equals(JsonName, ESearchCase::CaseSensitive))
 					{
-						UE_LOG(LogVaRestJson, Warning, TEXT("FVaRestJsonConvert: %s.%s may be written as \"%s\" in a packaged game depending on name registration order (\"%s\" was registered first here); register a rename with FVaRestJsonNames::Register for exact casing."),
+						UE_LOGF(LogVaRestJson, Warning, "FVaRestJsonConvert: %ls.%ls may be written as \"%ls\" in a packaged game depending on name registration order (\"%ls\" was registered first here); register a rename with FVaRestJsonNames::Register for exact casing.",
 							*Struct->GetName(), *Declared, *PackagedKey, *Comparison);
 					}
 				}

@@ -491,7 +491,7 @@ bool EncodeField(SinkType& Sink, const FProperty* Property, const void* Value, F
 		const void* Element = static_cast<const uint8*>(Value) + static_cast<SIZE_T>(Property->GetElementSize()) * i;
 		if (IsUnsetEnum(Property, Element, Context))
 		{
-			UE_LOG(LogVaRestJson, Warning, TEXT("Unset enum entry omitted from JSON fixed array"));
+			UE_LOGF(LogVaRestJson, Warning, "Unset enum entry omitted from JSON fixed array");
 			continue;
 		}
 		if (!Context.Error.IsEmpty() || !EncodeValue(Sink, Property, Element, Context))
@@ -687,7 +687,7 @@ bool EncodeValue(SinkType& Sink, const FProperty* Property, const void* Value, F
 				return false;
 			if (IsUnsetEnum(ArrayProperty->Inner, Helper.GetRawPtr(i), Context))
 			{
-				UE_LOG(LogVaRestJson, Warning, TEXT("Unset enum entry omitted from JSON array"));
+				UE_LOGF(LogVaRestJson, Warning, "Unset enum entry omitted from JSON array");
 				continue;
 			}
 			if (!EncodeValue(Sink, ArrayProperty->Inner, Helper.GetRawPtr(i), Context))
@@ -713,7 +713,7 @@ bool EncodeValue(SinkType& Sink, const FProperty* Property, const void* Value, F
 				return false;
 			if (IsUnsetEnum(SetProperty->ElementProp, Helper.GetElementPtr(It), Context))
 			{
-				UE_LOG(LogVaRestJson, Warning, TEXT("Unset enum entry omitted from JSON set"));
+				UE_LOGF(LogVaRestJson, Warning, "Unset enum entry omitted from JSON set");
 				continue;
 			}
 			if (!EncodeValue(Sink, SetProperty->ElementProp, Helper.GetElementPtr(It), Context))
@@ -756,7 +756,7 @@ bool EncodeValue(SinkType& Sink, const FProperty* Property, const void* Value, F
 				return false;
 			if (IsUnsetEnum(MapProperty->KeyProp, Helper.GetKeyPtr(It), Context) || IsUnsetEnum(MapProperty->ValueProp, Helper.GetValuePtr(It), Context))
 			{
-				UE_LOG(LogVaRestJson, Warning, TEXT("Unset enum entry omitted from JSON map"));
+				UE_LOGF(LogVaRestJson, Warning, "Unset enum entry omitted from JSON map");
 				continue;
 			}
 			if (!MapKeyText(MapProperty->KeyProp, Helper.GetKeyPtr(It), Context, KeyText))
@@ -831,13 +831,13 @@ bool Finish(bool bEncoded, const FEncodeContext& Context, const FString& What, F
 		}
 		else
 		{
-			UE_LOG(LogVaRestJson, Error, TEXT("%s"), *Message);
+			UE_LOGF(LogVaRestJson, Error, "%ls", *Message);
 		}
 		return false;
 	}
 	if (Context.NonFinite > 0)
 	{
-		UE_LOG(LogVaRestJson, Warning, TEXT("FVaRestJsonConvert: %d non-finite number(s) written as null (JSON has no NaN/Infinity)"), Context.NonFinite);
+		UE_LOGF(LogVaRestJson, Warning, "FVaRestJsonConvert: %d non-finite number(s) written as null (JSON has no NaN/Infinity)", Context.NonFinite);
 	}
 	return true;
 }

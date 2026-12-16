@@ -229,7 +229,7 @@ void FVaRestRedactRules::AddKey(FStringView Key)
 {
 	if (const TCHAR Separator = VaRest::Json::RedactPrivate::FindKeySeparator(Key))
 	{
-		UE_LOG(LogVaRestJson, Warning, TEXT("FVaRestRedactRules::AddKey: ignored the key '%s', which contains '%c' (a key cannot hold a URL or form separator)"), *FString(Key), Separator);
+		UE_LOGF(LogVaRestJson, Warning, "FVaRestRedactRules::AddKey: ignored the key '%ls', which contains '%ls' (a key cannot hold a URL or form separator)", *FString(Key), *FString::Chr(Separator));
 		return;
 	}
 	VaRest::Json::FUtf8Scratch Scratch;

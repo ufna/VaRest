@@ -300,34 +300,34 @@ FVaRestAuth::FRef FVaRestAuth::BearerRefresh(const FVaRestBearerRefreshConfig& C
 	if (Config.AccessTokenPath.IsEmpty())
 	{
 		// Path("") is the document itself (VaRestJsonPath.cpp:151-154): an object, whose AsString is ""
-		UE_LOG(LogVaRestHttp, Error, TEXT("VaRest: FVaRestAuth::BearerRefresh: AccessTokenPath is empty; requests fail with Kind=Config"));
+		UE_LOGF(LogVaRestHttp, Error, "VaRest: FVaRestAuth::BearerRefresh: AccessTokenPath is empty; requests fail with Kind=Config");
 		ConfigError = TEXT("the BearerRefresh AccessTokenPath is empty");
 	}
 	else if (!FVaRestJson::IsValidPath(Config.AccessTokenPath))
 	{
-		UE_LOG(LogVaRestHttp, Error, TEXT("VaRest: FVaRestAuth::BearerRefresh: AccessTokenPath has invalid syntax; requests fail with Kind=Config"));
+		UE_LOGF(LogVaRestHttp, Error, "VaRest: FVaRestAuth::BearerRefresh: AccessTokenPath has invalid syntax; requests fail with Kind=Config");
 		ConfigError = TEXT("the BearerRefresh AccessTokenPath has invalid syntax");
 	}
 	else if (!FVaRestJson::IsValidPath(Config.RefreshTokenPath))
 	{
-		UE_LOG(LogVaRestHttp, Error, TEXT("VaRest: FVaRestAuth::BearerRefresh: RefreshTokenPath has invalid syntax; requests fail with Kind=Config"));
+		UE_LOGF(LogVaRestHttp, Error, "VaRest: FVaRestAuth::BearerRefresh: RefreshTokenPath has invalid syntax; requests fail with Kind=Config");
 		ConfigError = TEXT("the BearerRefresh RefreshTokenPath has invalid syntax");
 	}
 	else if (!FVaRestJson::IsValidPath(Config.ExpiresInPath))
 	{
-		UE_LOG(LogVaRestHttp, Error, TEXT("VaRest: FVaRestAuth::BearerRefresh: ExpiresInPath has invalid syntax; requests fail with Kind=Config"));
+		UE_LOGF(LogVaRestHttp, Error, "VaRest: FVaRestAuth::BearerRefresh: ExpiresInPath has invalid syntax; requests fail with Kind=Config");
 		ConfigError = TEXT("the BearerRefresh ExpiresInPath has invalid syntax");
 	}
 	else if (Config.RefreshPath.TrimStartAndEnd().IsEmpty())
 	{
 		// JoinUrl trims it (VaRestUrl.h:26-27): the refresh would POST to the base URL itself, which an absolute RefreshPath can name
-		UE_LOG(LogVaRestHttp, Error, TEXT("VaRest: FVaRestAuth::BearerRefresh: RefreshPath is empty; requests fail with Kind=Config"));
+		UE_LOGF(LogVaRestHttp, Error, "VaRest: FVaRestAuth::BearerRefresh: RefreshPath is empty; requests fail with Kind=Config");
 		ConfigError = TEXT("the BearerRefresh RefreshPath is empty");
 	}
 	else if (Config.Style == EVaRestRefreshStyle::Json && Config.RefreshBodyField.IsEmpty())
 	{
 		// The body would be {"":"<token>"}. OAuth2Form never reads the field (it always sends refresh_token): no error there.
-		UE_LOG(LogVaRestHttp, Error, TEXT("VaRest: FVaRestAuth::BearerRefresh: the Json style's RefreshBodyField is empty; requests fail with Kind=Config"));
+		UE_LOGF(LogVaRestHttp, Error, "VaRest: FVaRestAuth::BearerRefresh: the Json style's RefreshBodyField is empty; requests fail with Kind=Config");
 		ConfigError = TEXT("the BearerRefresh RefreshBodyField is empty (Json style)");
 	}
 	return MakeShared<VaRest::Http::BearerRefreshPrivate::FBearerRefreshAuth, ESPMode::ThreadSafe>(Config, MoveTemp(ConfigError));

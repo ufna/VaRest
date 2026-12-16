@@ -81,7 +81,7 @@ bool VaRest::Http::FPersistenceGuard::AllowsBody(EVaRestBodyKind Kind, FStringVi
             int32 Equals=Start; while (Equals<End && Bytes[Equals]!='=') ++Equals;
             if (Equals-Start>8192) return false; // bounded key conversion, never copy form values
             const FUTF8ToTCHAR Converted(reinterpret_cast<const ANSICHAR*>(Bytes.GetData()+Start),Equals-Start);
-            const FString Name(Converted.Length(),Converted.Get());
+            const FString Name = FString::ConstructFromPtrSize(Converted.Get(), Converted.Length());
             if (Rules.ShouldRedact(PercentDecode(Name,true),EVaRestRedactKeyKind::Form)) return false;
             Start=End+1;
         }

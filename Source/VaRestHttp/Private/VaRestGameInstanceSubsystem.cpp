@@ -11,7 +11,7 @@ void UVaRestGameInstanceSubsystem::Initialize(FSubsystemCollectionBase& Collecti
 	FString Error;
 	if (!Hub->InitializeOnGT(GetGameInstance(),false,Error))
 	{
-		UE_LOG(LogVaRestHttp,Warning,TEXT("VaRest Hub initialization refused: %s"),*Error);
+		UE_LOGF(LogVaRestHttp,Warning,"VaRest Hub initialization refused: %ls",*Error);
 		Hub=nullptr;
 	}
 }

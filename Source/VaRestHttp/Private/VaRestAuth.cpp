@@ -269,7 +269,7 @@ namespace VaRest::Http::AuthPrivate
 					if (Ex.LogLevel != EVaRestLogLevel::None && UE_LOG_ACTIVE(LogVaRestHttp, Warning))
 					{
 						// Task 3: the request's own redactor, as every line about it
-						UE_LOG(LogVaRestHttp, Warning, TEXT("#%llu VaRest: %s %s -> misconfigured auth (%s); not sent"), Ex.RequestId, *EscapeForLog(Ex.Verb),
+						UE_LOGF(LogVaRestHttp, Warning, "#%llu VaRest: %ls %ls -> misconfigured auth (%ls); not sent", Ex.RequestId, *EscapeForLog(Ex.Verb),
 							*EscapeForLog(Redactor->RedactUrl(Ex.Url)), *AuthName);
 					}
 					if (!Continue()) return;
@@ -304,7 +304,7 @@ namespace VaRest::Http::AuthPrivate
 				if (!Continue()) return;
 				if (Ex.LogLevel != EVaRestLogLevel::None && UE_LOG_ACTIVE(LogVaRestHttp, Warning))
 				{
-					UE_LOG(LogVaRestHttp, Warning, TEXT("#%llu VaRest: %s %s -> no credentials (%s); not sent"), Ex.RequestId, *EscapeForLog(Ex.Verb),
+					UE_LOGF(LogVaRestHttp, Warning, "#%llu VaRest: %ls %ls -> no credentials (%ls); not sent", Ex.RequestId, *EscapeForLog(Ex.Verb),
 						*EscapeForLog(RedactorFor(Ex)->RedactUrl(Ex.Url)), *AuthName);
 				}
 				if (!Continue()) return;
@@ -364,26 +364,26 @@ FVaRestAuth::FRef FVaRestAuth::ApiKey(EVaRestApiKeyPlacement InPlacement, FStrin
 	FString ConfigError;
 	if (InPlacement == EVaRestApiKeyPlacement::Header && !VaRest::Http::IsValidHeaderName(InName))
 	{
-		UE_LOG(LogVaRestHttp, Error, TEXT("VaRest: FVaRestAuth::ApiKey: the header name \"%s\" is not an RFC 9110 token; requests fail with Kind=Config"),
+		UE_LOGF(LogVaRestHttp, Error, "VaRest: FVaRestAuth::ApiKey: the header name \"%ls\" is not an RFC 9110 token; requests fail with Kind=Config",
 			*VaRest::Http::EscapeForLog(InName));
 		ConfigError = TEXT("the API key's header name is not an RFC 9110 token");
 	}
 	else if (InPlacement == EVaRestApiKeyPlacement::Query && InName.IsEmpty())
 	{
-		UE_LOG(LogVaRestHttp, Error, TEXT("VaRest: FVaRestAuth::ApiKey: the query key is empty; requests fail with Kind=Config"));
+		UE_LOGF(LogVaRestHttp, Error, "VaRest: FVaRestAuth::ApiKey: the query key is empty; requests fail with Kind=Config");
 		ConfigError = TEXT("the API key's query key is empty");
 	}
 	else if (InKey.IsEmpty())
 	{
 		// Review M-2 ruling: the key is configuration, not a session -- a key missing from the ini is a typo to fix, and
 		// Kind=Auth would send the player to the login screen for it
-		UE_LOG(LogVaRestHttp, Error, TEXT("VaRest: FVaRestAuth::ApiKey: the key is empty; requests fail with Kind=Config"));
+		UE_LOGF(LogVaRestHttp, Error, "VaRest: FVaRestAuth::ApiKey: the key is empty; requests fail with Kind=Config");
 		ConfigError = TEXT("the API key is empty");
 	}
 	else if (!VaRest::Http::IsValidHeaderValue(InKey))
 	{
 		// The key is a secret: not in the line
-		UE_LOG(LogVaRestHttp, Error, TEXT("VaRest: FVaRestAuth::ApiKey: the key holds a control character; requests fail with Kind=Config"));
+		UE_LOGF(LogVaRestHttp, Error, "VaRest: FVaRestAuth::ApiKey: the key holds a control character; requests fail with Kind=Config");
 		ConfigError = TEXT("the API key holds a control character");
 	}
 	return MakeShared<VaRest::Http::AuthPrivate::FApiKeyAuth, ESPMode::ThreadSafe>(InPlacement, FString(InName), FString(InKey), MoveTemp(ConfigError));
@@ -396,7 +396,7 @@ FVaRestAuth::FRef FVaRestAuth::Basic(FStringView InUser, FStringView InPassword)
 	if (InUser.FindChar(TEXT(':'), Colon))
 	{
 		// Ruling Q7: the server would split the credential at the user's own ':' (RFC 7617 2: the user-id holds none)
-		UE_LOG(LogVaRestHttp, Error, TEXT("VaRest: FVaRestAuth::Basic: the user holds ':' (RFC 7617 2); requests fail with Kind=Config"));
+		UE_LOGF(LogVaRestHttp, Error, "VaRest: FVaRestAuth::Basic: the user holds ':' (RFC 7617 2); requests fail with Kind=Config");
 		ConfigError = TEXT("the Basic user holds ':' (RFC 7617 2)");
 	}
 	// RFC 7617 2.1: user-id ":" password, UTF-8 (the charset the RFC recommends), base64

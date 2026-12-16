@@ -77,7 +77,7 @@ void FVaRestJson::ToUtf8(TArray<uint8>& Out, EVaRestJsonFormat Format) const
 {
 	if (Node && !VaRest::Json::Write(*Node, Format, Out))
 	{
-		UE_LOG(LogVaRestJson, Error, TEXT("FVaRestJson::ToUtf8: cannot write a value nested deeper than %d levels"), VaRest::Json::MaxDepth);
+		UE_LOGF(LogVaRestJson, Error, "FVaRestJson::ToUtf8: cannot write a value nested deeper than %d levels", VaRest::Json::MaxDepth);
 	}
 }
 
@@ -90,7 +90,7 @@ FString FVaRestJson::ToString(EVaRestJsonFormat Format) const
 	TArray<uint8> Bytes;
 	if (!VaRest::Json::Write(*Node, Format, Bytes))
 	{
-		UE_LOG(LogVaRestJson, Error, TEXT("FVaRestJson::ToString: cannot write a value nested deeper than %d levels"), VaRest::Json::MaxDepth);
+		UE_LOGF(LogVaRestJson, Error, "FVaRestJson::ToString: cannot write a value nested deeper than %d levels", VaRest::Json::MaxDepth);
 		return FString();
 	}
 	return FString::ConstructFromPtrSize(reinterpret_cast<const UTF8CHAR*>(Bytes.GetData()), Bytes.Num());
@@ -168,7 +168,7 @@ TValueOrError<FVaRestJson, FVaRestJsonError> FVaRestJson::Parse(FStringView Text
 	check(Written == Bytes.Num()); // sized by Utf8Length, the same rules
 	if (Replaced > 0)
 	{
-		UE_LOG(LogVaRestJson, Warning, TEXT("FVaRestJson::Parse: %d unpaired UTF-16 surrogate(s) replaced with U+FFFD"), Replaced);
+		UE_LOGF(LogVaRestJson, Warning, "FVaRestJson::Parse: %d unpaired UTF-16 surrogate(s) replaced with U+FFFD", Replaced);
 	}
 
 	TValueOrError<FVaRestJson, FVaRestJsonError> Result = ParseIntoDocument(MoveTemp(Bytes), Options, FUtf8StringView());

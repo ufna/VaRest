@@ -306,6 +306,6 @@ FVaRestAuth::FRef VaRest::Http::MakeClientCredentialsAuth(const FVaRestClientCre
 {
 	const auto Auth = MakeShared<ClientCredentialsPrivate::FClientCredentialsAuth, ESPMode::ThreadSafe>(Config);
 	if (!Auth->GetConfigError().IsEmpty())
-		UE_LOG(LogVaRestHttp, Error, TEXT("VaRest: FVaRestAuth::ClientCredentials: %s; requests fail with Kind=Config"), *Auth->GetConfigError());
+		UE_LOGF(LogVaRestHttp, Error, "VaRest: FVaRestAuth::ClientCredentials: %ls; requests fail with Kind=Config", *Auth->GetConfigError());
 	return Auth;
 }

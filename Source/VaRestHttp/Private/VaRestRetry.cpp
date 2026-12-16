@@ -160,7 +160,7 @@ namespace VaRest::Http::RetryPrivate
 			return;
 		}
 		// IN-16: the request id; the reason is VaRest's own FName, no request text in it
-		UE_LOG(LogVaRestHttp, Log, TEXT("#%llu VaRest: %s; retry %d of %d in %.0f ms%s"), Ex.RequestId, *Decision.Reason.ToString(), Ex.RetriesDone,
+		UE_LOGF(LogVaRestHttp, Log, "#%llu VaRest: %ls; retry %d of %d in %.0f ms%ls", Ex.RequestId, *Decision.Reason.ToString(), Ex.RetriesDone,
 			Ex.RetryPolicy.MaxRetries, Decision.Delay * 1000.0, Decision.RetryAfter >= 0.0 ? TEXT(" (Retry-After)") : TEXT(""));
 	}
 

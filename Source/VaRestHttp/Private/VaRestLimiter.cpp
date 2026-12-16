@@ -26,7 +26,7 @@ void VaRest::Http::FLimiter::Acquire(uint64 RequestId, EVaRestPriority Priority,
 	{
 		// EVaRestPriority is a uint8 enum: a cast can carry any value, and indexing with
 		// it would write past Queues
-		UE_LOG(LogVaRestHttp, Warning, TEXT("#%llu VaRest: priority %d is not an EVaRestPriority; the request queues as Low"),
+		UE_LOGF(LogVaRestHttp, Warning, "#%llu VaRest: priority %d is not an EVaRestPriority; the request queues as Low",
 			RequestId, static_cast<int32>(Priority));
 	}
 	if (Active < Capacity && NumQueued() == 0)

@@ -13,7 +13,7 @@ void UVaRestEngineSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	if (IsRunningCookCommandlet()) return;
 	Hub=NewObject<UVaRestHub>(this);
 	FString Error;
-	if (!Hub->InitializeOnGT(nullptr,true,Error)) { UE_LOG(LogVaRestHttp,Warning,TEXT("VaRest fallback Hub refused: %s"),*Error); Hub=nullptr; }
+	if (!Hub->InitializeOnGT(nullptr,true,Error)) { UE_LOGF(LogVaRestHttp,Warning,"VaRest fallback Hub refused: %ls",*Error); Hub=nullptr; }
 }
 
 void UVaRestEngineSubsystem::Deinitialize()

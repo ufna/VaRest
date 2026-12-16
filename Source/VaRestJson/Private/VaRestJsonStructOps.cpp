@@ -134,7 +134,7 @@ bool FVaRestJson::Serialize(FArchive& Ar)
 		}
 		if (Version != SerializeVersion)
 		{
-			UE_LOG(LogVaRestJson, Error, TEXT("FVaRestJson: unsupported serialized version %d"), static_cast<int32>(Version));
+			UE_LOGF(LogVaRestJson, Error, "FVaRestJson: unsupported serialized version %d", static_cast<int32>(Version));
 			Ar.SetError();
 			return true;
 		}
@@ -153,7 +153,7 @@ bool FVaRestJson::Serialize(FArchive& Ar)
 		const int64 TotalSize = Ar.TotalSize();
 		if (Length < 0 || Length > MaxSerializedBytes || (TotalSize > 0 && Length > TotalSize - Ar.Tell()))
 		{
-			UE_LOG(LogVaRestJson, Error, TEXT("FVaRestJson::Serialize: implausible payload length %lld"), Length);
+			UE_LOGF(LogVaRestJson, Error, "FVaRestJson::Serialize: implausible payload length %lld", Length);
 			Ar.SetError();
 			return true;
 		}
@@ -178,7 +178,7 @@ bool FVaRestJson::Serialize(FArchive& Ar)
 		else
 		{
 			// The archive itself is intact: do not fail the whole load for one bad value.
-			UE_LOG(LogVaRestJson, Error, TEXT("FVaRestJson::Serialize: stored JSON does not parse: %s"), *Result.GetError().ToString());
+			UE_LOGF(LogVaRestJson, Error, "FVaRestJson::Serialize: stored JSON does not parse: %ls", *Result.GetError().ToString());
 		}
 		return true;
 	}
@@ -189,7 +189,7 @@ bool FVaRestJson::Serialize(FArchive& Ar)
 	TArray<uint8> Bytes;
 	if (ValidByte != 0 && !VaRest::Json::Write(*Node, EVaRestJsonFormat::Condensed, Bytes))
 	{
-		UE_LOG(LogVaRestJson, Error, TEXT("FVaRestJson::Serialize: cannot save a value nested deeper than %d levels; saved as an invalid handle"), VaRest::Json::MaxDepth);
+		UE_LOGF(LogVaRestJson, Error, "FVaRestJson::Serialize: cannot save a value nested deeper than %d levels; saved as an invalid handle", VaRest::Json::MaxDepth);
 		ValidByte = 0;
 	}
 	Ar << ValidByte;

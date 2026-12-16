@@ -102,7 +102,7 @@ FVaRestClient UVaRestHub::MakeClient(FStringView BaseUrl)
 	FString Error;
 	auto Client = MakeClient(BaseUrl, Error);
 	if (!Client.IsValid())
-		UE_LOG(LogVaRestHttp, Warning, TEXT("VaRest client refused: %s"), *Error);
+		UE_LOGF(LogVaRestHttp, Warning, "VaRest client refused: %ls", *Error);
 	return Client;
 }
 FVaRestClient UVaRestHub::MakeClient(FStringView BaseUrl, FString& Error)
@@ -121,7 +121,7 @@ FVaRestClient UVaRestHub::MakeClient(FStringView BaseUrl, FString& Error)
 	if (!VaRest::Http::FClientAccess::ConfigureStorageRoots(Config, Settings->CacheRoot, Settings->QueueRoot))
 	{
 		// Keep StorageConfigError for operations that actually require persistence.
-		UE_LOG(LogVaRestHttp, Warning, TEXT("Invalid VaRest storage roots. Disk cache and offline queue are unavailable."));
+		UE_LOGF(LogVaRestHttp, Warning, "Invalid VaRest storage roots. Disk cache and offline queue are unavailable.");
 	}
 	return Owner->CreateClientOnGT(MoveTemp(Config), Error);
 }

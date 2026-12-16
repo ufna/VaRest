@@ -519,7 +519,7 @@ void VaRest::Http::AddQueryValues(TArray<TPair<FString, FString>>& Query, FStrin
 	Query.Emplace(FString(Name), Values[0]);
 	for (int32 i = 1; i < Values.Num(); ++i)
 	{
-		Query.Emplace(FString(1, &Marker), Values[i]);
+		Query.Emplace(FString::ConstructFromPtrSize(&Marker, 1), Values[i]);
 	}
 }
 

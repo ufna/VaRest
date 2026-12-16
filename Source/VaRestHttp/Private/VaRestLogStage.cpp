@@ -33,7 +33,7 @@ namespace VaRest::Http::LogStagePrivate
 	{
 		for (const FVaRestHeaders::FPair& Pair : Redacted)
 		{
-			UE_LOG(LogVaRestHttp, Log, TEXT("#%llu %s   %s: %s"), RequestId, Direction, *EscapeForLog(Pair.Key), *EscapeForLog(Pair.Value));
+			UE_LOGF(LogVaRestHttp, Log, "#%llu %ls   %ls: %ls", RequestId, Direction, *EscapeForLog(Pair.Key), *EscapeForLog(Pair.Value));
 		}
 	}
 
@@ -61,7 +61,7 @@ namespace VaRest::Http::LogStagePrivate
 	/** On the redaction pipe. A multipart excerpt is one line per part, and a text body may hold any byte: escaped, so it stays one line. */
 	void WriteExcerpt(uint64 RequestId, const TCHAR* Direction, const FVaRestTraceExcerpt& Excerpt)
 	{
-		UE_LOG(LogVaRestHttp, Log, TEXT("#%llu %s body (%s, %lld B%s): %s"), RequestId, Direction, KindName(Excerpt.Kind), Excerpt.TotalBytes,
+		UE_LOGF(LogVaRestHttp, Log, "#%llu %ls body (%ls, %lld B%ls): %ls", RequestId, Direction, KindName(Excerpt.Kind), Excerpt.TotalBytes,
 			Excerpt.bTruncated ? TEXT(", truncated") : TEXT(""), *EscapeForLog(Excerpt.ToText()));
 	}
 
@@ -145,21 +145,21 @@ namespace VaRest::Http::LogStagePrivate
 			const FString ShownVerb = EscapeForLog(Ex.Verb);
 			if (bCanceled)
 			{
-				UE_LOG(LogVaRestHttp, Log, TEXT("#%llu %s %s -> canceled (%.0f ms%s)"), Ex.RequestId, *ShownVerb, *Url, Ms, *Queued);
+				UE_LOGF(LogVaRestHttp, Log, "#%llu %ls %ls -> canceled (%.0f ms%ls)", Ex.RequestId, *ShownVerb, *Url, Ms, *Queued);
 			}
 			else if (Outcome.IsTransportFailure())
 			{
-				UE_LOG(LogVaRestHttp, Warning, TEXT("#%llu %s %s -> %s %s (%.0f ms%s)"), Ex.RequestId, *ShownVerb, *Url, LexToString(Outcome.Failure),
+				UE_LOGF(LogVaRestHttp, Warning, "#%llu %ls %ls -> %ls %ls (%.0f ms%ls)", Ex.RequestId, *ShownVerb, *Url, LexToString(Outcome.Failure),
 					*EscapeForLog(Outcome.FailureDetail.ToString()), Ms, *Queued);
 			}
 			else if (Outcome.Status >= 400)
 			{
-				UE_LOG(LogVaRestHttp, Warning, TEXT("#%llu %s %s -> %d (%.0f ms%s, %lld B down, %lld B up)"), Ex.RequestId, *ShownVerb, *Url, Outcome.Status, Ms, *Queued,
+				UE_LOGF(LogVaRestHttp, Warning, "#%llu %ls %ls -> %d (%.0f ms%ls, %lld B down, %lld B up)", Ex.RequestId, *ShownVerb, *Url, Outcome.Status, Ms, *Queued,
 					Outcome.BytesDown, Outcome.BytesUp);
 			}
 			else
 			{
-				UE_LOG(LogVaRestHttp, Log, TEXT("#%llu %s %s -> %d (%.0f ms%s, %lld B down, %lld B up)"), Ex.RequestId, *ShownVerb, *Url, Outcome.Status, Ms, *Queued,
+				UE_LOGF(LogVaRestHttp, Log, "#%llu %ls %ls -> %d (%.0f ms%ls, %lld B down, %lld B up)", Ex.RequestId, *ShownVerb, *Url, Outcome.Status, Ms, *Queued,
 					Outcome.BytesDown, Outcome.BytesUp);
 			}
 		}
@@ -176,7 +176,7 @@ namespace VaRest::Http::LogStagePrivate
 		{
 			if (Outcome.bBodyInFile)
 			{
-				UE_LOG(LogVaRestHttp, Log, TEXT("#%llu < body (%lld B): written to the SaveTo file"), Ex.RequestId, Outcome.BytesDown);
+				UE_LOGF(LogVaRestHttp, Log, "#%llu < body (%lld B): written to the SaveTo file", Ex.RequestId, Outcome.BytesDown);
 			}
 			else if (Outcome.Body.Num() > 0)
 			{
@@ -215,7 +215,7 @@ namespace VaRest::Http::LogStagePrivate
 			if (bLogActive && Level >= EVaRestLogLevel::Headers)
 			{
 				const FString Shown = ShownUrl(Redactor, Ex.AttemptUrl);
-				UE_LOG(LogVaRestHttp, Log, TEXT("#%llu > %s %s (attempt %d)"), Ex.RequestId, *EscapeForLog(Ex.Verb), *Shown, Ex.Attempt);
+				UE_LOGF(LogVaRestHttp, Log, "#%llu > %ls %ls (attempt %d)", Ex.RequestId, *EscapeForLog(Ex.Verb), *Shown, Ex.Attempt);
 				LogHeaders(Ex.RequestId, TEXT(">"), Redactor->RedactHeaders(Ex.AttemptHeaders));
 			}
 #if !UE_BUILD_SHIPPING
@@ -309,7 +309,7 @@ void VaRest::Http::LogConfigError(const FExchangeState& Ex, FStringView Message)
 		return;
 	}
 	const FString Url = LogStagePrivate::ShownUrl(RedactorFor(Ex), Ex.Url.IsEmpty() ? JoinUrl(Cfg.BaseUrl, Ex.RawPath) : Ex.Url);
-	UE_LOG(LogVaRestHttp, Warning, TEXT("#%llu %s %s -> Config error: %s"), Ex.RequestId, *EscapeForLog(Ex.Verb), *Url, *EscapeControlsForLog(Message));
+	UE_LOGF(LogVaRestHttp, Warning, "#%llu %ls %ls -> Config error: %ls", Ex.RequestId, *EscapeForLog(Ex.Verb), *Url, *EscapeControlsForLog(Message));
 }
 
 void VaRest::Http::LogEndedInQueue(const FExchangeState& Ex, const FVaRestAttemptOutcome& Outcome)
@@ -346,11 +346,11 @@ void VaRest::Http::LogEndedInPark(const FExchangeState& Ex, const FVaRestAttempt
 	const FString ShownVerb = EscapeForLog(Ex.Verb);
 	if (bCanceled)
 	{
-		UE_LOG(LogVaRestHttp, Log, TEXT("#%llu %s %s -> canceled (0 ms, %.0f ms auth wait)"), Ex.RequestId, *ShownVerb, *Url, WaitMs);
+		UE_LOGF(LogVaRestHttp, Log, "#%llu %ls %ls -> canceled (0 ms, %.0f ms auth wait)", Ex.RequestId, *ShownVerb, *Url, WaitMs);
 	}
 	else
 	{
-		UE_LOG(LogVaRestHttp, Warning, TEXT("#%llu %s %s -> %s %s (0 ms, %.0f ms auth wait)"), Ex.RequestId, *ShownVerb, *Url, LexToString(Outcome.Failure),
+		UE_LOGF(LogVaRestHttp, Warning, "#%llu %ls %ls -> %ls %ls (0 ms, %.0f ms auth wait)", Ex.RequestId, *ShownVerb, *Url, LexToString(Outcome.Failure),
 			*EscapeForLog(Outcome.FailureDetail.ToString()), WaitMs);
 	}
 }

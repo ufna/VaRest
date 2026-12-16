@@ -89,17 +89,17 @@ uint32 VaRest::Json::HashKey(FUtf8StringView Input)
 			const ssize_t Count = getrandom(Bytes + Filled, sizeof(Key) - Filled, 0);
 #endif
 			if (Count < 0 && errno == EINTR) continue;
-			if (Count <= 0) UE_LOG(LogVaRestJson, Fatal, TEXT("Could not initialize the JSON member hash process key from OS entropy."));
+			if (Count <= 0) UE_LOGF(LogVaRestJson, Fatal, "Could not initialize the JSON member hash process key from OS entropy.");
 			Filled += SIZE_T(Count);
 		}
 #elif PLATFORM_WINDOWS
 		if (BCryptGenRandom(nullptr, reinterpret_cast<PUCHAR>(&Key), static_cast<ULONG>(sizeof(Key)), BCRYPT_USE_SYSTEM_PREFERRED_RNG) < 0)
-			UE_LOG(LogVaRestJson, Fatal, TEXT("Could not initialize the JSON member hash process key from OS entropy."));
+			UE_LOGF(LogVaRestJson, Fatal, "Could not initialize the JSON member hash process key from OS entropy.");
 #elif PLATFORM_APPLE
 		if (SecRandomCopyBytes(kSecRandomDefault, sizeof(Key), reinterpret_cast<uint8*>(&Key)) != 0)
-			UE_LOG(LogVaRestJson, Fatal, TEXT("Could not initialize the JSON member hash process key from OS entropy."));
+			UE_LOGF(LogVaRestJson, Fatal, "Could not initialize the JSON member hash process key from OS entropy.");
 #else
-		UE_LOG(LogVaRestJson, Fatal, TEXT("This target has no JSON member hash OS entropy provider."));
+		UE_LOGF(LogVaRestJson, Fatal, "This target has no JSON member hash OS entropy provider.");
 #endif
 		return Key;
 	}();

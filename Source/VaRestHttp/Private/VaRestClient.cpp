@@ -72,7 +72,7 @@ namespace VaRest::Http::ClientPrivate
 	{
 		if (BaseUrl.Contains(TEXT("#")))
 		{
-			UE_LOG(LogVaRestHttp, Error, TEXT("VaRest: the base URL \"%s\" has a fragment; a base URL may carry a query but not a fragment, so this client's requests fail with Kind=Config"),
+			UE_LOGF(LogVaRestHttp, Error, "VaRest: the base URL \"%ls\" has a fragment; a base URL may carry a query but not a fragment, so this client's requests fail with Kind=Config",
 				*EscapeForLog(FVaRestRedactor().RedactUrl(BaseUrl)));
 		}
 	}
@@ -101,7 +101,7 @@ void VaRest::Http::AppendRedactKeys(TArray<FString>& Into, TConstArrayView<FStri
 	{
 		if (!FVaRestRedactRules::IsAcceptableKey(Key))
 		{
-			UE_LOG(LogVaRestHttp, Warning, TEXT("VaRest: the redaction key \"%s\" holds '?', ';', '#', '=' or '&', on which URL and form redaction split keys; it is ignored"),
+			UE_LOGF(LogVaRestHttp, Warning, "VaRest: the redaction key \"%ls\" holds '?', ';', '#', '=' or '&', on which URL and form redaction split keys; it is ignored",
 				*EscapeForLog(Key));
 			continue;
 		}
@@ -136,7 +136,7 @@ VaRest::Http::FRequestSpec::~FRequestSpec()
 		// log line, with its Query() pairs (task 9 review minor 2); the path template is shown as written
 		FString Unsent = JoinUrl(ConfigAtBuild->BaseUrl, Path);
 		AppendQuery(Unsent, Query);
-		UE_LOG(LogVaRestHttp, Error, TEXT("VaRest: a %s request to %s was built but never sent (Send() is missing)"),
+		UE_LOGF(LogVaRestHttp, Error, "VaRest: a %ls request to %ls was built but never sent (Send() is missing)",
 			*EscapeForLog(Verb), *EscapeForLog(ConfigAtBuild->Redactor->RedactUrl(Unsent)));
 	}
 #endif
@@ -272,7 +272,7 @@ FVaRestRequestHandle VaRest::Http::FRequestSpecAccess::Send(TUniquePtr<FRequestS
 	{
 		// Spec 4.8: no pipeline, so no request in stat VaRest. Before the VaRest scope below: the delivery task takes the
 		// sender's LLM tags at its launch (TaskPrivate.h:192), so the game's callbacks are not charged to VaRest.
-		UE_LOG(LogVaRestHttp, Error, TEXT("VaRest: Send() on an empty FVaRestClient (make one with FVaRestClient::Make); the %s request is not sent, and its callbacks get Kind=Config"),
+		UE_LOGF(LogVaRestHttp, Error, "VaRest: Send() on an empty FVaRestClient (make one with FVaRestClient::Make); the %ls request is not sent, and its callbacks get Kind=Config",
 			*EscapeForLog(Spec->Verb));
 		DeliverWithoutClient(*Spec);
 		return FVaRestRequestHandle();
@@ -476,7 +476,7 @@ FVaRestClient& FVaRestClient::WithHeader(FStringView Name, FStringView Value)
 	if (!VaRest::Http::IsValidHeaderName(Name) || !VaRest::Http::IsValidHeaderValue(Value))
 	{
 		// Decision 11; no request to fail here, so the header is refused and the error logged
-		UE_LOG(LogVaRestHttp, Error, TEXT("VaRest: invalid default header \"%s\" (not a token, or the value holds a control character); not set"),
+		UE_LOGF(LogVaRestHttp, Error, "VaRest: invalid default header \"%ls\" (not a token, or the value holds a control character); not set",
 			*VaRest::Http::EscapeForLog(Name));
 		return *this;
 	}
@@ -519,7 +519,7 @@ FVaRestClient& FVaRestClient::WithJsonContentType(FStringView ContentType)
 		bControl |= Character < 0x20 || Character == 0x7f;
 	if (bControl || !VaRest::Http::IsValidMediaType(ContentType) || !VaRest::Http::IsJsonContentType(ContentType))
 	{
-		UE_LOG(LogVaRestHttp, Error, TEXT("VaRest: invalid JSON media type; the default was not changed"));
+		UE_LOGF(LogVaRestHttp, Error, "VaRest: invalid JSON media type; the default was not changed");
 		return *this;
 	}
 	if (State.IsValid())
@@ -700,7 +700,7 @@ bool FVaRestClient::SetBearerToken(FStringView AccessToken, bool bSameIdentity)
 	if (!VaRest::Http::IsValidHeaderValue(AccessToken))
 	{
 		// The token is not in the line: it is a secret, and the reason is enough
-		UE_LOG(LogVaRestHttp, Error, TEXT("VaRest: SetBearerToken: the token holds CR, LF, NUL or another control character; not set"));
+		UE_LOGF(LogVaRestHttp, Error, "VaRest: SetBearerToken: the token holds CR, LF, NUL or another control character; not set");
 		return false;
 	}
 	// Concurrency review C-1: every session change goes through RunSessionChange, which keeps the state alive past a
@@ -719,7 +719,7 @@ bool FVaRestClient::SetSession(FStringView AccessToken, FStringView RefreshToken
 	}
 	if (!VaRest::Http::IsValidHeaderValue(AccessToken) || !VaRest::Http::IsValidHeaderValue(RefreshToken))
 	{
-		UE_LOG(LogVaRestHttp, Error, TEXT("VaRest: SetSession: a token holds CR, LF, NUL or another control character; not set"));
+		UE_LOGF(LogVaRestHttp, Error, "VaRest: SetSession: a token holds CR, LF, NUL or another control character; not set");
 		return false;
 	}
 	if (AccessToken.IsEmpty() && RefreshToken.IsEmpty())
@@ -744,12 +744,12 @@ void FVaRestClient::SetSessionHeader(FStringView Name, FStringView Value)
 	check(IsInGameThread());
 	if (!VaRest::Http::IsValidHeaderName(Name))
 	{
-		UE_LOG(LogVaRestHttp, Error, TEXT("VaRest: SetSessionHeader: the name is not a token (\"%s\"); not set"), *VaRest::Http::EscapeForLog(Name));
+		UE_LOGF(LogVaRestHttp, Error, "VaRest: SetSessionHeader: the name is not a token (\"%ls\"); not set", *VaRest::Http::EscapeForLog(Name));
 		return;
 	}
 	if (!VaRest::Http::IsValidHeaderValue(Value))
 	{
-		UE_LOG(LogVaRestHttp, Error, TEXT("VaRest: SetSessionHeader: the value of \"%s\" holds a control character; not set"), *VaRest::Http::EscapeForLog(Name));
+		UE_LOGF(LogVaRestHttp, Error, "VaRest: SetSessionHeader: the value of \"%ls\" holds a control character; not set", *VaRest::Http::EscapeForLog(Name));
 		return;
 	}
 	if (State.IsValid())

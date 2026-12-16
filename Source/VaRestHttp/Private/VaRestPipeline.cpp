@@ -542,7 +542,7 @@ namespace VaRest::Http::PipelinePrivate
 				// Review I3: a header a stage set (or a missing or empty Content-Type with a body, review N-5) never reaches
 				// the transport. Review N-I1: "missing or empty Content-Type with a body" is this line's own; the tests expect it.
 				// The name is escaped: a stage's CR LF must not end this line either (task 14 review, Critical 1).
-				UE_LOG(LogVaRestHttp, Error, TEXT("#%llu VaRest: header \"%s\" is not a token, holds CR, LF or NUL, or is a missing or empty Content-Type with a body; the request fails with Kind=Config"),
+				UE_LOGF(LogVaRestHttp, Error, "#%llu VaRest: header \"%ls\" is not a token, holds CR, LF or NUL, or is a missing or empty Content-Type with a body; the request fails with Kind=Config",
 					Ex.RequestId, *EscapeForLog(BadName));
 				FVaRestAttemptOutcome Refused;
 				Refused.Failure = EVaRestTransportFailure::Other;
@@ -1028,7 +1028,7 @@ bool VaRest::Http::FClientState::Resolve(FExchangeState& Exchange, FString& OutE
 	{
 		// Spec 3.2: "A body on GET is dropped with a warning"; the engine would refuse the request
 		// (HttpRequestCommon.cpp:764-768: "An HTTP Get request cannot contain a payload")
-		UE_LOG(LogVaRestHttp, Warning, TEXT("#%llu VaRest: GET %s has a body; it is dropped (spec 3.2)"), Exchange.RequestId, *EscapeForLog(RedactorFor(Exchange)->RedactUrl(Exchange.Url)));
+		UE_LOGF(LogVaRestHttp, Warning, "#%llu VaRest: GET %ls has a body; it is dropped (spec 3.2)", Exchange.RequestId, *EscapeForLog(RedactorFor(Exchange)->RedactUrl(Exchange.Url)));
 		Exchange.Body = FVaRestRequestBody();
 	}
 	if (!Exchange.Body.IsEmpty() && Cfg.Transport.IsValid() && !Cfg.Transport->SendsBodyFor(Exchange.Verb))
@@ -1116,7 +1116,7 @@ bool VaRest::Http::FClientState::Resolve(FExchangeState& Exchange, FString& OutE
 		// it inert -- a POST or PATCH is retried only when marked Idempotent() -- which compiles and is silent otherwise.
 		// The request's own Retry() only: a client-wide WithRetry() is the rule working as meant for every POST. The verb is
 		// a token here (checked above), so it is shown as it is.
-		UE_LOG(LogVaRestHttp, Log, TEXT("#%llu VaRest: %s is not retried without Idempotent() (spec 4.1)"), Exchange.RequestId, *Exchange.Verb);
+		UE_LOGF(LogVaRestHttp, Log, "#%llu VaRest: %ls is not retried without Idempotent() (spec 4.1)", Exchange.RequestId, *Exchange.Verb);
 	}
     Exchange.CachePolicy = Exchange.CacheOverride.Get(Cfg.Cache);
     if ((!Exchange.CacheOverride.IsSet() && !Cfg.CacheConfigError.IsEmpty()) || !IsValidCachePolicy(Exchange.CachePolicy))
