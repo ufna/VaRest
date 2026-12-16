@@ -20,9 +20,17 @@
 
 ## Почему убрали объявления native
 
-В проекте с VNI компилятор требует расширение `.native.verse`. Само расширение не даёт прав на `<native>`. Компилятор отклонил все 16 исходных объявлений с ошибкой `V3593` о доступе к `epic_internal`. Замена PublicUser на PublicAPI результат не изменила. Области видимости описаны в [ModuleRules](https://github.com/EpicGames/UnrealEngine/blob/8c550612d0b46732436a612bab768486ff220838/Engine/Source/Programs/UnrealBuildTool/Configuration/Rules/ModuleRules.cs#L47), проверка выполняется в [компиляторе Verse](https://github.com/EpicGames/UnrealEngine/blob/8c550612d0b46732436a612bab768486ff220838/Engine/Source/Runtime/VerseCompiler/Private/uLang/Semantics/SemanticScope.cpp#L853).
+В проекте с VNI компилятор требует расширение `.native.verse`. Само расширение не даёт прав на `<native>`. Компилятор отклонил 16 исходных объявлений с ошибкой `V3593`. Проверка с единственным объявлением `Echo` воспроизвела её без сетевого кода. Смена `PublicUser` на `PublicAPI` результат не изменила.
 
-Поэтому сетевые операции, таймауты, повторы и отмена остаются в C++. Verse получает снимок результата. После смены мира обработчик получает новый профиль. Запоздалый ответ предыдущей сессии не попадает уничтоженному получателю. Прямая команда из Verse в VaRest потребует доступного сторонним расширениям механизма привязки.
+В [SemanticProgram.cpp](https://github.com/EpicGames/UnrealEngine/blob/8c550612d0b46732436a612bab768486ff220838/Engine/Source/Runtime/VerseCompiler/Private/uLang/Semantics/SemanticProgram.cpp#L995) компилятор задаёт самому атрибуту `native` доступ `EpicInternal`. [Проверка доступа](https://github.com/EpicGames/UnrealEngine/blob/8c550612d0b46732436a612bab768486ff220838/Engine/Source/Runtime/VerseCompiler/Private/uLang/Semantics/SemanticScope.cpp#L853-L857) пропускает пакеты `InternalUser` или код, который компилятор относит к Epic. Обычный пакет `/ufna.dev` с областью `PublicUser` под эти условия не подходит. Ограничение касается объявления собственной привязки. Вызовы уже опубликованных функций Verse по-прежнему доступны.
+
+В [эксперименте Tyra](https://alexstevovich.com/writing/tyra-strategy-towards-unreal-engine-6) автору удалось вызвать собственный C++ из Verse с `InternalUser`. Epic [описывает этот режим](https://github.com/EpicGames/UnrealEngine/blob/8c550612d0b46732436a612bab768486ff220838/Engine/Source/Programs/UnrealBuildTool/Configuration/Rules/ModuleRules.cs#L47-L69) как внутренний. VaRest проверяет сценарий стороннего плагина с `PublicUser`.
+
+## Что известно о планах Epic
+
+В [планах UE6 от 22 июня 2026 года](https://www.unrealengine.com/news/the-road-to-ue-6) Epic описывает вызовы C++ из Verse и транзакционную модель с возможностью отката. Ранний доступ к UE6 компания планирует на конец 2027 года. Срока открытия собственных `<native>` для сторонних пакетов в публикации нет. Epic не связывает в ней проверку `V3593` с конкретным техническим риском.
+
+Для VaRest важен побочный эффект запроса. При откате игровой транзакции сервер уже мог принять запись. Поэтому C++ управляет отправкой, таймаутами, повторами и отменой. Verse получает значения из завершённой операции. При появлении публичной привязки первым кандидатом для проверки станет команда с идентификатором операции и однократной отправкой после подтверждения транзакции.
 
 ## Как повторить на Linux
 

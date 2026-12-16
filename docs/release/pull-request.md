@@ -12,7 +12,7 @@ The [Relay sample](https://github.com/ufna/VaRest/blob/varest-2/Demo/README.md) 
 
 ## Migration impact
 
-Version 1.x Blueprint projects require a deliberate C++ port. The old nodes, compatibility layer, schema tooling and editor wrappers are removed. A game can supply its own scripting bridge. The [UE6 lab](https://github.com/ufna/VaRest/blob/varest-2/docs/dev/verse-next.ru.md) passes response values from C++ to a public Verse function. UE 5.9 has no Verse dependency.
+Projects that need VaRest 1.x Blueprints on UE5 can use [Vengaunt’s maintained fork](https://github.com/vengaunt/VaRest#engine-support). Moving to VaRest 2 requires a C++ port. The old nodes, compatibility layer, schema tooling and editor wrappers are removed. A game can supply its own scripting bridge. The [UE6 lab](https://github.com/ufna/VaRest/blob/varest-2/docs/dev/verse-next.ru.md) passes response values from C++ to a public Verse function. UE 5.9 has no Verse dependency.
 
 Port one operation at a time. Keep a client per service, define the callback owner and cancellation policy, and establish which writes the server can safely receive again. Review [the profile example](https://github.com/ufna/VaRest/blob/varest-2/docs/dev/first-look.md) and [queue ownership](https://github.com/ufna/VaRest/blob/varest-2/docs/dev/cache-offline.md) before migrating persistence.
 
@@ -27,4 +27,4 @@ Start with the staged package in a clean project. Open the sample, simulate a lo
 - The Shipping demo passed interaction and window resize checks on the [live site](https://varest.ufna.dev/play/). A separate local TURN test delivered 5,120 ordered binary echoes.
 - An isolated UE6 VM ran the public Verse contract with live VaRest results on the game thread. After the Preview 1 tag, two Linux Editor game runs also verified map travel, a delayed HTTP 200 without a callback to the destroyed actor and profile validation in the new world. The compiler rejects third-party native declarations with V3593.
 
-This draft targets `develop` and remains open for native platform qualification and migration review.
+The source preview targets UE 5.9. The UE6 experiment lives in the repository. Native platform qualification continues separately.

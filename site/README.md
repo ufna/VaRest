@@ -12,7 +12,7 @@ To prepare a custom module set for distribution, use Tools/package_source.py wit
 
 ## Artwork
 
-Brand and platform glyphs for Unreal Engine, GitHub, Windows, Apple, Linux and Android use [Simple Icons](https://simpleicons.org/) paths from VaCuus (CC0). PlayStation, Xbox and Nintendo Switch glyphs come from [Simple Icons 11.15.0](https://www.npmjs.com/package/simple-icons/v/11.15.0). Trademarks belong to their owners. The phone, globe and interface symbols are drawn inline. The gold symbol is in docs/brand. fonts/type.css contains self-hosted Latin font subsets and their notices are in fonts/. Keep the hero history tied to VaRest since 2014. Platform status and test boundaries are in docs/release/validation.md.
+Brand and platform glyphs for Unreal Engine, GitHub, Windows, Apple, Linux and Android use [Simple Icons](https://simpleicons.org/) paths from VaCuus (CC0). PlayStation, Xbox and Nintendo Switch glyphs come from [Simple Icons 11.15.0](https://www.npmjs.com/package/simple-icons/v/11.15.0). Trademarks belong to their owners. The Verse mark is drawn inline as a simple angular V, alongside the Unreal Engine glyph. The phone, globe and interface symbols are drawn inline. The gold symbol is in docs/brand. fonts/type.css contains self-hosted Latin font subsets and their notices are in fonts/. Keep the hero history tied to VaRest since 2014. The UE6 and Verse lockup describes the design target. Keep the UE 5.9 preview and the experimental status linked from the hero visible. Use the same 1280 × 640 capture for preview.png and docs/release/varest2.png. Platform status and test boundaries are in docs/release/validation.md.
 
 ## Production
 
