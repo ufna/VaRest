@@ -8,6 +8,8 @@
 #include "WebProfile.h"
 #include "Engine/GameInstance.h"
 #include "VaRestClient.h"
+#include "VaRestConnectivity.h"
+#include "VaRestHub.h"
 #include "VaRestSioSocket.h"
 #include "VaRestSioTyped.h"
 #include "VaRestPeer.h"
@@ -19,6 +21,9 @@
 #include <emscripten/threading.h>
 #include "Widgets/Text/STextBlock.h"
 
+#if UE_BUILD_SHIPPING
+#include "WebRelayPlay.inl"
+#else
 class FWebRelayModule final : public FDefaultGameModuleImpl
 {
 	using EEvent = FVaRestBrowser::EEvent;
@@ -65,15 +70,56 @@ private:
 			Deadline = FPlatformTime::Seconds() + 45;
 			Context = GEngine->GameViewport->GetGameInstance();
 			if (!Context.IsValid()) return Finish(false);
-			Api = FVaRestClient::Make(TEXT("http://127.0.0.1:18773"));
-			Api.Get<FWebProfile>(TEXT("/web-profile")).Owner(Context.Get())
+			auto* Core = UVaRestHub::Get(Context.Get());
+			FString QueueError;
+			if (!Core || !Core->MakeQueueName(TEXT("webrelay"), TEXT("local"), TEXT("pilot"), QueueName, QueueError))
+				return Finish(false);
+			Api = Core->MakeClient(TEXT("http://127.0.0.1:18773"));
+			const FString Suffix = FGuid::NewGuid().ToString(EGuidFormats::Digits);
+			const FString Route = TEXT("/web-profile/") + Suffix;
+			auto Fail = [this](const FVaRestError& Error)
+			{
+				UE_LOG(LogTemp, Display, TEXT("VAREST_WEB_HTTP failed kind=%d status=%d %s %s"), int32(Error.Kind), Error.HttpStatus, *Error.Code, *Error.Message);
+				bFailed = true;
+			};
+			Api.Get<FWebProfile>(Route).Owner(Context.Get()).Cache(FVaRestCachePolicy::MemoryAndDisk())
 				.Retry(FVaRestRetryPolicy::Exponential(2).WithDeadline(8.f))
-				.OnSuccess([this](const FWebProfile& Profile, const FVaRestResponse& Reply)
+				.OnSuccess([this, Route, Fail](const FWebProfile& Profile, const FVaRestResponse& Reply)
 				{
-					if (!Profile.bOnline || Profile.CertificateHash.Len() != 44 || Reply.Status != 200) { bFailed = true; return; }
-					Pin = Profile.CertificateHash;
-				})
-				.OnError([this](const FVaRestError&) { bFailed = true; }).Send();
+					if (!Profile.bOnline || Profile.CertificateHash.Len() != 44 || Reply.Status != 200 || Reply.Attempts != 2)
+					{ bFailed = true; return; }
+					UE_LOG(LogTemp, Display, TEXT("VAREST_WEB_HTTP retry=2"));
+					Api.Get<FWebProfile>(Route).Owner(Context.Get()).Cache(FVaRestCachePolicy::MemoryAndDisk())
+						.OnSuccess([this, Fail](const FWebProfile& Cached, const FVaRestResponse& Hit)
+						{
+							if (!Hit.bFromCache || !Cached.bOnline) { bFailed = true; return; }
+							UE_LOG(LogTemp, Display, TEXT("VAREST_WEB_HTTP cache=hit"));
+							CachedPin = Cached.CertificateHash;
+							Api.WithOfflineQueue(QueueName);
+							Api.OnQueuedResult().AddLambda([this](const FVaRestQueuedResult& Result)
+							{
+								if (Queued.IsEmpty() || Result.QueueId != Queued) return;
+								if (!Result.bSuccess) { bFailed = true; return; }
+								UE_LOG(LogTemp, Display, TEXT("VAREST_WEB_HTTP replay=delivered"));
+								Pin = CachedPin;
+							});
+							FString Error;
+							if (!Api.ActivateOfflineQueue(Error))
+							{
+								UE_LOG(LogTemp, Display, TEXT("Queue unavailable: %s"), *Error);
+								bFailed = true;
+								return;
+							}
+							Api.GetConnectivity()->ReportOffline();
+							Api.Put(TEXT("/web-presence")).Owner(Context.Get()).Body(FVaRestJson::Object().Set(TEXT("open"), true))
+								.QueueWhenOffline().OnQueued([this](const FString& Id)
+								{
+									Queued = Id;
+									UE_LOG(LogTemp, Display, TEXT("VAREST_WEB_HTTP offline=queued"));
+									Api.GetConnectivity()->ReportOnline();
+								}).OnError(Fail).Send();
+						}).OnError(Fail).Send();
+				}).OnError(Fail).Send();
 		}
 		if (bFailed || FPlatformTime::Seconds() >= Deadline || !Context.IsValid()) return Finish(false);
 		if (Step == EStep::Profile && !Pin.IsEmpty())
@@ -171,10 +217,11 @@ private:
 	FVaRestSioSocket Dispatch;
 	TUniquePtr<IVaRestPeer> Peers[2];
 	FVaRestBrowser Client;
-	FString Pin, TransportOptions;
+	FString Pin, CachedPin, Queued, QueueName, TransportOptions;
 	bool bEcho = false, bJoined = false, bFailed = false;
 	static constexpr uint8 Packet[] = {42, 0, 255, 7};
 	uint8 Bytes[FVaRestBrowser::Capacity + 1]{};
 };
 
+#endif
 IMPLEMENT_PRIMARY_GAME_MODULE(FWebRelayModule, WebRelay, "WebRelay");

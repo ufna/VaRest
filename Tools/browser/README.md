@@ -51,6 +51,14 @@ python3 "$tools/web/webrun.py" run --stage "$RUN/archive/Wasm" --fixture boot --
 python3 -IB Tools/browser/unreal.py check "$RUN/boot"
 ```
 
+## Public game
+
+[Play the Shipping build](https://varest.ufna.dev/play/). It runs two WebRTC peers in one browser tab. The profile is a same-origin GET. The service worker for this game handles a synthetic 503, optional extra latency and the simulated score PUT. Nothing is written to a shared leaderboard.
+
+Use the build and cook steps above with `Shipping` instead of `Development` and a fresh archive. Only deploy the checked Wasm stage with the [site packager](../../site/README.md). It excludes debug companions, adds the service worker routes and packages the game in a fixed-size viewport for WebGPU. The plain Development harness connects to local fixtures and must never be published.
+
+Serve the unpacked site over localhost or HTTPS. Run `python3 -IB Tools/browser/test-play.py http://127.0.0.1:8000/play/ /tmp/relay-check` with Python Playwright, a graphical session and a WebGPU-capable Chromium. The test drives the game's buttons, resizes the window, checks actual HTTP responses and verifies both binary DataChannel deliveries.
+
 ## TURN reliability check
 
 `test-turn.py` opens two independent Chromium contexts per connection. It exchanges SDP through the test runner, rejects every non-relay candidate, and checks that binary messages return once and in order. The default `iceTransportPolicy` remains `all` for games. This test passes `relay` explicitly to the page adapter.

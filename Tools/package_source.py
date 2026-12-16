@@ -82,9 +82,12 @@ def main():
     shutil.copytree(ROOT / "Resources", output / "Resources")
     if args.browser:
         web = (ROOT / "docs/dev/realtime.md").read_text(encoding="utf-8").split("## Wasm in UE 5.9", 1)[1]
-        web = web.replace("../../Tools/browser/README.md", "https://github.com/ufna/VaRest/tree/HEAD/Tools/browser")
+        web = web.replace("../../Tools/browser/README.md", "https://github.com/ufna/VaRest/tree/varest-2/Tools/browser")
         (output / "Web.md").write_text("# Wasm in UE 5.9" + web, encoding="utf-8")
     if args.inspector:
+        scripts = output / "Content/Python"
+        scripts.mkdir(parents=True)
+        shutil.copy2(ROOT / "Content/Python/varest_mcp.py", scripts)
         shutil.copy2(ROOT / "docs/dev/ai-inspector.md", output / "AI-Inspector.md")
     shutil.copy2(ROOT / "LICENSE", output)
     shutil.copy2(ROOT / "docs/dev/using-varest.md", output / "README.md")

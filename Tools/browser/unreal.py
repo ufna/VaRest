@@ -42,16 +42,31 @@ def serve():
 
     config, pin = peer.transport()
 
-    def profile(handler, _):
+    seen = set()
+
+    def profile(handler, match):
         origin = handler.headers.get('Origin', '')
         if not GameEcho.allowed_origin(origin.encode()):
             handler.send_json(403, {})
             return
-        handler.send_json(200, {'online': True, 'certificateHash': pin}, [
-            ('Access-Control-Allow-Origin', origin), ('Vary', 'Origin'),
-            ('Cache-Control', 'no-store'), ('Cross-Origin-Resource-Policy', 'cross-origin')])
+        headers = [('Access-Control-Allow-Origin', origin), ('Cross-Origin-Resource-Policy', 'cross-origin')]
+        if handler.command == 'OPTIONS':
+            handler.send_json(200, {}, headers + [('Access-Control-Allow-Methods', 'GET, PUT'),
+                ('Access-Control-Allow-Headers', 'Content-Type, Idempotency-Key, X-VaRest-Version')])
+        elif handler.command == 'PUT':
+            ok = json.loads(handler.body) == {'open': True}
+            handler.send_json(200 if ok else 422, {'ok': ok}, headers)
+        elif match[1] not in seen:
+            if len(seen) >= 128:
+                seen.clear()
+            seen.add(match[1])
+            handler.send_json(503, {}, headers)
+        else:
+            handler.send_json(200, {'online': True, 'certificateHash': pin},
+                              headers + [('Cache-Control', 'public, max-age=60')])
 
-    peer.server.register_route(('GET',), r'/web-profile', profile)
+    peer.server.register_route(('GET', 'OPTIONS'), r'/web-profile/([a-fA-F0-9]{32})', profile)
+    peer.server.register_route(('PUT', 'OPTIONS'), r'/web-presence', profile)
     try:
         asyncio.run(peer.run_peers(config, GameEcho, 'WebRelay ready on http://127.0.0.1:18773'))
     except KeyboardInterrupt:
@@ -67,8 +82,10 @@ def check(directory):
     outcomes = re.findall(r'VAREST_WEB_RESULT (\w+)', console)
     if outcomes != ['PASS']:
         raise SystemExit(f'Expected one successful WebRelay run, observed {outcomes}')
-    if 'VAREST_WEB_WORKER isolated=1 grew=1' not in console:
-        raise SystemExit('Missing game worker and heap growth check')
+    for marker in ('HTTP retry=2', 'HTTP cache=hit', 'HTTP offline=queued', 'HTTP replay=delivered',
+                   'WORKER isolated=1 grew=1', 'SOCKET echo'):
+        if 'VAREST_WEB_' + marker not in console:
+            raise SystemExit('Missing WebRelay check: ' + marker)
     print('WebRelay PASS', result['tier']['ran'], result['markers_s']['ready'], 's to READY,',
           result['bytes']['before_ready'], 'bytes before READY')
 

@@ -24,3 +24,14 @@ For authorized operators on hgdev-www the aggregate query is
 
     sudo sh -c 'gzip -cdf -- /var/log/varest-analytics/events.log*' |
       awk 'NF == 2 { count[$2]++ } END { for (event in count) print event, count[event] }'
+
+## Publishing the browser game
+
+The production homepage links to `/play/`. Include the [checked WebRelay Shipping build](../Tools/browser/README.md#public-game) on every full Pages deployment.
+
+```sh
+python3 -IB Tools/package_site.py --play "$RUN/archive/Wasm"
+python3 -IB Tools/check_preview.py
+```
+
+Extract the site zip at the branch root. The default packager without `--play` builds a homepage-only update. Preserve an existing `play/` when applying that update. Keep the Shipping game files on the website branch and the sources on the development branch. The separate native Fab archive contains a Config filter and the Inspector's optional MCP script under Content/Python. Check the [Fab file structure guidance](https://dev.epicgames.com/documentation/fab/asset-file-format-and-structure-requirements-in-fab) before submitting.

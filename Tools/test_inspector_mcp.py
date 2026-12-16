@@ -8,7 +8,7 @@ import threading
 import time
 import unittest
 
-SERVER = Path(__file__).resolve().parents[1] / 'Resources/varest_mcp.py'
+SERVER = Path(__file__).resolve().parents[1] / 'Content/Python/varest_mcp.py'
 
 
 class Mcp(unittest.TestCase):

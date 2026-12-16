@@ -1,4 +1,5 @@
 """Build separate artifacts for the website and GitHub Releases."""
+import argparse
 import base64
 import json
 import mimetypes
@@ -66,6 +67,9 @@ def offline_page():
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--play", type=Path, help="scanned WebRelay Shipping Wasm stage for GitHub Pages")
+    args = parser.parse_args()
     OUT.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as temp:
         stage = Path(temp)
@@ -76,8 +80,22 @@ def main():
         check_desktop_modules(stage / "Relay/Plugins/VaRest")
         for folder, slug in (("VaRest", "plugin-source"), ("Relay", "Relay-source")):
             archive(slug, stage / folder, folder + "/")
+        # Keep Fab's native plugin separate from the complete GitHub Web preview.
+        fab = stage / "Fab"
+        subprocess.run([sys.executable, "-IB", ROOT / "Tools/package_source.py", fab,
+                        "--socketio", "--webrtc", "--inspector"], check=True)
+        native = fab / "VaRest"
+        check_desktop_modules(native)
+        config = native / "Config"
+        config.mkdir()
+        (config / "FilterPlugin.ini").write_text(
+            "[FilterPlugin]\n/AI-Inspector.md\n/LICENSE\n/README.md\n/Content/Python/varest_mcp.py\n")
+        archive("Fab-native", native, "VaRest/")
     archive("brand", ROOT / "docs/brand", "VaRest/")
-    archive("site", SITE, public=True)
+    site = archive("site", SITE, public=True)
+    if args.play:
+        subprocess.run([sys.executable, "-IB", ROOT / "Tools/browser/package_play.py",
+                        args.play, site], check=True)
     (OUT / "VaRest2-site.html").write_text(offline_page(), encoding="utf-8")
 
 

@@ -94,7 +94,7 @@
         <p>Build multiplayer features with your <strong>AI agent</strong>. Connect to APIs over HTTP, run live lobbies with WebSocket or Socket.IO and link players with WebRTC.</p>
         <div class="actions">
           <a class="btn" href="#install">Get started <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
-          <a class="btn ghost" href="#relay"><svg class="icon" aria-hidden="true"><use href="#i-gamepad"/></svg> <span><span class="long">Explore the </span>demo</span></a>
+          <a class="btn ghost" href="#relay"><svg class="icon" aria-hidden="true"><use href="#i-gamepad"/></svg> <span><span class="long">Play the </span>demo</span></a>
         </div>
         <div class="history">
           <a href="https://github.com/ufna/VaRest/commit/3eeb49abe5d3b9cdbd33142638653a2ae5d17c5e">Since 2014</a>
@@ -249,10 +249,14 @@
     <div>
       <p class="label"><svg class="icon" aria-hidden="true"><use href="#i-gamepad"/></svg> Relay for Unreal Engine</p>
       <h2>Try VaRest in a <em>sample game.</em></h2>
-      <p>Relay is an optional UE 5.9 project with 11 hands-on networking examples. Try them in Play mode before adding VaRest to your own game.</p>
-      <p>Save a player update offline, reconnect and watch it reach the server. Or connect two players over <strong>WebRTC</strong> and follow a message there and back.</p>
-      <a class="btn ghost" href="https://github.com/ufna/VaRest/releases"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg> GitHub Releases <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
-      <p class="fine">Relay will ship as <strong>VaRest2-Relay-source.zip</strong> with VaRest 2. It includes the C++ project, VaRest and a local Python server.</p>
+      <p>Run Unreal Engine right in your browser. Disconnect, save a point and reconnect. Watch VaRest deliver the queued update.</p>
+      <p>Add latency, trigger a 503 retry or ping a second <strong>WebRTC</strong> peer. Both peers run in your tab. The demo reads a real profile file and simulates the save endpoint.</p>
+      <div class="actions">
+        <a class="btn" href="https://varest.ufna.dev/play/"><svg class="icon" aria-hidden="true"><use href="#i-gamepad"/></svg> Play in browser</a>
+        <a class="btn ghost" href="https://github.com/ufna/VaRest/releases"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg> Get Relay</a>
+      </div>
+      <p class="fine">WebGPU / About 96 MB on first launch</p>
+      <p class="fine">For all 11 experiments, download <strong>VaRest2-Relay-source.zip</strong>. It includes the UE 5.9 project, VaRest and a local Python server.</p>
     </div>
     <figure>
       <button class="capture" data-image aria-label="Enlarge the Relay game">
@@ -268,7 +272,7 @@
     <div class="showcase setup">
       <div>
         <ol>
-          <li><strong>Add VaRest to your project</strong><p>When the 2.x release is available, download <strong>VaRest2-plugin-source.zip</strong>. Extract VaRest into your project’s Plugins folder. You can skip the Relay demo.</p></li>
+          <li><strong>Add VaRest to your project</strong><p>Download <strong>VaRest2-plugin-source.zip</strong>. Extract VaRest into your project’s Plugins folder. You can skip the Relay demo.</p></li>
           <li><strong>Enable it in Unreal Editor</strong><p>In Edit → Plugins, search for VaRest and enable it. Allow Unreal to build the modules and restart when prompted.</p></li>
           <li><strong>Choose your defaults</strong><p>Open Edit → Project Settings → Plugins. Set HTTP timeouts, socket connections, WebRTC data channels and traffic capture.</p></li>
         </ol>
@@ -314,11 +318,11 @@
       </thead>
       <tbody>
         <tr><th scope="row">HTTP requests</th><td><span class="yes" aria-label="Included">✓</span></td><td><span class="yes" aria-label="Included">✓</span></td><td>Fetch</td><td><span class="yes" aria-label="Included on request">✓</span></td></tr>
-        <tr><th scope="row">Typed JSON</th><td><span class="yes" aria-label="Included">✓</span></td><td><span class="yes" aria-label="Included">✓</span></td><td><span aria-label="Unavailable">—</span></td><td><span class="yes" aria-label="Included on request">✓</span></td></tr>
-        <tr><th scope="row">Retries &amp; memory cache</th><td><span class="yes" aria-label="Included">✓</span></td><td><span class="yes" aria-label="Included">✓</span></td><td><span aria-label="Unavailable">—</span></td><td><span class="yes" aria-label="Included on request">✓</span></td></tr>
-        <tr><th scope="row">Disk cache &amp; offline queue</th><td><span class="yes" aria-label="Included">✓</span></td><td><span class="yes" aria-label="Included">✓</span></td><td><span aria-label="Unavailable">—</span></td><td><span class="sdk">SDK</span></td></tr>
+        <tr><th scope="row">Typed JSON</th><td><span class="yes" aria-label="Included">✓</span></td><td><span class="yes" aria-label="Included">✓</span></td><td><span class="yes" aria-label="Included">✓</span></td><td><span class="yes" aria-label="Included on request">✓</span></td></tr>
+        <tr><th scope="row">Retries &amp; memory cache</th><td><span class="yes" aria-label="Included">✓</span></td><td><span class="yes" aria-label="Included">✓</span></td><td><span class="yes" aria-label="Included">✓</span></td><td><span class="yes" aria-label="Included on request">✓</span></td></tr>
+        <tr><th scope="row">Disk cache &amp; offline queue</th><td><span class="yes" aria-label="Included">✓</span></td><td><span class="yes" aria-label="Included">✓</span></td><td><span class="yes" aria-label="Included">✓</span></td><td><span class="sdk">SDK</span></td></tr>
         <tr><th scope="row">WebSocket</th><td><span class="yes" aria-label="Included">✓</span></td><td><span class="yes" aria-label="Included">✓</span></td><td><span class="yes" aria-label="Included">✓</span></td><td><span class="sdk">SDK</span></td></tr>
-        <tr><th scope="row">Socket.IO</th><td><span class="yes" aria-label="Included">✓</span></td><td><span class="yes" aria-label="Included">✓</span></td><td><span aria-label="Unavailable">—</span></td><td><span class="sdk">SDK</span></td></tr>
+        <tr><th scope="row">Socket.IO</th><td><span class="yes" aria-label="Included">✓</span></td><td><span class="yes" aria-label="Included">✓</span></td><td><span class="yes" aria-label="Included">✓</span></td><td><span class="sdk">SDK</span></td></tr>
         <tr><th scope="row">WebRTC data channels</th><td><span class="yes" aria-label="Included">✓</span></td><td><span class="yes" aria-label="Included">✓</span></td><td><span class="yes" aria-label="Included">✓</span></td><td><span class="sdk">SDK</span></td></tr>
         <tr><th scope="row">WebTransport</th><td><span aria-label="Unavailable">—</span></td><td><span aria-label="Unavailable">—</span></td><td><span class="yes" aria-label="Included">✓</span></td><td><span aria-label="Unavailable">—</span></td></tr>
         <tr><th scope="row">Unreal Editor Inspector</th><td><span class="yes" aria-label="Included">✓</span></td><td><span aria-label="Unavailable">—</span></td><td><span aria-label="Unavailable">—</span></td><td><span aria-label="Unavailable">—</span></td></tr>
@@ -326,7 +330,7 @@
     </table>
     <div class="coverageNotes" id="coverageNotes">
       <p><strong>Consoles on request.</strong> Checkmarks cover the features included in a console port. SDK marks features that depend on platform storage, sockets or a compatible WebRTC library.</p>
-      <p><strong>Web.</strong> The experimental Wasm adapter uses browser APIs. Transport availability depends on the browser.</p>
+      <p><strong>Web.</strong> Use the same C++ client for typed HTTP, retries, the cache and offline writes. Browser storage and WebTransport depend on the browser.</p>
     </div>
   </section>
 </main>

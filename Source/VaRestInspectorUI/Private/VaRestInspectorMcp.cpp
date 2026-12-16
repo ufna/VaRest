@@ -71,7 +71,7 @@ void FVaRestInspectorMcp::CopyConfig()
 {
 	const auto Plugin = IPluginManager::Get().FindPlugin(TEXT("VaRest"));
 	if (!Plugin) return;
-	const auto Script = FPaths::ConvertRelativePathToFull(Plugin->GetBaseDir() / TEXT("Resources/varest_mcp.py"));
+	const auto Script = FPaths::ConvertRelativePathToFull(Plugin->GetBaseDir() / TEXT("Content/Python/varest_mcp.py"));
 	auto Args = FVaRestJson::Array();
 	for (const FString& Arg : TArray<FString>{TEXT("-IBu"), Script, TEXT("--dir"), VaRestMcp::Folder()}) Args.Add(Arg);
 	auto Server = FVaRestJson::Object().Set(TEXT("command"), PLATFORM_WINDOWS ? TEXT("python") : TEXT("python3")).Set(TEXT("args"), Args);

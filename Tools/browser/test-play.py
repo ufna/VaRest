@@ -1,0 +1,74 @@
+"""Play WebRelay in a fresh Chromium profile against a plain static host."""
+import argparse
+import os
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+
+def run(browser, url, output):
+    output.mkdir(parents=True, exist_ok=True)
+    page = browser.new_page(viewport={'width': 1093, 'height': 741})
+    errors, requests, delivered = [], [], []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.on('console', lambda m: errors.append(m.text[:256]) if 'WEBGPU ERROR' in m.text else None)
+    page.on('response', lambda r: requests.append((r.url, r.status, r.request.method)) if
+            '/pilot.json?' in r.url or r.url.endswith('/relay-save') else None)
+    page.on('request', lambda r: errors.append('Unexpected loopback fixture') if
+            ':18773/' in r.url or ':18774/' in r.url else None)
+    page.expose_function('receivedBytes', lambda data: delivered.append(data))
+    page.add_init_script("""
+        if (typeof RTCPeerConnection !== 'undefined') {
+          const proto = RTCPeerConnection.prototype, create = proto.createDataChannel;
+          proto.createDataChannel = function(...args) {
+            const channel = create.apply(this, args);
+            channel.addEventListener('message', e => receivedBytes(Array.from(new Uint8Array(e.data))));
+            return channel;
+          };
+        }
+    """)
+    page.goto(url, wait_until='commit', timeout=90000)
+    for i in range(150):
+        page.wait_for_timeout(1000)
+        if requests or errors:
+            break
+    page.screenshot(path=output / 'start.png')
+    if not requests or requests[0][1:] != (200, 'GET') or not page.evaluate('crossOriginIsolated'):
+        raise RuntimeError((page.locator('body').inner_text()[:100], errors[:2], requests))
+    frame = page.frame_locator('iframe')
+    frame.locator('#cover').wait_for(state='hidden', timeout=60000)
+    page.wait_for_timeout(700)
+
+    def click(x, y, delay, name):
+        box = frame.locator('canvas').bounding_box()
+        page.mouse.click(box['x'] + x * box['width']/1024, box['y'] + y * box['height']/640, delay=80)
+        page.wait_for_timeout(delay)
+        page.screenshot(path=output / (name + '.png'))
+
+    click(135, 440, 400, 'offline')
+    click(350, 440, 900, 'queued')
+    assert len(requests) == 1, 'Unexpected traffic before reconnect'
+    click(135, 440, 1400, 'online')
+    click(610, 440, 1700, 'retry')
+    page.set_viewport_size({'width': 857, 'height': 521})
+    page.wait_for_timeout(800)
+    click(870, 440, 2900, 'peer')
+    click(85, 510, 1600, 'latency')
+    if errors:
+        raise RuntimeError(errors[:2])
+    if [r[1:] for r in requests] != [(200,'GET'), (200,'PUT'), (503,'GET'), (200,'GET'), (200,'GET')]:
+        raise RuntimeError(requests)
+    assert requests[2][0] == requests[3][0] and 'slow=1' in requests[-1][0]
+    assert delivered == [[42, 0, 255, 7]] * 2, delivered
+    print('PLAY PASS: isolated, queue, retry, resize, WebRTC echo, latency, no WebGPU errors')
+
+
+if __name__ == '__main__':
+    args = argparse.ArgumentParser(description=__doc__)
+    args.add_argument('url')
+    args.add_argument('output', type=Path)
+    opt = args.parse_args()
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.environ.get('PROBE_CHROME'), headless=False,
+                                     args=['--enable-features=Vulkan', '--use-angle=vulkan', '--disable-dev-shm-usage'])
+        run(browser, opt.url, opt.output)
+        browser.close()

@@ -8,7 +8,7 @@
 
 **AI-friendly C++ networking for Unreal Engine.** Give a coding agent a service description, example payloads or an API specification. The agent writes ordinary game code and verifies it against a local service. The game has no AI runtime dependency.
 
-**2.0.0-dev is a breaking release.** Projects use C++ callbacks and typed data. The plugin has no Blueprint nodes or events, 1.x compatibility layer, schema importer or code generator. Any game-specific visual scripting bridge lives in the game. See the [UE6 Verse experiment and its limits](docs/dev/verse-next.ru.md).
+**2.0.0-preview.1 is a breaking release.** Projects use C++ callbacks and typed data. The plugin has no Blueprint nodes or events, 1.x compatibility layer, schema importer or code generator. Any game-specific visual scripting bridge lives in the game. See the [UE6 Verse experiment and its limits](docs/dev/verse-next.ru.md).
 
 ## Enable VaRest in Unreal Editor
 
@@ -26,13 +26,15 @@ Select a request or connection and open **AI** to compare it with a baseline, re
 
 [![VaRest Network Inspector inside Unreal Editor](site/inspector.png)](docs/dev/inspector.md)
 
+[Play Relay in your browser](https://varest.ufna.dev/play/) to queue a score while offline, reconnect, trigger a 503 retry and ping a WebRTC peer. This is a UE 5.9 Shipping build. It requires WebGPU and browser storage. Save responses are simulated locally.
+
 The [Relay demo](Demo/README.md) lives in `Demo/` alongside the plugin source. Run eleven experiments, from a failed request to an offline save or a [WebRTC exchange](site/peer.jpg). Start from a [2.x checkout](Demo/README.md#first-launch) or choose **VaRest2-Relay-source.zip** in a [2.x GitHub release](https://github.com/ufna/VaRest/releases). The sample archive includes the plugin and a local Python server. **VaRest2-plugin-source.zip** contains just the plugin. Your game needs no Python installation.
 
 [![Relay running in Unreal Engine](docs/release/relay.jpg)](Demo/README.md)
 
 ## Platforms
 
-Windows, macOS and Linux share the same C++ networking API, five settings pages and built-in Network Inspector. Android and iOS use the native networking modules. The experimental Wasm module links Fetch, WebSocket, Socket.IO, WebRTC data channels and WebTransport. It includes retries, a public GET cache and an account-scoped IndexedDB queue.
+Windows, macOS and Linux share the same C++ networking API, five settings pages and built-in Network Inspector. Android and iOS use the native networking modules. The experimental Wasm module links Fetch, WebSocket, Socket.IO, WebRTC data channels and WebTransport. The common client includes retries, typed JSON, caching and offline delivery using Unreal's Saved directory. The lower-level browser API also offers an independent IndexedDB queue.
 
 **PlayStation, Xbox and Nintendo Switch support is available on request.** Console ports include HTTP, typed JSON, retries and memory caching. Disk cache and offline replay need platform storage. WebSocket, Socket.IO and WebRTC data channels depend on the target SDK and available transports. The public source archive covers desktop, mobile and Web.
 
