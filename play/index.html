@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Play Relay / VaRest 2 for Unreal Engine</title>
+<meta name="description" content="Run Unreal Engine in a browser. Break a connection, replay an offline save, retry a 503 and ping a WebRTC peer.">
+<meta property="og:image" content="https://varest.ufna.dev/preview.png">
+<meta property="og:title" content="Relay / VaRest 2 for Unreal Engine">
+<meta property="og:url" content="https://varest.ufna.dev/play/">
+<link rel="icon" href="../favicon.svg">
+<link rel="stylesheet" href="../fonts/type.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080f1c;color:#ecf3ff;font:600 16px Archivo,sans-serif;height:100dvh;display:flex;flex-direction:column}
+header,header a{display:flex;align-items:center;gap:12px}
+header{height:clamp(38px,7vh,65px);padding:0 3vw;border-bottom:1px solid #293953;flex:none}
+header a{color:#ffdc24;font-weight:800;text-decoration:none}
+header a:hover{text-decoration:underline}
+header span{color:#b3c5db;font-size:13px;border-left:1px solid #39465f;padding-left:12px}
+button{color:#eaf1ff;background:none;cursor:pointer;margin-left:auto;border:1px solid #405776;font:inherit;border-radius:6px;padding:5px 11px;font-size:14px}
+button:hover{border-color:#ffdc24;color:#ffdc24}
+main{flex:1;position:relative;overflow:hidden;background:#101b2d}
+main:fullscreen{background:#101b2d}
+iframe{position:absolute;left:50%;top:50%;width:1024px;height:640px;border:0;transform-origin:center}
+p{max-width:35em;padding:24px;line-height:1.55;margin:10vh auto;text-align:center}
+@media (max-width:500px){header span{display:none}}
+@media (orientation:portrait){iframe{visibility:hidden}p[hidden]{display:block}}
+</style>
+</head>
+<body>
+<header>
+  <a href="../" aria-label="Back to VaRest"><img src="../cat.svg" alt="" width="42" height="32">VaRest 2</a>
+  <span>Relay / Unreal Engine Web</span><button hidden>Full screen</button>
+</header>
+<main><p role="status">Starting Relay…</p></main>
+<script>
+const host = document.querySelector('main');
+const statusLine = host.querySelector('p');
+const full = document.querySelector('button');
+if (document.fullscreenEnabled) {
+  full.hidden = false;
+  full.onclick = () => host.requestFullscreen();
+}
+async function boot() {
+  if (!('serviceWorker' in navigator) || !isSecureContext) throw Error();
+  await navigator.serviceWorker.register('./sw.js?isolate=1');
+  await navigator.serviceWorker.ready;
+  if (!crossOriginIsolated || !navigator.serviceWorker.controller) {
+    if (sessionStorage.getItem('relay.reload')) throw Error();
+    sessionStorage.setItem('relay.reload', '1');
+    location.reload();
+    return;
+  }
+  sessionStorage.removeItem('relay.reload');
+  if (!navigator.gpu) {
+    statusLine.textContent = 'This game needs WebGPU. Open Relay in a browser with hardware acceleration and WebGPU enabled.';
+    return;
+  }
+  // UE 5.9 can submit a frame with mismatched depth and color targets during
+  // a resize. Scale the viewport as a unit so the game and pointer stay aligned.
+  const frame = document.createElement('iframe');
+  frame.title = 'Relay network playground';
+  frame.allow = 'cross-origin-isolated; fullscreen; autoplay';
+  frame.src = './game.html';
+  function fit() {
+    const scale = Math.min(host.clientWidth / 1024, host.clientHeight / 640);
+    frame.style.transform = 'translate(-50%, -50%) scale(' + scale + ')';
+  }
+  statusLine.hidden = true;
+  statusLine.textContent = 'Turn your device sideways to play Relay.';
+  fit();
+  host.append(frame);
+  new ResizeObserver(fit).observe(host);
+}
+boot().catch(() => {
+  statusLine.textContent = 'Relay needs first-party storage and service workers. Allow site data in this browser and reload.';
+});
+</script>
+</body>
+</html>

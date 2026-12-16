@@ -1,0 +1,9 @@
+[
+  {"path": "/Engine/Config/StagedBuild_WebRelay.ini", "url": "Engine/Config/StagedBuild_WebRelay.ini", "size": 3, "sha1": "57218c316b6921e2cd61027a2387edc31a2d9471"},
+  {"path": "/Engine/Content/Renderer/TessellationTable.bin", "url": "Engine/Content/Renderer/TessellationTable.bin", "size": 259568, "sha1": "3a3402ca2d3531ab8352c818ea1181288bd78c72"},
+  {"path": "/WebRelay/Content/Paks/WebRelay-Wasm.pak", "url": "WebRelay/Content/Paks/WebRelay-Wasm.pak", "size": 8877046, "sha1": "cc761b6c23af5f6640bc0c355000d4cd84db8367"},
+  {"path": "/WebRelay/Content/Paks/WebRelay-Wasm.ucas", "url": "WebRelay/Content/Paks/WebRelay-Wasm.ucas", "size": 9930384, "sha1": "c9a38d5575077aac6fd526bf662bfaba1be8d85a"},
+  {"path": "/WebRelay/Content/Paks/WebRelay-Wasm.utoc", "url": "WebRelay/Content/Paks/WebRelay-Wasm.utoc", "size": 43782, "sha1": "bffa7ea9cf8915eb216aa7fb5d2c8b246ae35f08"},
+  {"path": "/WebRelay/Content/Paks/global.ucas", "url": "WebRelay/Content/Paks/global.ucas", "size": 16, "sha1": "e129f27c5103bc5cc44bcdf0a15e160d445066ff"},
+  {"path": "/WebRelay/Content/Paks/global.utoc", "url": "WebRelay/Content/Paks/global.utoc", "size": 206, "sha1": "feefe947075479c18ecefc4229e5e36a5e043313"}
+]
