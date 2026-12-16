@@ -1,5 +1,11 @@
 # VaRest 2 development validation
 
+## UE6 game world on varest-2 after Preview 1
+
+The [Verse lab](../dev/verse-next.ru.md) now exercises an actual game world on Linux using ue6-main at `8c550612d0b4`. This addition is in the development branch after the preview tag. Two independent runs of `VerseRelayEditor -game` each loaded Entry twice. Both worlds fetched a profile, retried HTTP 503 to 200 and canceled a request. The client received a delayed HTTP 200 after travel without calling the destroyed actor's callback. In the new world, the PublicUser Verse function accepted the profile at level 27 and rejected level 0.
+
+The public VNI and live VM checks passed again. Third-party `<native>` declarations still failed with V3593. The lab passes `verse.ForceCompileFramework=0` to load the public package. Two engine self-tests reported errors in `LogFilterScopeTest.cpp` and `TextPropertyTest.cpp` on startup, including a control run without the VaRest scenario. The separate Linux Development Server target built and linked. Launching it without cooked content stopped before BeginPlay at the default material.
+
 ## Developer Preview 1 / 17 December 2026
 
 The isolated Linux run rebuilt the project plugins and Relay modules against the existing UE 5.9 editor libraries. The action graph was inspected before compiling. This used plugin-only compilation and linking, with PCH use replaced by ordinary header includes, followed by Unreal Automation without another build. Startup still reports unrelated engine warnings.

@@ -28,3 +28,6 @@ HasProfile<public>(Reply:relay_reply)<computes>:logic =
         true
     else:
         false
+
+Accept<public>(Code:int, StatusCode:int, Count:int, PlayerName:string, PlayerLevel:int)<computes>:logic =
+    HasProfile(relay_reply{State := RelayState(Code), Status := StatusCode, Attempts := Count, Name := PlayerName, Level := PlayerLevel})

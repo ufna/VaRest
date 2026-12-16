@@ -70,6 +70,7 @@ def stage(output, engine, with_host, with_server):
         shutil.copytree(HERE / 'VerseRelay', output, ignore=shutil.ignore_patterns(
             'Binaries', 'DerivedDataCache', 'Intermediate', 'Saved', 'Plugins'))
         (output / 'Content').mkdir(exist_ok=True)
+        shutil.copy2(SESSION, output / 'Source/VerseRelay/RelayOperations.h')
         output = output / 'Plugins'
     output.mkdir(parents=True)
     subprocess.run([sys.executable, '-IB', ROOT / 'Tools/package_source.py', output], check=True)
@@ -85,6 +86,6 @@ if __name__ == '__main__':
     parser.add_argument('--engine', type=Path, help='UE6 Engine directory')
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--host', action='store_true', help='also create Engine/Source/Programs/VaRestLabHost')
-    modes.add_argument('--server', action='store_true', help='stage a Server project in the output directory')
+    modes.add_argument('--server', action='store_true', help='stage the VerseRelay Editor and Server project')
     args = parser.parse_args()
     print(stage(args.output, args.engine, args.host, args.server))

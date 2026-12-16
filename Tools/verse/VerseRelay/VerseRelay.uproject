@@ -1,6 +1,29 @@
 {
     "FileVersion": 3,
     "DisableEnginePluginsByDefault": true,
-    "Modules": [{"Name":"VerseRelay","Type":"Runtime","LoadingPhase":"Default"}],
-    "Plugins": [{"Name":"VaRestVerseLab","Enabled":true}]
+    "Modules": [
+        {
+            "Name": "VerseRelay",
+            "Type": "Runtime",
+            "LoadingPhase": "Default"
+        }
+    ],
+    "Plugins": [
+        {
+            "Name": "VaRestVerseLab",
+            "Enabled": true
+        },
+        {
+            "Name": "VaRest",
+            "Enabled": true
+        },
+        {
+            "Name": "Verse",
+            "Enabled": true
+        },
+        {
+            "Name": "Solaris",
+            "Enabled": true
+        }
+    ]
 }
