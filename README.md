@@ -63,7 +63,9 @@ Use **Network** to inject latency, an offline period or a 503. In **AI**, compar
 
 ## Play Relay
 
-[**Play in your browser**](https://varest.ufna.dev/play/) with WebGPU and browser storage. Save a score while offline, reconnect, trigger a 503 retry and ping a WebRTC peer. The UE 5.9 Shipping build simulates saves locally.
+[**Play in your browser**](https://varest.ufna.dev/play/) on a phone or desktop. Disconnect the game, save a point and reconnect. Watch VaRest deliver the queued score, retry a 503, measure latency and ping a WebRTC peer. Saves use a local test service.
+
+Quick play uses the VaRest browser transport and works without WebGPU. [**Launch the UE 5.9 Shipping game**](https://varest.ufna.dev/play/?mode=unreal) for the full Unreal runtime. It requires WebGPU and browser storage.
 
 [![Relay shows the route between an Unreal game and a service](docs/release/relay.jpg)](Demo/README.md)
 

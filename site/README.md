@@ -1,6 +1,6 @@
 # VaRest site
 
-The homepage presents the Unreal networking workflow. The optional [WebRelay playground](https://varest.ufna.dev/play/) runs a separate Unreal Engine Shipping build only after a visitor chooses to play.
+The homepage presents the Unreal networking workflow. The [WebRelay playground](https://varest.ufna.dev/play/) starts with the VaRest browser transport. Only the explicit Launch Unreal link downloads the separate Unreal Engine Shipping build. Both layouts support portrait and landscape.
 
 ## Release packaging
 

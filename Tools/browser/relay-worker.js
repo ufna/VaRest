@@ -34,6 +34,8 @@
         if (url.searchParams.get("retry") === "1" && /^[a-f0-9]{32}$/i.test(id) && !failed.has(id)) {
           if (failed.size >= 128) failed.delete(failed.values().next().value);
           failed.add(id);
+          const client = event.clientId && await self.clients.get(event.clientId);
+          if (client) client.postMessage({relay503:id});
           return reply({retry: true}, 503);
         }
         return fetch(request);

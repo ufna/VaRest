@@ -53,11 +53,15 @@ python3 -IB Tools/browser/unreal.py check "$RUN/boot"
 
 ## Public game
 
-[Play the Shipping build](https://varest.ufna.dev/play/). It runs two WebRTC peers in one browser tab. The profile is a same-origin GET. The service worker for this game handles a synthetic 503, optional extra latency and the simulated score PUT. Nothing is written to a shared leaderboard.
+[Quick play](https://varest.ufna.dev/play/) uses the plugin’s [browser transport](../../Source/VaRestBrowser/Web/varest-browser.js) without starting Unreal. Its offline save uses a separate IndexedDB scope. Reload the page before reconnecting to recover the pending save. A successful PUT removes it. No WebGPU or Wasm download is required.
+
+[Launch the UE 5.9 Shipping build](https://varest.ufna.dev/play/?mode=unreal) for the same four experiments through Unreal. The download is about 41 MB with GitHub Pages compression. The uncompressed cache entries total about 96 MB. The game keeps a fixed render target and scales its frame as the window changes. On narrow screens the large touch controls press the Slate buttons. If the [Slate layout](WebRelay/Source/WebRelay/WebRelayPlay.inl) changes, update the matching canvas coordinates in [play.html](play.html) and run the touch test.
+
+Both modes run two WebRTC peers in one browser tab. The profile is a same-origin GET. The service worker for this game handles a synthetic 503, optional extra latency and the simulated score PUT. Nothing is written to a shared leaderboard.
 
 Use the build and cook steps above with `Shipping` instead of `Development` and a fresh archive. Only deploy the checked Wasm stage with the [site packager](../../site/README.md). It excludes debug companions, adds the service worker routes and packages the game in a fixed-size viewport for WebGPU. The plain Development harness connects to local fixtures and must never be published.
 
-Serve the unpacked site over localhost or HTTPS. Run `python3 -IB Tools/browser/test-play.py http://127.0.0.1:8000/play/ /tmp/relay-check` with Python Playwright, a graphical session and a WebGPU-capable Chromium. The test drives the game's buttons, resizes the window, checks actual HTTP responses and verifies both binary DataChannel deliveries.
+Serve the unpacked site over localhost or HTTPS. Run `python3 -IB Tools/browser/test-play.py http://127.0.0.1:8000/play/ /tmp/relay-check` with Python Playwright, a graphical session and a WebGPU-capable Chromium. The test checks Quick play at five viewport sizes with WebGPU disabled. It then loads the game in fresh desktop and touch contexts, resizes during play, checks actual HTTP responses and verifies both binary DataChannel deliveries. Use `--quick-only` to skip both WebGPU launches.
 
 ## TURN reliability check
 

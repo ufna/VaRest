@@ -3,79 +3,91 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Play Relay / VaRest 2 for Unreal Engine</title>
-<meta name="description" content="Run Unreal Engine in a browser. Break a connection, replay an offline save, retry a 503 and ping a WebRTC peer.">
+<meta name="theme-color" content="#070f1c">
+<title>Relay / VaRest 2 network playground</title>
+<meta name="description" content="Play with VaRest in your browser. Save offline, recover from a 503, measure latency and send a WebRTC packet. Launch the Unreal Engine build on demand.">
 <meta property="og:image" content="https://varest.ufna.dev/preview.png">
 <meta property="og:title" content="Relay / VaRest 2 for Unreal Engine">
 <meta property="og:url" content="https://varest.ufna.dev/play/">
 <link rel="icon" href="../favicon.svg">
 <link rel="stylesheet" href="../fonts/type.css">
-<style>
-*{box-sizing:border-box}
-body{margin:0;background:#080f1c;color:#ecf3ff;font:600 16px Archivo,sans-serif;height:100dvh;display:flex;flex-direction:column}
-header,header a{display:flex;align-items:center;gap:12px}
-header{height:clamp(38px,7vh,65px);padding:0 3vw;border-bottom:1px solid #293953;flex:none}
-header a{color:#ffdc24;font-weight:800;text-decoration:none}
-header a:hover{text-decoration:underline}
-header span{color:#b3c5db;font-size:13px;border-left:1px solid #39465f;padding-left:12px}
-button{color:#eaf1ff;background:none;cursor:pointer;margin-left:auto;border:1px solid #405776;font:inherit;border-radius:6px;padding:5px 11px;font-size:14px}
-button:hover{border-color:#ffdc24;color:#ffdc24}
-main{flex:1;position:relative;overflow:hidden;background:#101b2d}
-main:fullscreen{background:#101b2d}
-iframe{position:absolute;left:50%;top:50%;width:1024px;height:640px;border:0;transform-origin:center}
-p{max-width:35em;padding:24px;line-height:1.55;margin:10vh auto;text-align:center}
-@media (max-width:500px){header span{display:none}}
-@media (orientation:portrait){iframe{visibility:hidden}p[hidden]{display:block}}
-</style>
+<link rel="stylesheet" href="play.css">
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+<symbol id="i-unreal" viewBox="0 0 24 24"><path fill="currentColor" d="M12 0a12 12 0 1012 12A12 12 0 0012 0zm0 23.52A11.52 11.52 0 1123.52 12 11.52 11.52 0 0112 23.52zm7.13-9.791c-.206.997-1.126 3.557-4.06 4.942l-1.179-1.325-1.988 2a7.338 7.338 0 01-5.804-2.978 2.859 2.859 0 00.65.123c.326.006.678-.114.678-.66v-5.394a.89.89 0 00-1.116-.89c-.92.212-1.656 2.509-1.656 2.509a7.304 7.304 0 012.528-5.597 7.408 7.408 0 013.73-1.721c-1.006.573-1.57 1.507-1.57 2.29 0 1.262.76 1.109.984.923v7.28a1.157 1.157 0 00.148.256 1.075 1.075 0 00.88.445c.76 0 1.747-.868 1.747-.868V9.172c0-.6-.452-1.324-.905-1.572 0 0 .838-.149 1.484.346a5.537 5.537 0 01.387-.425c1.508-1.48 2.929-1.902 4.112-2.112 0 0-2.151 1.69-2.151 3.96 0 1.687.043 5.801.043 5.801.799.771 1.986-.342 3.059-1.441Z"/></symbol>
+<symbol id="save" viewBox="0 0 24 24"><path d="M3 8a15 15 0 0 1 4-2m4-1a15 15 0 0 1 10 3M6 12a10 10 0 0 1 4-2m5 0 3 2M9 16a5 5 0 0 1 5-1m-2 4v.5M3 3l18 18"/></symbol>
+<symbol id="retry" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></symbol>
+<symbol id="slow" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6m2 5 2-2"/></symbol>
+<symbol id="peer" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M12 6h6v6M6 12v6h6"/></symbol>
+<symbol id="server" viewBox="0 0 48 48"><rect x="4" y="6" width="40" height="15" rx="4"/><rect x="4" y="27" width="40" height="15" rx="4"/><path d="M11 13.5h2m5 0h1m11 0h7M11 34.5h2m5 0h1m11 0h7"/></symbol>
+<symbol id="person" viewBox="0 0 48 48"><circle cx="24" cy="15" r="9"/><path d="M8 41v-3a16 11 0 0 1 32 0v3Z"/></symbol>
+</defs>
+</svg>
 <header>
-  <a href="../" aria-label="Back to VaRest"><img src="../cat.svg" alt="" width="42" height="32">VaRest 2</a>
-  <span>Relay / Unreal Engine Web</span><button hidden>Full screen</button>
+  <a href="../" aria-label="Back to VaRest"><img src="../cat.svg" alt="" width="43" height="38">VaRest 2</a>
+  <span><svg aria-hidden="true"><use href="#i-unreal"/></svg>Unreal Engine networking</span>
+  <a id="back" href="./" hidden>← Quick play</a>
+  <button id="full" hidden>Full screen</button>
 </header>
-<main><p role="status">Starting Relay…</p></main>
-<script>
-const host = document.querySelector('main');
-const statusLine = host.querySelector('p');
-const full = document.querySelector('button');
-if (document.fullscreenEnabled) {
-  full.hidden = false;
-  full.onclick = () => host.requestFullscreen();
-}
-async function boot() {
-  if (!('serviceWorker' in navigator) || !isSecureContext) throw Error();
-  await navigator.serviceWorker.register('./sw.js?isolate=1');
-  await navigator.serviceWorker.ready;
-  if (!crossOriginIsolated || !navigator.serviceWorker.controller) {
-    if (sessionStorage.getItem('relay.reload')) throw Error();
-    sessionStorage.setItem('relay.reload', '1');
-    location.reload();
-    return;
-  }
-  sessionStorage.removeItem('relay.reload');
-  if (!navigator.gpu) {
-    statusLine.textContent = 'This game needs WebGPU. Open Relay in a browser with hardware acceleration and WebGPU enabled.';
-    return;
-  }
-  // UE 5.9 can submit a frame with mismatched depth and color targets during
-  // a resize. Scale the viewport as a unit so the game and pointer stay aligned.
-  const frame = document.createElement('iframe');
-  frame.title = 'Relay network playground';
-  frame.allow = 'cross-origin-isolated; fullscreen; autoplay';
-  frame.src = './game.html';
-  function fit() {
-    const scale = Math.min(host.clientWidth / 1024, host.clientHeight / 640);
-    frame.style.transform = 'translate(-50%, -50%) scale(' + scale + ')';
-  }
-  statusLine.hidden = true;
-  statusLine.textContent = 'Turn your device sideways to play Relay.';
-  fit();
-  host.append(frame);
-  new ResizeObserver(fit).observe(host);
-}
-boot().catch(() => {
-  statusLine.textContent = 'Relay needs first-party storage and service workers. Allow site data in this browser and reload.';
-});
-</script>
+<noscript>Enable JavaScript to run the VaRest network playground.</noscript>
+<main id="quick" hidden>
+  <div class="title">
+    <h1>Relay</h1>
+    <p>Network playground</p>
+    <span id="progress">0 / 4 complete</span>
+  </div>
+  <div class="lab">
+    <nav aria-label="Network experiments">
+      <button data-demo="save" aria-pressed="true"><svg aria-hidden="true"><use href="#save"/></svg>Offline save</button>
+      <button data-demo="retry" aria-pressed="false"><svg aria-hidden="true"><use href="#retry"/></svg>Retry</button>
+      <button data-demo="slow" aria-pressed="false"><svg aria-hidden="true"><use href="#slow"/></svg>Latency</button>
+      <button data-demo="peer" aria-pressed="false"><svg aria-hidden="true"><use href="#peer"/></svg>WebRTC</button>
+    </nav>
+    <section aria-labelledby="goal">
+      <h2 id="goal"></h2>
+      <p id="guide"></p>
+      <div id="map">
+        <div class="route"><span id="protocol"></span><span id="state"></span></div>
+        <div class="endpoint">
+          <div class="icon"><img src="../cat.svg" alt="" width="62" height="54"></div>
+          <strong>Your game</strong><span id="client"></span>
+        </div>
+        <div class="endpoint">
+          <div class="icon"><svg aria-hidden="true"><use id="remote" href="#server"/></svg></div>
+          <strong id="target"></strong><span id="result"></span>
+        </div>
+      </div>
+      <div class="step">
+        <p role="status" id="feedback"></p>
+        <button id="act" disabled><span id="label">Start</span><span aria-hidden="true">→</span></button>
+      </div>
+    </section>
+  </div>
+  <div class="engine">
+    <div><h3>Play in Unreal Engine 5.9</h3>
+      <p>Requires WebGPU and about 96 MB of browser storage.</p>
+    </div>
+    <a id="launch" href="?mode=unreal">Launch Unreal <span>~41 MB download</span> ↗</a>
+  </div>
+  <p class="note">Quick play uses the VaRest browser transport. Saves, outages and added delays are local to this demo.</p>
+</main>
+<main id="unreal" hidden>
+  <div id="screen"><p role="status" id="boot">Preparing Unreal Engine…</p></div>
+  <div id="touch" hidden>
+    <h2>Unreal Engine 5.9</h2>
+    <p>Disconnect, save a point, then reconnect. Look for PUT 200 when your score reaches the local test service.</p>
+    <div>
+      <button data-x="135">Disconnect / reconnect</button>
+      <button data-x="350">Save +1</button>
+      <button data-x="610">Retry a 503</button>
+      <button data-x="870">Ping peer</button>
+      <button data-x="85" data-y="510">800 ms on / off</button>
+    </div>
+  </div>
+</main>
+<script src="varest-browser.js"></script>
+<script src="play.js"></script>
 </body>
 </html>

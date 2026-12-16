@@ -18,6 +18,8 @@ def append_play(stage, site):
     index = index.replace('name="ue-browser-advice" content=""', 'name="ue-browser-advice" content="none"')
     index = index.replace('name="ue-touch-dpr" content="2"', 'name="ue-touch-dpr" content="1"')
     index = index.replace('name="ue-start" content="click"', 'name="ue-start" content="auto"')
+    # A fallback for opening game.html directly on a touch device.
+    index = index.replace('<head>', '<head><meta name="ue-orientation" content="any">', 1)
     cache = json.loads((stage / 'wasm-cache.json').read_text())
     wasm = [row['url'] for row in cache if row['url'].endswith('.wasm')]
     if wasm != ['WebRelay/Binaries/Wasm/WebRelay-Wasm-Shipping.wasm']:
@@ -47,6 +49,9 @@ def append_play(stage, site):
             archive.write(path, 'play/' + key)
         archive.writestr('play/pilot.json', '{"online":true,"displayName":"Pilot"}\n')
         archive.write(HERE / 'play.html', 'play/index.html')
+        for name in ('play.css', 'play.js'):
+            archive.write(HERE / name, 'play/' + name)
+        archive.write(HERE.parents[1] / 'Source/VaRestBrowser/Web/varest-browser.js', 'play/varest-browser.js')
         archive.writestr('play/game.html', index)
         archive.writestr('play/sw.js', worker)
         archive.writestr('play/wasm-cache.json', json.dumps(cache))
