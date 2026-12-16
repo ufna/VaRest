@@ -1,0 +1,39 @@
+# VaRest site
+
+The homepage presents the Unreal networking workflow. The optional [WebRelay playground](https://varest.ufna.dev/play/) runs a separate Unreal Engine Shipping build only after a visitor chooses to play.
+
+## Release packaging
+
+Run `python3 -I Tools/package_site.py` from the repository root before distributing the preview. The static site zip, standalone HTML, two source archives and brand kit are separate files under Artifacts. Extract only the site archive at the web root. The three release links point to [GitHub Releases](https://github.com/ufna/VaRest/releases). Attach VaRest2-plugin-source.zip and VaRest2-Relay-source.zip to the corresponding 2.x release. The packaging command performs no upload.
+
+A player or developer installing the full plugin can skip release packaging. Extract the VaRest directory into the project's Plugins directory and follow the editor steps on the site. The Python server belongs to the optional sample.
+
+To prepare a custom module set for distribution, use Tools/package_source.py with an unused destination. HTTP and JSON are included by default. The options are --websocket, --socketio (includes WebSocket), --webrtc, --browser and --inspector.
+
+## Artwork
+
+Brand and platform glyphs for Unreal Engine, GitHub, Windows, Apple, Linux and Android use [Simple Icons](https://simpleicons.org/) paths from VaCuus (CC0). PlayStation, Xbox and Nintendo Switch glyphs come from [Simple Icons 11.15.0](https://www.npmjs.com/package/simple-icons/v/11.15.0). Trademarks belong to their owners. The Verse mark is drawn inline as a simple angular V, alongside the Unreal Engine glyph. The phone, globe and interface symbols are drawn inline. The gold symbol is in docs/brand. fonts/type.css contains self-hosted Latin font subsets and their notices are in fonts/. Keep the hero history tied to VaRest since 2014. The UE6 and Verse lockup describes the design target. Keep the UE 5.9 preview and the experimental status linked from the hero visible. Use the same 1280 × 640 capture for preview.png and docs/release/varest2.png. Platform status and test boundaries are in docs/release/validation.md.
+
+## Production
+
+GitHub Pages serves the root of ufna/VaRest's gh-pages branch at https://varest.ufna.dev/. Keep the CNAME pointing to ufna.github.io in DNS and the custom domain file in the ZIP. Publish only the extracted static site archive to that branch. Keep plugin sources, demo, archives and the standalone HTML outside it. Check the redirect to HTTPS, robots.txt, sitemap.xml, preview.png and the canonical URL after deployment.
+
+The homepage loads Google Analytics and Yandex Metrica only on https://varest.ufna.dev/. Previews, local files, Do Not Track and Global Privacy Control disable all analytics. Keep the Privacy note in index.html in sync with app.js.
+
+The separate first-party counter sends anonymous GETs to ufna.dev/_va/varest/. The server records event time and name with daily rotation and up to 14 rotated files. A view is a page load. GitHub and releases count links, relay counts sample interactions including its release link, inspector counts tabs and enlargements. Events are approximate, can be blocked or forged, and do not measure unique visitors or successful downloads.
+
+For authorized operators on hgdev-www the aggregate query is
+
+    sudo sh -c 'gzip -cdf -- /var/log/varest-analytics/events.log*' |
+      awk 'NF == 2 { count[$2]++ } END { for (event in count) print event, count[event] }'
+
+## Publishing the browser game
+
+The production homepage links to `/play/`. Include the [checked WebRelay Shipping build](../Tools/browser/README.md#public-game) on every full Pages deployment.
+
+```sh
+python3 -IB Tools/package_site.py --play "$RUN/archive/Wasm"
+python3 -IB Tools/check_preview.py
+```
+
+Extract the site zip at the branch root. The default packager without `--play` builds a homepage-only update. Preserve an existing `play/` when applying that update. Keep the Shipping game files on the website branch and the sources on the development branch. The separate native Fab archive contains a Config filter and the Inspector's optional MCP script under Content/Python. Check the [Fab file structure guidance](https://dev.epicgames.com/documentation/fab/asset-file-format-and-structure-requirements-in-fab) before submitting.

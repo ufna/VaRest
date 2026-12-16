@@ -1,0 +1,63 @@
+"""Audit the actual release archives. A descriptor check cannot verify a native build."""
+from hashlib import sha256
+import json
+from pathlib import Path, PurePosixPath
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / 'Artifacts'
+VERSION = json.loads((ROOT / 'VaRest.uplugin').read_text())['VersionName']
+
+
+def require(condition, detail):
+    if not condition:
+        raise ValueError(detail)
+
+
+def check(name, base, web=True):
+    path = OUT / ('VaRest2-' + name + '.zip')
+    with zipfile.ZipFile(path) as archive:
+        files = archive.namelist()
+        require(archive.testzip() is None, 'ZIP integrity')
+        require(len(files) == len(set(f.casefold() for f in files)), 'Duplicate archive entry')
+        for f in files:
+            parts = PurePosixPath(f).parts
+            require(parts[0] == base.split('/')[0] and '..' not in parts and '\\' not in f, f)
+            require(not set(parts) & {'Binaries', 'Saved', 'Intermediate', '.git', '__pycache__', 'VaRestTests'}, f)
+            require(not f.endswith(('.key', '.sdp', '.pyc', '.pdb')), f)
+        plugin = {f[len(base):]: sha256(archive.read(f)).digest() for f in files if f.startswith(base) and not f.endswith('/')}
+        desc = json.loads(archive.read(base + 'VaRest.uplugin'))
+        require(desc['VersionName'] == VERSION, 'Plugin version')
+        modules = {m['Name']: m for m in desc['Modules']}
+        require(('VaRestBrowser' in modules) == web and 'VaRestTests' not in modules, 'Plugin module set')
+        for m in modules:
+            require(f'Source/{m}/{m}.Build.cs' in plugin, m)
+        required = {'VaRestHttp', 'VaRestJson', 'VaRestWebSocket', 'VaRestSocketIO', 'VaRestWebRTC'}
+        for os in ['Win64', 'Mac', 'Linux', 'IOS', 'Android'] + (['Wasm'] if web else []):
+            present = {m for m, info in modules.items() if os in info.get('PlatformAllowList', [os])
+                       and os not in info.get('PlatformDenyList', [])}
+            expected = required if os in ('Win64', 'Mac', 'Linux', 'Wasm') else {'VaRestHttp', 'VaRestJson'}
+            require(expected <= present, os + ' ' + str(expected - present))
+        for f in ['Resources/Icon128.png', 'Content/Python/varest_mcp.py', 'LICENSE', 'AI-Inspector.md']:
+            require(f in plugin, f)
+        if not web:
+            require('Config/FilterPlugin.ini' in plugin, 'Fab layout')
+        if base.startswith('Relay/'):
+            for f in ['Relay/Relay.uproject', 'Relay/relay.py', 'Relay/Plugins/RelayLab/RelayLab.uplugin']:
+                require(f in files, f)
+        print(path.name, len(files), 'files')
+        return plugin
+
+
+def main():
+    plugin = check('plugin-source', 'VaRest/')
+    relay = check('Relay-source', 'Relay/Plugins/VaRest/')
+    require(plugin == relay, 'Relay must embed the exact same preview plugin')
+    check('Fab-native', 'VaRest/', web=False)
+    files = [OUT / ('VaRest2-' + slug + '.zip') for slug in ['plugin-source', 'Relay-source', 'brand']]
+    (OUT / 'SHA256SUMS').write_text(''.join(f'{sha256(f.read_bytes()).hexdigest()}  {f.name}\n' for f in files))
+    print(VERSION, 'PASS')
+
+
+if __name__ == '__main__':
+    main()

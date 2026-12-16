@@ -1,0 +1,9 @@
+{
+  "name": "varest-socketio-reference-interop",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Local VaRest interop with the current official Socket.IO peer",
+  "dependencies": {
+    "socket.io": "4.8.4"
+  }
+}

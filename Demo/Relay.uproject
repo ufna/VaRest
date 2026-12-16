@@ -1,0 +1,9 @@
+{
+    "FileVersion": 3,
+    "EngineAssociation": "5.9",
+    "DisableEnginePluginsByDefault": true,
+    "Plugins": [
+        {"Name": "VaRest", "Enabled": true},
+        {"Name": "RelayLab", "Enabled": true}
+    ]
+}

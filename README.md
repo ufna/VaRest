@@ -1,34 +1,96 @@
-![GitHub](https://img.shields.io/github/license/ufna/VaRest)
-![GitHub release (latest by date including pre-releases)](https://img.shields.io/github/v/release/ufna/VaRest?include_prereleases)
+<p align="center">
+  <a href="https://varest.ufna.dev/"><img src="docs/release/varest2.png" alt="VaRest 2 — Networking for Unreal Engine. Designed for Unreal Engine 6 and Verse. C++ preview for UE 5.9." width="100%" /></a>
+</p>
+
+<p align="center">
+  <strong>VaRest 2 connects Unreal games to APIs, live services and other players.</strong><br />
+  Build your integration with an AI coding agent. Trace every request and connection in Unreal Editor.
+</p>
+
+<p align="center">
+  <a href="https://varest.ufna.dev/play/"><strong>Play the demo</strong></a> &nbsp;|&nbsp;
+  <a href="#enable-varest-in-unreal-editor">Get started</a> &nbsp;|&nbsp;
+  <a href="docs/dev/using-varest.md">Agent guide</a> &nbsp;|&nbsp;
+  <a href="#debug-traffic-in-unreal">Inspector</a> &nbsp;|&nbsp;
+  <a href="#unreal-engine-6-and-verse">UE6 &amp; Verse</a> &nbsp;|&nbsp;
+  <a href="https://varest.ufna.dev/">Website</a> &nbsp;|&nbsp;
+  <a href="https://github.com/ufna/VaRest/releases/tag/v2.0.0-preview.1"><strong>Download</strong></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/ufna/VaRest/releases"><img src="https://img.shields.io/github/v/release/ufna/VaRest?include_prereleases&amp;style=flat-square&amp;label=release&amp;labelColor=101c30&amp;color=ffda23" alt="Latest release including previews" /></a>
+  <a href="#enable-varest-in-unreal-editor"><img src="https://img.shields.io/badge/Unreal%20Engine-5.9%20C%2B%2B-fafaff?style=flat-square&amp;logo=unrealengine&amp;labelColor=101c30" alt="Unreal Engine 5.9 C++" /></a>
+  <a href="#unreal-engine-6-and-verse"><img src="https://img.shields.io/badge/UE6%20%2B%20Verse-experimental-79e5fa?style=flat-square&amp;labelColor=101c30" alt="UE6 and Verse experiment" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-bca7ff?style=flat-square&amp;labelColor=101c30" alt="MIT license" /></a>
+</p>
 
 > [!IMPORTANT]
-> Hi there. Thank you for your interest and support over the years! I want to inform you that I will be archiving the VaRest project. While this means I will no longer be actively maintaining it, I encourage anyone interested to fork the repository and continue development if you wish.
+> **Using VaRest 1.x Blueprints on Unreal Engine 5.x?** See [Vengaunt’s maintained fork](https://github.com/vengaunt/VaRest#engine-support) and choose the branch for your engine version. Thank you to Ziya Bahçeci for keeping the original Blueprint API available.
 >
-> Feel free to use the existing code as a foundation for your own projects. I appreciate the contributions and enthusiasm of this community, and I hope VaRest continues to be a valuable resource for you.
+> **VaRest 2 requires a C++ integration.** Existing Blueprint nodes and events have no automatic upgrade path. Keep your 1.x project on the fork until you have ported its calls.
 
-# VaRest
+VaRest has connected Unreal games to the web [since June 2014](https://github.com/ufna/VaRest/commit/3eeb49abe5d3b9cdbd33142638653a2ae5d17c5e). Version 2 builds on twelve years of experience across thousands of projects.
 
-VaRest is the plugin for [Unreal Engine 4](https://www.unrealengine.com/) that makes REST server communications easier to use.
+| In your game | What VaRest handles |
+| --- | --- |
+| Load a player profile | [Typed JSON over HTTP](docs/dev/first-look.md), token refresh, cancellation and bounded retries |
+| Keep playing through a disconnect | [Memory and disk caching](docs/dev/cache-offline.md), offline writes and replay on reconnect |
+| Run a live lobby | [WebSocket and Socket.IO](docs/dev/realtime.md) connections, reconnects and acknowledgements |
+| Connect two players | [WebRTC data channels](docs/dev/realtime.md) for ordered binary or text messages |
+| Investigate a failed call | [Network Inspector](docs/dev/inspector.md), fault simulation and [local MCP tools](docs/dev/ai-inspector.md) for coding agents |
 
-Key features:
+## Enable VaRest in Unreal Editor
 
-* Flexible Http/Https request management with support of different Verbs and Content Types
-* **No C++ coding required**, everything can be managed via blueprints
-* Blueprintable FJsonObject wrapper with almost full support of Json features: different types of values, **arrays**, **binary data** content, both ways serializarion to FString, etc.
-* Blueprintable FJsonValue wrapper - **full Json features made for blueprints!**
-* Both bindable events and **latent functions** are provided to control the asynchronous requests
+1. Download **VaRest2-plugin-source.zip** from [Developer Preview 1](https://github.com/ufna/VaRest/releases/tag/v2.0.0-preview.1). Extract the **VaRest** folder into your project’s **Plugins** directory. This source preview requires the **Unreal Engine 5.9 C++ toolchain**.
+2. Open **Edit → Plugins**, enable **VaRest** and let Unreal build the modules and restart.
+3. In **Edit → Project Settings → Plugins**, configure [HTTP](site/settings/http.png), [WebSocket](site/settings/websocket.png), [Socket.IO](site/settings/socketio.png), [WebRTC](site/settings/webrtc.png) and the [Inspector](site/settings/inspector.png).
 
-Check the [Wiki](http://bit.ly/VaRest-Docs) for plugin usage examples and installation notes.
+## First request
 
-Current version: **1.1 R 33** (UE 5.2)
+Give your coding agent the [integration guide](docs/dev/using-varest.md) and a service description, example response or API specification. Try a request from the [Relay sample](Demo/README.md).
 
-![SCREENSHOT](SCREENSHOT.jpg)
+> Add GET /profile to my game service. Require a display name, level and online flag. Cancel the request when the profile screen closes. Show me a successful request and a failed one in the Inspector.
 
+Your agent writes ordinary C++ in your game module. VaRest needs no AI service at runtime. Start with [the complete profile service](docs/dev/using-varest.md#a-game-owned-profile-service) for client lifetime, field validation and error handling.
 
-Legal info
-----------
+## Debug traffic in Unreal
 
-Unreal® is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere.
+Open **Tools → VaRest Network Inspector** and press Play. Select an HTTP call to see each attempt, cache hits and timing. For a live connection, follow [WebSocket frames](site/frames.png), [Socket.IO events](site/socketio.png) or [WebRTC traffic](site/channel.png).
 
-Unreal® Engine, Copyright 1998 – 2021, Epic Games, Inc. All rights reserved.
+[![VaRest Network Inspector showing captured traffic inside Unreal Editor](site/inspector.png)](docs/dev/inspector.md)
 
+Use **Network** to inject latency, an offline period or a 503. In **AI**, compare against a successful baseline. [Enable local MCP](docs/dev/ai-inspector.md#connect-a-local-coding-agent) to let your agent inspect sanitized reports and replay a recorded HTTP sequence locally without contacting the backend.
+
+## Play Relay
+
+[**Play in your browser**](https://varest.ufna.dev/play/) with WebGPU and browser storage. Save a score while offline, reconnect, trigger a 503 retry and ping a WebRTC peer. The UE 5.9 Shipping build simulates saves locally.
+
+[![Relay shows the route between an Unreal game and a service](docs/release/relay.jpg)](Demo/README.md)
+
+For all **11 experiments**, get **VaRest2-Relay-source.zip** from [GitHub Releases](https://github.com/ufna/VaRest/releases/tag/v2.0.0-preview.1) or follow the [checkout instructions](Demo/README.md#first-launch). The archive includes the desktop project, VaRest and a local Python server. Python is only needed for the demo service and optional MCP tools.
+
+## Unreal Engine 6 and Verse
+
+**Designed for Unreal Engine 6 and Verse.** The current download targets UE 5.9. The [UE6 experiment](Tools/verse/) lives separately in this repository and requires access to Epic’s engine source.
+
+| Direction | Status on [ue6-main at 8c550612d0b4](https://github.com/EpicGames/UnrealEngine/commit/8c550612d0b46732436a612bab768486ff220838) |
+| --- | --- |
+| C++ → Verse | In a Linux game session, VaRest fetched a profile and called a public Verse function with the response values. After map travel, a late HTTP 200 reached the client without calling the destroyed actor’s handler. |
+| Verse → C++ | A public plugin cannot declare its own native request function on this revision. The compiler rejects `<native>` with **V3593** because the attribute has `epic_internal` visibility. |
+
+Keep HTTP requests, retries and cancellation in C++ and pass completed results to Verse. The experiment uses the standard `PublicUser` scope. It does not provide a standalone Verse client or a UEFN device. See [Epic’s UE6 roadmap](https://www.unrealengine.com/news/the-road-to-ue-6), [the test record](docs/release/validation.md) and [reproduction steps in Russian](docs/dev/verse-next.ru.md).
+
+## Platforms
+
+- **Windows, macOS and Linux** share the desktop C++ API, project settings and Network Inspector.
+- **Android and iOS** use the native runtime modules.
+- **Web** uses the experimental Wasm module with Fetch, WebSocket, Socket.IO, WebRTC and WebTransport. The common API supports typed responses, cache and offline replay. Persistence depends on [browser storage](Tools/browser/README.md).
+- **PlayStation, Xbox and Nintendo Switch** are available on request. Storage and real-time transports depend on the target SDK.
+
+See [platform coverage](https://varest.ufna.dev/#platforms) and [what we tested](docs/release/validation.md). The preview was exercised on Linux and in Chromium. Other native toolchains require separate qualification.
+
+## Development
+
+The checkout includes automation fixtures and the test module. Source releases omit both. See the [development host](docs/dev/host-project.md), [client ownership and cancellation](docs/dev/varest2.md) and [cache and offline contracts](docs/dev/cache-offline.md).
+
+[MIT license](LICENSE) / [Vladimir Alyamkin](https://ufna.dev/). Unreal Engine and Verse are trademarks of Epic Games, Inc.

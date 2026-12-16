@@ -1,0 +1,60 @@
+"""Append the public Shipping game to a static site bundle for GitHub Pages."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import zipfile
+
+HERE = Path(__file__).resolve().parent
+
+
+def append_play(stage, site):
+    stage = stage.resolve(strict=True)
+    index = (stage / 'index.html').read_text(encoding='utf-8')
+    if ('name="ue-sw-isolation" content="1"' not in index or
+            'name="ue-query-args" content="all"' in index):
+        raise ValueError('Public build requires worker isolation and restricted command-line arguments')
+    index = index.replace('name="ue-query-args" content="safe"', 'name="ue-query-args" content="off"')
+    index = index.replace('name="ue-browser-advice" content=""', 'name="ue-browser-advice" content="none"')
+    index = index.replace('name="ue-touch-dpr" content="2"', 'name="ue-touch-dpr" content="1"')
+    index = index.replace('name="ue-start" content="click"', 'name="ue-start" content="auto"')
+    cache = json.loads((stage / 'wasm-cache.json').read_text())
+    wasm = [row['url'] for row in cache if row['url'].endswith('.wasm')]
+    if wasm != ['WebRelay/Binaries/Wasm/WebRelay-Wasm-Shipping.wasm']:
+        raise ValueError('Expected only the Shipping WebRelay executable')
+    files = {'UECommandLine.txt', 'NOTICES.txt', 'wasm-tiers.json', 'wasm-manifest.json'}
+    files.update(p.name for p in stage.glob('wasm-*.js'))
+    for entry in cache:
+        key = entry['url']
+        path = stage / key
+        if not path.resolve().is_relative_to(stage) or key != path.relative_to(stage).as_posix() or '..' in path.parts:
+            raise ValueError(key)
+        if path.suffix not in {'.ini', '.bin', '.pak', '.utoc', '.ucas', '.js', '.wasm'}:
+            raise ValueError(key)
+        with path.open('rb') as f:
+            if hashlib.file_digest(f, 'sha1').hexdigest() != entry['sha1']:
+                raise ValueError('Changed after staging: ' + key)
+        entry['br'] = 0  # Pages does not map precompressed siblings to Content-Encoding
+        files.add(key)
+    worker = (HERE / 'relay-worker.js').read_text() + '\n' + (stage / 'sw.js').read_text()
+    with zipfile.ZipFile(site, 'a', zipfile.ZIP_DEFLATED) as archive:
+        if any(name.startswith('play/') for name in archive.namelist()):
+            raise ValueError('Rebuild the site zip before adding WebRelay')
+        for key in sorted(files):
+            path = stage / key
+            if path.is_symlink() or path.stat().st_size >= 100 * 1024**2:
+                raise ValueError('Not a Pages asset: ' + key)
+            archive.write(path, 'play/' + key)
+        archive.writestr('play/pilot.json', '{"online":true,"displayName":"Pilot"}\n')
+        archive.write(HERE / 'play.html', 'play/index.html')
+        archive.writestr('play/game.html', index)
+        archive.writestr('play/sw.js', worker)
+        archive.writestr('play/wasm-cache.json', json.dumps(cache))
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('stage', type=Path)
+    parser.add_argument('site', type=Path)
+    args = parser.parse_args()
+    append_play(args.stage, args.site)
