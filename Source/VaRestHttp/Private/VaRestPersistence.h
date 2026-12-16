@@ -30,6 +30,8 @@ namespace VaRest::Http
 	bool PersistenceIdle();      // GT only, includes callbacks and deferred continuations
 	bool PersistenceAccepting(); // GT only
 	bool PostPersistenceContinuation(TUniqueFunction<void()>&& Callback);
+	/** True only when a valid reservation would fit after other jobs release their bytes. Game thread. */
+	bool PersistenceReservationBusy(int64 Bytes);
 	bool PostPersistencePoll(TUniqueFunction<bool()>&& Callback);
 	uint64 AcquirePersistenceCompletion(); // GT, bounded permit acquired before a persistence wait
 	void SetPersistenceCompletion(uint64 Ticket, TUniqueFunction<void()>&& Callback);

@@ -483,6 +483,25 @@ void VaRest::Http::FQueueStore::Load(FString Directory,FString Origin,FVaRestOff
 #endif
     const int64 Reservation=Policy.MaxBodyBytes+20*1024*1024
         +QueueStorePrivate::RecordLimit(HardPolicy);
+    // A normal recovery reserves almost the entire persistence budget. A cache
+    // write or another queue's recovery can still own its reservation on this tick.
+    // Wait without holding bytes. Never retry a failed read or bypass admission.
+    if (PersistenceReservationBusy(Reservation))
+    {
+        const double Deadline=FPlatformTime::Seconds()+5.0;
+        if (!PostPersistencePoll([Callback,Directory=MoveTemp(Directory),Origin=MoveTemp(Origin),Policy,Reservation,Deadline]() mutable
+        {
+            if (PersistenceReservationBusy(Reservation))
+            {
+                if (FPlatformTime::Seconds()<Deadline) return false;
+                FQueueLoad Failed; Failed.bOk=false; (*Callback)(MoveTemp(Failed));
+            }
+            else FQueueStore::Load(MoveTemp(Directory),MoveTemp(Origin),Policy,MoveTemp(*Callback));
+            return true;
+        }))
+        { FQueueLoad Failed; Failed.bOk=false; (*Callback)(MoveTemp(Failed)); }
+        return;
+    }
     if (!LaunchPersistenceResult<FQueueLoad>([Directory=MoveTemp(Directory),Origin=MoveTemp(Origin),Policy,HardPolicy
 #if WITH_DEV_AUTOMATION_TESTS
         ,Hooks

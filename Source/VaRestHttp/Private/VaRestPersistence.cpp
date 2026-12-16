@@ -14,7 +14,7 @@
 #include "Tasks/Pipe.h"
 #include "VaRestDecode.h"
 
-#if PLATFORM_LINUX || PLATFORM_ANDROID || PLATFORM_APPLE
+#if PLATFORM_LINUX || PLATFORM_ANDROID || PLATFORM_APPLE || defined(__EMSCRIPTEN__)
 #include <sys/stat.h>
 #include <cerrno>
 #elif PLATFORM_WINDOWS
@@ -114,6 +114,14 @@ namespace VaRest::Http
 			}
 		}
 	}
+	constexpr int64 PersistenceByteLimit = 128 * 1024 * 1024;
+	bool PersistenceReservationBusy(int64 Bytes)
+	{
+		check(IsInGameThread());
+		const auto& Runtime = PersistenceRuntime();
+		return Runtime.bAccepting && Bytes > 0 && Bytes <= PersistenceByteLimit &&
+		       Runtime.PendingBytes > PersistenceByteLimit - Bytes;
+	}
 	bool PostPersistencePoll(TUniqueFunction<bool()>&& Callback)
 	{
 		check(IsInGameThread());
@@ -207,7 +215,7 @@ bool VaRest::Http::LaunchOn(FPersistenceRuntime& Runtime, FIoWork&& Work, FIoDon
 )
 {
 	check(IsInGameThread());
-	if (!Runtime.bAccepting || ReservedBytes < 0 || ReservedBytes > 128 * 1024 * 1024 || Runtime.PendingBytes > 128 * 1024 * 1024 - ReservedBytes ||
+	if (!Runtime.bAccepting || ReservedBytes < 0 || ReservedBytes > PersistenceByteLimit || Runtime.PendingBytes > PersistenceByteLimit - ReservedBytes ||
 	    Runtime.Callbacks.Num() >= 8192 || Runtime.NextTicket == MAX_uint64)
 		return false;
 	Runtime.PendingBytes += ReservedBytes;
@@ -452,7 +460,7 @@ VaRest::Http::FPathStatus VaRest::Http::InspectPersistencePath(const FString& Pa
     FPathStatus Result;
     const FString Absolute=PersistencePathForIo(Path);
     if (Absolute.IsEmpty()) return Result;
-#if PLATFORM_LINUX || PLATFORM_ANDROID || PLATFORM_APPLE
+#if PLATFORM_LINUX || PLATFORM_ANDROID || PLATFORM_APPLE || defined(__EMSCRIPTEN__)
     struct stat Info;
     if (lstat(TCHAR_TO_UTF8(*Absolute),&Info)!=0)
     {

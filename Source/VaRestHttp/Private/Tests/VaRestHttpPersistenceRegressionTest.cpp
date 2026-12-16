@@ -107,6 +107,25 @@ private:
 };
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FVaRestConcurrentQueueLoadTest,"VaRest.Http.PersistenceRegression.ConcurrentQueueLoad", EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
+bool FVaRestConcurrentQueueLoadTest::RunTest(const FString& Parameters)
+{
+    using namespace VaRest::Http;
+    using namespace VaRest::Http::Testing;
+    FScopedPersistenceTest Disk;
+    int32 Completed=0, Recovered=0;
+    for (const TCHAR* Name : {TEXT("a"), TEXT("b")})
+    {
+        FQueueStore::Load(FPaths::Combine(Disk.Root,Name),TEXT("https://api.test"),{},
+            [&](FQueueLoad&& Result) { ++Completed; if (Result.bOk && Result.Items.IsEmpty()) ++Recovered; });
+    }
+    TestEqual(TEXT("No immediate refusal while another queue owns the reservation"),Completed,0);
+    if (!TestTrue(TEXT("Both loads drained"),Disk.Drain())) return false;
+    TestEqual(TEXT("Each queue completed once"),Completed,2);
+    TestEqual(TEXT("Both empty queues loaded successfully"),Recovered,2);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FVaRestRegressionCaseDistinctSecretsTest,"VaRest.Http.PersistenceRegression.CaseDistinctSecrets", EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
 bool FVaRestRegressionCaseDistinctSecretsTest::RunTest(const FString& Parameters)
 {
