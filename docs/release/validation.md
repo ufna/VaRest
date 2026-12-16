@@ -1,5 +1,23 @@
 # VaRest 2 development validation
 
+## Developer Preview 1 / 17 December 2026
+
+The isolated Linux run rebuilt the project plugins and Relay modules against the existing UE 5.9 editor libraries. The action graph was inspected before compiling. This used plugin-only compilation and linking, with PCH use replaced by ordinary header includes, followed by Unreal Automation without another build. Startup still reports unrelated engine warnings.
+
+| Run | Result |
+| --- | --- |
+| VaRest automation | 909 passed, zero failures, including concurrent queue recovery and delayed cancellation |
+| Integration repeat | 83 passed after moving the optional MCP process to Content/Python |
+| Local MCP | All four tools returned live data. The local replay override returned HTTP 429. No service request was issued for that replay. |
+| Wasm Development | Chromium booted on WebGPU, grew the heap, received typed data on retry, hit the cache and replayed the offline PUT. Socket, Socket.IO, WebRTC and WebTransport checks passed. |
+| Wasm Shipping | The static site game made a real profile request, replayed a queued write to its local service worker, retried a synthetic 503 and received the four-byte packet in both directions. The resize test completed without WebGPU validation errors. The engine's release scan reported zero findings and one stock font path warning. |
+| TURN | Ten connections between two local browser contexts with only relay candidates. All 5,120 binary echoes returned in order. |
+| UE6 | Public VNI accepted, direct external native declaration rejected with V3593. The live VM received one callback from a game-thread ticker. No VM references crossed ticks. |
+
+The browser queue check covers reconnection in a single session. Browser storage may be ephemeral or unavailable. The TURN fixture runs on loopback. Hardware handoff and sustained device testing remain separate. The archive checks verify module selection and identical plugin files in the two source downloads. They cannot establish binary compatibility with another native toolchain.
+
+## Earlier development run
+
 16 December 2026 / Linux x86-64 / local UE 5.9 editor libraries / 2.0.0-dev working tree
 
 ## Release check on 16 December

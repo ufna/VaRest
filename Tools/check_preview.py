@@ -54,7 +54,7 @@ def main():
     relay = check('Relay-source', 'Relay/Plugins/VaRest/')
     require(plugin == relay, 'Relay must embed the exact same preview plugin')
     check('Fab-native', 'VaRest/', web=False)
-    files = [OUT / ('VaRest2-' + slug + '.zip') for slug in ['plugin-source', 'Relay-source', 'Fab-native', 'brand']]
+    files = [OUT / ('VaRest2-' + slug + '.zip') for slug in ['plugin-source', 'Relay-source', 'brand']]
     (OUT / 'SHA256SUMS').write_text(''.join(f'{sha256(f.read_bytes()).hexdigest()}  {f.name}\n' for f in files))
     print(VERSION, 'PASS')
 

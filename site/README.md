@@ -1,6 +1,6 @@
 # VaRest site
 
-The homepage demonstrates the Unreal workflow with captures from the Relay project. It needs no third-party scripts, web service or font provider. The animated route labels are examples. The browser transport source varest-browser.js ships in the Wasm plugin package and is exercised separately by Tools/browser.
+The homepage presents the Unreal networking workflow. The optional [WebRelay playground](https://varest.ufna.dev/play/) runs a separate Unreal Engine Shipping build only after a visitor chooses to play.
 
 ## Release packaging
 
