@@ -49,6 +49,10 @@ public:
 	UPROPERTY(config, EditAnywhere, Category = "Capture")
 	bool bCaptureInEditor = true;
 
+	/** Editor only. Allow local agents to read sanitized Inspector history and replay HTTP statuses on the fake transport. No network listener. */
+	UPROPERTY(config, EditAnywhere, Category = "AI", meta = (DisplayName = "Enable local MCP"))
+	bool bEnableLocalMcp = false;
+
 	UPROPERTY(config, EditAnywhere, Category = "Capture")
 	bool bCaptureInPackaged = false;
 

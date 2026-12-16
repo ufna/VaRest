@@ -44,6 +44,8 @@ bool FVaRestInspectorBriefTest::RunTest(const FString& Parameters)
 	if (!TestTrue(TEXT("machine-readable JSON"), Parsed.HasValue())) return false;
 	TestEqual(TEXT("duration difference"), Parsed.GetValue()[TEXT("deltaMs")].AsInt(), 100);
 	TestEqual(TEXT("frozen status sequence on virtual time"), Brief->Replay(), TEXT("Local HTTP statuses  503  200"));
+	TestEqual(TEXT("overrides are local to one replay"), Brief->Replay(429, 1200), TEXT("Local HTTP statuses  503  429"));
+	TestEqual(TEXT("capture unchanged"), Brief->Replay(), TEXT("Local HTTP statuses  503  200"));
 	Row.bPartial = true;
 	TestFalse(TEXT("no replay of incomplete observations"), FVaRestInspectorBrief::Capture(Row)->CanReplay());
 	Row.bPartial = false;

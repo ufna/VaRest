@@ -11,7 +11,9 @@ struct FVaRestInspectorBrief
 	static FString RouteShape(FStringView Template);
 	FString Preview(const FVaRestInspectorBrief* Baseline = nullptr) const;
 	bool CanReplay() const;
-	FString Replay() const;
+	static const TCHAR* Protocol(const FVaRestInspectorRecordView& Row);
+	FVaRestJson Operation() const { return Data; }
+	FString Replay(int32 LastStatus = 0, int32 LastLatencyMs = -1) const;
 private:
 	struct FStep { int32 Status, GapMs, WallMs; };
 	TArray<FStep> Steps;

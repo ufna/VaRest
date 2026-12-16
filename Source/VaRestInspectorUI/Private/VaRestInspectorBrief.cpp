@@ -43,6 +43,12 @@ FString FVaRestInspectorBrief::RouteShape(FStringView Template)
 	return Result;
 }
 
+const TCHAR* FVaRestInspectorBrief::Protocol(const FVaRestInspectorRecordView& Row)
+{
+	return Row.Kind != EVaRestInspectorRecordKind::Socket ? TEXT("HTTP") : Row.SocketProtocol == TEXT("WebRTC") ? TEXT("WebRTC")
+		: Row.SocketProtocol == TEXT("SocketIO") || Row.SocketProtocol == TEXT("sio") ? TEXT("Socket.IO") : TEXT("WebSocket");
+}
+
 TSharedPtr<const FVaRestInspectorBrief> FVaRestInspectorBrief::Capture(const FVaRestInspectorRecordView& Row)
 {
 	using namespace VaRestInspectorBriefPrivate;
@@ -50,11 +56,9 @@ TSharedPtr<const FVaRestInspectorBrief> FVaRestInspectorBrief::Capture(const FVa
 	if (Row.Kind == EVaRestInspectorRecordKind::Marker) return {};
 	auto Out = MakeShared<FVaRestInspectorBrief>();
 	const bool Socket = Row.Kind == EVaRestInspectorRecordKind::Socket;
-	const TCHAR* Protocol = !Socket ? TEXT("HTTP") : Row.SocketProtocol == TEXT("WebRTC") ? TEXT("WebRTC")
-		: Row.SocketProtocol == TEXT("SocketIO") || Row.SocketProtocol == TEXT("sio") ? TEXT("Socket.IO") : TEXT("WebSocket");
 	auto& Data = Out->Data;
 	Out->TotalMs = Row.Total.bKnown ? Milliseconds(Row.Total.Seconds) : -1;
-	Data.Set(TEXT("protocol"), Protocol).Set(TEXT("terminal"), Row.bTerminalKnown)
+	Data.Set(TEXT("protocol"), Protocol(Row)).Set(TEXT("terminal"), Row.bTerminalKnown)
 		.Set(TEXT("partial"), Row.bPartial || Row.bMetadataOmitted || Row.bWireBytesUnknown || Row.bCountersSaturated)
 		.Set(TEXT("sentBytes"), Row.WireBytesUp).Set(TEXT("receivedBytes"), Row.WireBytesDown);
 	if (Out->TotalMs >= 0) Data.Set(TEXT("durationMs"), Out->TotalMs);
@@ -118,7 +122,7 @@ bool FVaRestInspectorBrief::CanReplay() const
 	return WITH_DEV_AUTOMATION_TESTS && bComplete;
 }
 
-FString FVaRestInspectorBrief::Replay() const
+FString FVaRestInspectorBrief::Replay(int32 LastStatus, int32 LastLatencyMs) const
 {
 #if WITH_DEV_AUTOMATION_TESTS
 	check(IsInGameThread());
@@ -129,8 +133,14 @@ FString FVaRestInspectorBrief::Replay() const
 		auto Fake = MakeShared<FVaRestFakeTransport, ESPMode::ThreadSafe>(Clock);
 		Fake->bCompleteOnWorker = false;
 		FString Result = TEXT("Local HTTP statuses");
-		for (const FStep& Step : Steps)
+		for (int32 Index = 0; Index < Steps.Num(); ++Index)
 		{
+			FStep Step = Steps[Index];
+			if (Index == Steps.Num() - 1)
+			{
+				if (LastStatus >= 100 && LastStatus <= 599) Step.Status = LastStatus;
+				if (LastLatencyMs >= 0 && LastLatencyMs <= 60000) Step.WallMs = LastLatencyMs;
+			}
 			Clock->Advance(FMath::Max(Step.GapMs, 0) / 1000.);
 			auto Response = FVaRestFakeResponse::Json(Step.Status, UTF8TEXT("{}"));
 			Response.Delay = FMath::Max(Step.WallMs, 0) / 1000.;

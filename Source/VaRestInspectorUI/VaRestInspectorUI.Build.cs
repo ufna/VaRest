@@ -9,6 +9,6 @@ public class VaRestInspectorUI : ModuleRules
 		PublicDependencyModuleNames.AddRange(new[] { "Core", "VaRestInspector" });
 		PrivateDependencyModuleNames.AddRange(new[] { "CoreUObject", "Engine", "VaRestJson", "VaRestHttp", "Slate", "SlateCore", "InputCore", "ApplicationCore", "DesktopPlatform" });
 		if (Target.bBuildEditor)
-			PrivateDependencyModuleNames.AddRange(new[] { "UnrealEd", "WorkspaceMenuStructure", "ToolMenus", "Settings" });
+			PrivateDependencyModuleNames.AddRange(new[] { "Projects", "UnrealEd", "WorkspaceMenuStructure", "ToolMenus", "Settings" });
 	}
 }

@@ -4,6 +4,8 @@
 #include "Misc/MessageDialog.h"
 #include "VaRestInspectorViewModel.h"
 #include "VaRestInspectorBrief.h"
+#include "VaRestInspectorMcp.h"
+#include "VaRestSimulation.h"
 #include "VaRestInspectorUserSettings.h"
 #include "VaRestInspectorSettings.h"
 #include "SVaRestInspectorWaterfall.h"
@@ -201,6 +203,12 @@ namespace
 					SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[SNew(SButton).Text_Lambda([Weak] { const auto Panel = Weak.Pin(); return FText::FromString(Panel && Panel->Model->IsCapturing() ? TEXT("Pause") : TEXT("Record")); })
 						.OnClicked_Lambda([Weak] { if (auto Panel = Weak.Pin()) { IVaRestInspector::Get().SetCapture(!Panel->Model->IsCapturing()); Panel->Model->Invalidate(); } return FReply::Handled(); })]
+#if WITH_EDITOR
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)
+					[SNew(SComboButton).OnGetMenuContent(this, &SVaRestInspector::NetworkMenu)
+						.ToolTipText(FText::FromString(TEXT("Simulate network faults in this editor until PIE ends.")))
+						.ButtonContent()[SNew(STextBlock).Text_Lambda([] { return FText::FromString(VaRest::Simulation::Label(VaRest::Simulation::Get())); })]]
+#endif
 					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[SNew(SButton).Text(FText::FromString(TEXT("Clear"))).OnClicked_Lambda([Weak]
 						{ if (auto Panel = Weak.Pin()) { IVaRestInspector::Get().Clear(); Panel->Baseline.Reset(); Panel->Model->Select(nullptr); Panel->Model->Invalidate(); Panel->UpdateDetails(); } return FReply::Handled(); })]
 					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[SNew(SCheckBox).IsChecked_Lambda([Weak] { const auto Panel = Weak.Pin(); return Panel && Panel->Preferences->bPreserve ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
@@ -294,6 +302,12 @@ namespace
 									.IsEnabled_Lambda([this] { return Baseline || Model->Details().Brief; })
 									.ToolTipText(FText::FromString(TEXT("Keep a snapshot, then select another row to compare.")))
 									.OnClicked_Lambda([this] { if (Baseline) Baseline.Reset(); else Baseline = Model->Details().Brief; UpdateDetails(); return FReply::Handled(); })]
+#if WITH_EDITOR
+								+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Text(FText::FromString(TEXT("Copy MCP config")))
+									.IsEnabled_Lambda([] { return GetDefault<UVaRestInspectorSettings>()->bEnableLocalMcp; })
+									.ToolTipText(FText::FromString(TEXT("Enable local MCP under Project Settings > VaRest Inspector. Paste the config into your agent.")))
+									.OnClicked_Lambda([] { FVaRestInspectorMcp::CopyConfig(); return FReply::Handled(); })]
+#endif
 								+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Text(FText::FromString(TEXT("Replay locally")))
 									.IsEnabled_Lambda([this] { const auto& B = Model->Details().Brief; return B && B->CanReplay(); })
 									.ToolTipText(FText::FromString(TEXT("Play a complete HTTP status sequence through the fake transport. No game code, payloads or network.")))
@@ -544,6 +558,21 @@ namespace
 			Preferences->SortColumn = static_cast<int32>(EVaRestInspectorColumn::Time); Preferences->bAscending = true; Preferences->Save();
 			Model->Sort(EVaRestInspectorColumn::Time, true); List->RequestListRefresh(); Follow();
 		}
+#if WITH_EDITOR
+		TSharedRef<SWidget> NetworkMenu()
+		{
+			FMenuBuilder Menu(true, nullptr);
+			using E = EVaRestSimulation;
+			for (E Mode : {E::Normal, E::Slow, E::Loss, E::Busy, E::Offline})
+			{
+				Menu.AddMenuEntry(FText::FromString(Mode == E::Normal ? TEXT("Normal network") : VaRest::Simulation::Label(Mode)),
+					FText(), FSlateIcon(), FUIAction(FExecuteAction::CreateLambda([Mode] { VaRest::Simulation::Set(Mode); }),
+						FCanExecuteAction(), FIsActionChecked::CreateLambda([Mode] { return VaRest::Simulation::Get() == Mode; })),
+					NAME_None, EUserInterfaceActionType::RadioButton);
+			}
+			return Menu.MakeWidget();
+		}
+#endif
 		TSharedRef<SWidget> LayoutMenu()
 		{
 			FMenuBuilder Menu(true, nullptr);
@@ -704,6 +733,8 @@ public:
 	{
 		Preferences = MakeShared<FVaRestInspectorUserSettings>(); Preferences->Load();
 #if WITH_EDITOR
+		if (GIsEditor && !IsRunningCommandlet()) Mcp.Start();
+		if (GIsEditor) EndPIE = FEditorDelegates::EndPIE.AddLambda([](bool) { VaRest::Simulation::Set(EVaRestSimulation::Normal); });
 		if (GIsEditor) PrePIE = FEditorDelegates::PreBeginPIE.AddRaw(this, &FVaRestInspectorUIModule::OnPrePIE);
 #endif
 		OpenCommand = IConsoleManager::Get().RegisterConsoleCommand(TEXT("VaRest.Inspector.Open"), TEXT("Open VaRest Network Inspector"), FConsoleCommandDelegate::CreateRaw(this, &FVaRestInspectorUIModule::OpenFromConsole), ECVF_Default);
@@ -711,11 +742,16 @@ public:
 	}
 	void ShutdownModule() override
 	{
+#if WITH_EDITOR
+		Mcp.Stop();
+#endif
 		if (Preferences) Preferences->Save(true);
 		FVaRestInspectorBodyViewModel::ShutdownAll();
 		FCoreDelegates::GetOnPostEngineInit().Remove(PostInit);
 		if (OpenCommand) IConsoleManager::Get().UnregisterConsoleObject(OpenCommand);
 #if WITH_EDITOR
+		FEditorDelegates::EndPIE.Remove(EndPIE);
+		VaRest::Simulation::Set(EVaRestSimulation::Normal);
 		FEditorDelegates::PreBeginPIE.Remove(PrePIE);
 		UToolMenus::UnRegisterStartupCallback(MenuStartup); UToolMenus::UnregisterOwner(this);
 #endif
@@ -767,7 +803,10 @@ private:
 #endif
 	IConsoleObject* OpenCommand = nullptr;
 	TSharedPtr<FVaRestInspectorUserSettings> Preferences;
-	FDelegateHandle PostInit, MenuStartup, PrePIE;
+#if WITH_EDITOR
+	FVaRestInspectorMcp Mcp;
+#endif
+	FDelegateHandle PostInit, MenuStartup, PrePIE, EndPIE;
 	TArray<TWeakPtr<FVaRestInspectorViewModel>> Models;
 	TWeakPtr<SWindow> GameWindow;
 	bool bRegistered = false;
