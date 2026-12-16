@@ -208,6 +208,8 @@ FVaRestRequestHandle GetPlayerProfile(
 
 ## 6. Verse и UE6
 
+После этого обзора мы [проверили интеграцию на ue6-main](verse-next.ru.md). C++ передаёт данные из VaRest в Verse. Прямое объявление `<native>` в стороннем модуле отклонено компилятором с V3593.
+
 **Ветка есть.** У Epic [20 ноября 2026 года изменился официальный план](https://www.unrealengine.com/news/an-update-on-blueprints-and-the-path-to-ue6). Уже в UE6 Early Access не планируют включать Blueprints и Actor Gameplay Framework. Игровая модель переходит на Verse и Scene Graph. Июньское обещание временного сосуществования устарело. [В июньской дорожной карте](https://www.unrealengine.com/news/the-road-to-ue-6) ориентир для Early Access — конец 2027 года. Срок остаётся прогнозом.
 
 Я проверил удалённые ветки Epic и исходники [`ue6-main`](https://github.com/EpicGames/UnrealEngine/tree/ue6-main) на коммите [`8c550612d0b4`](https://github.com/EpicGames/UnrealEngine/blob/8c550612d0b46732436a612bab768486ff220838/README.md#branches) от 11 декабря. [Build.version](https://github.com/EpicGames/UnrealEngine/blob/8c550612d0b46732436a612bab768486ff220838/Engine/Build/Build.version) указывает 6.0.0. Это ветка активной разработки. Epic предупреждает, что она может не собираться. `release` в момент проверки указывала на `3eff67728f3a`, UE 5.9.0. Ссылки на код Epic открываются с доступом к её репозиторию Unreal Engine.

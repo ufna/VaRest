@@ -8,7 +8,7 @@
 
 **AI-friendly C++ networking for Unreal Engine.** Give a coding agent a service description, example payloads or an API specification. The agent writes ordinary game code and verifies it against a local service. The game has no AI runtime dependency.
 
-**2.0.0-dev is a breaking release.** Projects use C++ callbacks and typed data. The plugin has no Blueprint nodes or events, 1.x compatibility layer, schema importer or code generator. Any game-specific visual scripting bridge lives in the game. See the [Verse integration plan](docs/dev/verse-next.ru.md).
+**2.0.0-dev is a breaking release.** Projects use C++ callbacks and typed data. The plugin has no Blueprint nodes or events, 1.x compatibility layer, schema importer or code generator. Any game-specific visual scripting bridge lives in the game. See the [UE6 Verse experiment and its limits](docs/dev/verse-next.ru.md).
 
 ## Enable VaRest in Unreal Editor
 
