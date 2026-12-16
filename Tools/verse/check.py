@@ -80,7 +80,7 @@ def run(engine, live):
         result.check_returncode()
         required = ['VAREST_VERSE_RESULT PASS']
         if live:
-            required.append('VAREST_VERSE_LIVE PASS')
+            required.extend(['VAREST_VERSE_LIVE PASS', 'VAREST_VERSE_TICK PASS'])
         if any(result.stdout.splitlines().count(line) != 1 for line in required):
             raise SystemExit('Missing or repeated probe result')
 
