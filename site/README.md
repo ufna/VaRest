@@ -39,3 +39,11 @@ python3 -IB Tools/check_preview.py
 ```
 
 Extract the site zip at the branch root. The default packager without `--play` builds a homepage-only update. Preserve an existing `play/` when applying that update. Keep the Shipping game files on the website branch and the sources on the development branch. The separate native Fab archive contains a Config filter and the Inspector's optional MCP script under Content/Python. Check the [Fab file structure guidance](https://dev.epicgames.com/documentation/fab/asset-file-format-and-structure-requirements-in-fab) before submitting.
+
+## Browser updates
+
+Publish the contents of `Artifacts/VaRest2-site.zip` together. Copying raw HTML or scripts from this directory skips the release checks. GitHub Pages serves the files with a ten-minute cache lifetime. [The packager](../Tools/web_release.py) adds content hashes to local asset URLs and writes a matching release ID into the HTML and `version.json` in each of `/`, `/play/` and `/play/duo/`. A homepage-only change leaves both games alone. The standalone HTML has no update checks.
+
+[The browser](../Tools/web-release.js) checks the ID on load, on return to a tab, on reconnect and every five minutes while visible. A new release refreshes the current URL, keeping the room fragment and game mode. Signal Chase defers replacement while paired. Relay defers during requests, pending saves and active Unreal sessions. A failed check leaves the tab alone. Tabs opened before the first release check need a normal reload.
+
+Unreal checks `wasm-cache.json` and `wasm-manifest.json` separately. Keep the worker URL stable and ship the exact files from the same stage. To verify an upgrade, open a game before deployment, return after deployment and reopen it in the same browser profile with the cache enabled. Check the changed Wasm URL against the manifest and confirm that another launch reuses the downloaded game files. Leave IndexedDB and pending saves intact.

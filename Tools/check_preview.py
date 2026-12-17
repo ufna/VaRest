@@ -49,7 +49,25 @@ def check(name, base, web=True):
         return plugin
 
 
+def check_site():
+    with zipfile.ZipFile(OUT / 'VaRest2-site.zip') as archive:
+        pages = {'': 'app.js'}
+        if 'play/game.html' in archive.namelist():
+            pages.update({'play/': 'play.js', 'play/duo/': 'duo.js'})
+            game = archive.read('play/game.html')
+            for name in ('wasm-loader.js', 'wasm-play.js'):
+                token = sha256(archive.read('play/' + name)).hexdigest()[:20]
+                require(f'{name}?v={token}'.encode() in game, name)
+        for folder, script in pages.items():
+            html = archive.read(folder + 'index.html').decode()
+            release = json.loads(archive.read(folder + 'version.json'))['release']
+            require(len(release) == 20 and f'data-release="{release}"' in html, folder + 'version.json')
+            token = sha256(archive.read(folder + script)).hexdigest()[:20]
+            require(f'{script}?v={token}' in html, folder + script)
+
+
 def main():
+    check_site()
     plugin = check('plugin-source', 'VaRest/')
     relay = check('Relay-source', 'Relay/Plugins/VaRest/')
     require(plugin == relay, 'Relay must embed the exact same preview plugin')

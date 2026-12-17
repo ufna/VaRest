@@ -96,6 +96,7 @@ def main():
     if args.play:
         subprocess.run([sys.executable, "-IB", ROOT / "Tools/browser/package_play.py",
                         args.play, site], check=True)
+    subprocess.run([sys.executable, "-IB", ROOT / "Tools/web_release.py", site], check=True)
     (OUT / "VaRest2-site.html").write_text(offline_page(), encoding="utf-8")
 
 
