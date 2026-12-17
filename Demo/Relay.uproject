@@ -3,6 +3,8 @@
     "EngineAssociation": "5.9",
     "DisableEnginePluginsByDefault": true,
     "Plugins": [
+        {"Name": "Cascade", "Enabled": true, "Optional": true, "TargetAllowList": ["Editor"]},
+        {"Name": "ACLPlugin", "Enabled": true, "Optional": true, "TargetAllowList": ["Editor"]},
         {"Name": "VaRest", "Enabled": true},
         {"Name": "RelayLab", "Enabled": true}
     ]

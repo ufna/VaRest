@@ -1,4 +1,12 @@
-# VaRest 2 development validation
+# VaRest 2 validation
+
+## [VaRest 2.0.0](2.0.0.md) / 17 December 2026
+
+The source archives contain the same 544 plugin files, including the versioned integration guides. All 64 combinations of packaging options produced the expected module lists and platform settings. This checks package contents. It does not imply a native build of every combination.
+
+The runtime and editor sources are unchanged from [the dependency cleanup](https://github.com/ufna/VaRest/commit/78bdcb928f7567b7d8d76c21692a8e317f13a155). The 914-test result below is from that commit.
+
+On Linux, we compiled and linked the ten plugin and demo modules from the source bundle against the existing UE 5.9 editor libraries using the isolated build method below. The first run exposed missing renderer settings and compression assets. The final Relay project opts into Cascade and ACL for the editor only. We extracted the final ZIP, reused those binaries with identical C++ sources and ran `relay.py play --smoke` with the local service. All 12 experiments passed, including Live orders over SSE. The queue drained and the process exited successfully. The engine logged a LinuxDeviceProfileSelector warning. HTTP 422, 503 and 401 were intentional responses.
 
 ## Socket.IO dependency cleanup / 17 December 2026
 

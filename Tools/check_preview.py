@@ -23,7 +23,7 @@ def check(name, base, web=True):
         for f in files:
             parts = PurePosixPath(f).parts
             require(parts[0] == base.split('/')[0] and '..' not in parts and '\\' not in f, f)
-            require(not set(parts) & {'Binaries', 'Saved', 'Intermediate', '.git', '__pycache__', 'VaRestTests'}, f)
+            require(not set(parts) & {'Binaries', 'Saved', 'Intermediate', '.git', '__pycache__', 'VaRestTests', 'Tests', 'node_modules'}, f)
             require(not f.endswith(('.key', '.sdp', '.pyc', '.pdb')), f)
         plugin = {f[len(base):]: sha256(archive.read(f)).digest() for f in files if f.startswith(base) and not f.endswith('/')}
         desc = json.loads(archive.read(base + 'VaRest.uplugin'))
@@ -40,6 +40,11 @@ def check(name, base, web=True):
             require(expected <= present, os + ' ' + str(expected - present))
         for f in ['Resources/Icon128.png', 'Content/Python/varest_mcp.py', 'LICENSE', 'AI-Inspector.md', 'Replication.md']:
             require(f in plugin, f)
+        if web:
+            require('Web.md' in plugin, 'Browser guide')
+        for doc in ('README.md', 'Replication.md', 'Web.md') if web else ('README.md', 'Replication.md'):
+            text = archive.read(base + doc).decode()
+            require('../../Tools/' not in text and '/VaRest/tree/develop/' not in text and '/VaRest/blob/develop/' not in text, doc)
         if not web:
             require('Config/FilterPlugin.ini' in plugin, 'Fab layout')
         if base.startswith('Relay/'):
@@ -70,7 +75,7 @@ def main():
     check_site()
     plugin = check('plugin-source', 'VaRest/')
     relay = check('Relay-source', 'Relay/Plugins/VaRest/')
-    require(plugin == relay, 'Relay must embed the exact same preview plugin')
+    require(plugin == relay, 'Relay must embed the exact same plugin')
     check('Fab-native', 'VaRest/', web=False)
     files = [OUT / ('VaRest2-' + slug + '.zip') for slug in ['plugin-source', 'Relay-source', 'brand']]
     (OUT / 'SHA256SUMS').write_text(''.join(f'{sha256(f.read_bytes()).hexdigest()}  {f.name}\n' for f in files))

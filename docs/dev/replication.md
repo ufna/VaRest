@@ -1,6 +1,6 @@
 # Unreal replication over WebSocket and WebRTC
 
-Experimental on `develop` after preview.2. Both drivers carry Unreal packets. Actors, replicated properties, RPCs, connection challenges and reliable bunches use the game's Unreal networking code. Both ends need the same driver, project and compatible network versions. A regular UDP game server, a Socket.IO endpoint or a generic WebSocket echo server cannot join this session.
+**Experimental in VaRest 2.0.** Both drivers carry Unreal packets. Actors, replicated properties, RPCs, connection challenges and reliable bunches use the game's Unreal networking code. Both ends need the same driver, project and compatible network versions. A regular UDP game server, a Socket.IO endpoint or a generic WebSocket echo server cannot join this session.
 
 | Choose | Game traffic | Useful when |
 | --- | --- | --- |
@@ -11,7 +11,7 @@ Experimental on `develop` after preview.2. Both drivers carry Unreal packets. Ac
 
 ## Start a session
 
-Use the full source plugin from `develop` or include `--netdriver` when assembling a source bundle. Include `--browser` for Wasm. Enabling the plugin alone leaves your project's existing driver in place.
+The GitHub plugin archive includes both drivers. For a custom source bundle, include `--netdriver` and add `--browser` for Wasm. Enabling the plugin alone leaves your project's existing driver in place.
 
 For a Development test, pass the **same** option to the server and each client.
 

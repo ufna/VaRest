@@ -83,19 +83,26 @@ def main():
     if "VaRestWebSocket" in modules:
         copy_websocket_sdk(output)
     shutil.copytree(ROOT / "Resources", output / "Resources")
+    # Packaged guides live outside the repository. Keep examples on the matching tag.
+    def guide(name):
+        text = (ROOT / "docs/dev" / name).read_text(encoding="utf-8")
+        tag = "v" + descriptor["VersionName"]
+        return (text.replace("../../Tools/", "https://github.com/ufna/VaRest/blob/develop/Tools/")
+                    .replace("https://github.com/ufna/VaRest/tree/develop/", f"https://github.com/ufna/VaRest/tree/{tag}/")
+                    .replace("https://github.com/ufna/VaRest/blob/develop/", f"https://github.com/ufna/VaRest/blob/{tag}/"))
+
     if args.browser:
-        web = (ROOT / "docs/dev/realtime.md").read_text(encoding="utf-8").split("## Wasm in UE 5.9", 1)[1]
-        web = web.replace("../../Tools/browser/README.md", "https://github.com/ufna/VaRest/tree/develop/Tools/browser")
+        web = guide("realtime.md").split("## Wasm in UE 5.9", 1)[1]
         (output / "Web.md").write_text("# Wasm in UE 5.9" + web, encoding="utf-8")
     if args.netdriver:
-        shutil.copy2(ROOT / "docs/dev/replication.md", output / "Replication.md")
+        (output / "Replication.md").write_text(guide("replication.md"), encoding="utf-8")
     if args.inspector:
         scripts = output / "Content/Python"
         scripts.mkdir(parents=True)
         shutil.copy2(ROOT / "Content/Python/varest_mcp.py", scripts)
         shutil.copy2(ROOT / "docs/dev/ai-inspector.md", output / "AI-Inspector.md")
     shutil.copy2(ROOT / "LICENSE", output)
-    shutil.copy2(ROOT / "docs/dev/using-varest.md", output / "README.md")
+    (output / "README.md").write_text(guide("using-varest.md"), encoding="utf-8")
     (output / "VaRest.uplugin").write_text(json.dumps(descriptor, indent="\t") + "\n", encoding="utf-8")
     print(output, *sorted(modules))
 

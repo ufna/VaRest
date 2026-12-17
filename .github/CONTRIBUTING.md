@@ -1,6 +1,6 @@
 # Contributing to VaRest
 
-VaRest 2 development happens on `develop`. The current preview targets UE 5.9 C++. For the original VaRest 1.x Blueprint API on UE5, consult [Vengaunt’s fork](https://github.com/vengaunt/VaRest#engine-support).
+VaRest 2 development happens on `develop`. The 2.0 release targets UE 5.9 C++. For the original VaRest 1.x Blueprint API on UE5, consult [Vengaunt’s fork](https://github.com/vengaunt/VaRest#engine-support).
 
 ## Where to start
 

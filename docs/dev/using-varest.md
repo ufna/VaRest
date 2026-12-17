@@ -2,7 +2,7 @@
 
 ## Enable the plugin
 
-Place the extracted VaRest folder under the project’s Plugins folder. In **Edit → Plugins** enable **VaRest**. Accept the build and restart when prompted. This source preview requires the UE 5.9 C++ toolchain. A prepared plugin package needs no setup script.
+Place the extracted VaRest folder under the project’s Plugins folder. In **Edit → Plugins** enable **VaRest**. Accept the build and restart when prompted. This source release requires the UE 5.9 C++ toolchain. A prepared plugin package needs no setup script.
 
 Use **Edit → Project Settings → Plugins** to configure your installation. The full package has five pages.
 
@@ -118,7 +118,7 @@ Acquire the subsystem from your game instance. Call `Fetch` on the game thread, 
 
 ## Stream an HTTP response
 
-Use the current source checkout for these calls. Preview 2 predates this API. Use `Get<void>` or `Post<void>` when the game needs data while the response is still open. Keep the returned handle and cancel it when the screen closes.
+Use `Get<void>` or `Post<void>` when the game needs data while the response is still open. Keep the returned handle and cancel it when the screen closes.
 
 The [Live orders example](https://github.com/ufna/VaRest/blob/develop/Demo/Plugins/RelayLab/Source/RelayLab/Private/RelayGameMode.cpp) runs against the local Relay server. The first message updates the HUD while the next two are still on the way.
 

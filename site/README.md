@@ -6,7 +6,7 @@ The homepage presents the Unreal networking workflow. The [WebRelay playground](
 
 ## Release packaging
 
-Run `python3 -I Tools/package_site.py` from the repository root before distributing the preview. The static site zip, standalone HTML, two source archives and brand kit are separate files under Artifacts. Extract only the site archive at the web root. The three release links point to [GitHub Releases](https://github.com/ufna/VaRest/releases). Attach VaRest2-plugin-source.zip and VaRest2-Relay-source.zip to the corresponding 2.x release. The packaging command performs no upload.
+Run `python3 -I Tools/package_site.py` from the repository root before publishing a release. The static site zip, standalone HTML, two source archives and brand kit are separate files under Artifacts. Extract only the site archive at the web root. The three release links point to [GitHub Releases](https://github.com/ufna/VaRest/releases). Attach VaRest2-plugin-source.zip and VaRest2-Relay-source.zip to the corresponding 2.x release. The packaging command performs no upload.
 
 A player or developer installing the full plugin can skip release packaging. Extract the VaRest directory into the project's Plugins directory and follow the editor steps on the site. The Python server belongs to the optional sample.
 
@@ -14,7 +14,7 @@ To prepare a custom module set for distribution, use Tools/package_source.py wit
 
 ## Artwork
 
-Brand and platform glyphs for Unreal Engine, GitHub, Windows, Apple, Linux and Android use [Simple Icons](https://simpleicons.org/) paths from VaCuus (CC0). PlayStation, Xbox and Nintendo Switch glyphs come from [Simple Icons 11.15.0](https://www.npmjs.com/package/simple-icons/v/11.15.0). Trademarks belong to their owners. The Verse mark is drawn inline as a simple angular V, alongside the Unreal Engine glyph. The phone, globe and interface symbols are drawn inline. The gold symbol is in docs/brand. fonts/type.css contains self-hosted Latin font subsets and their notices are in fonts/. Keep the hero history tied to VaRest since 2014. The UE6 and Verse lockup describes the design target. Keep the UE 5.9 preview and the experimental status linked from the hero visible. Use the same 1280 × 640 capture for preview.png and docs/release/varest2.png. Platform status and test boundaries are in docs/release/validation.md.
+Brand and platform glyphs for Unreal Engine, GitHub, Windows, Apple, Linux and Android use [Simple Icons](https://simpleicons.org/) paths from VaCuus (CC0). PlayStation, Xbox and Nintendo Switch glyphs come from [Simple Icons 11.15.0](https://www.npmjs.com/package/simple-icons/v/11.15.0). Trademarks belong to their owners. The Verse mark is drawn inline as a simple angular V, alongside the Unreal Engine glyph. The phone, globe and interface symbols are drawn inline. The gold symbol is in docs/brand. fonts/type.css contains self-hosted Latin font subsets and their notices are in fonts/. Keep the hero history tied to VaRest since 2014. The UE6 and Verse lockup describes the design target. Show the UE 5.9 release version and keep the Verse status linked from the hero. Use the same 1280 × 640 capture for preview.png and docs/release/varest2.png. Platform status and test boundaries are in docs/release/validation.md.
 
 ## Production
 
