@@ -12,6 +12,8 @@
   const invite = location.href;
   el('new').href = invite;
   if(unreal) {
+    el('source').href='https://github.com/ufna/VaRest/tree/develop/Tools/browser/WebRelay/Source/WebRelay';
+    el('source').firstChild.textContent='C++ source ';
     // Background tabs can suspend the render loop while the engine is starting.
     el('new').lastChild.textContent='Open second window';
     el('new').addEventListener('click', event=>{
@@ -22,7 +24,7 @@
   }
   el(unreal?'unreal':'quick').setAttribute('aria-current','page');
   show('explain',unreal ?
-    'Each tab loads Unreal Engine 5.9 for WebGPU. The first player runs a listen server. A VaRest NetDriver carries a replicated actor and movement RPCs. The browser draws the arena. Switching transports restarts both engines in the same room.' :
+    'Unreal Engine 5.9 renders the arena and scoreboard with Slate and WebGPU. The second player sends movement targets through a VaRest NetDriver. The listen server moves both ships, awards points and replicates the result. Switching transports restarts both engines and keeps the score.' :
     'Quick play runs the VaRest browser adapter directly. Each update packs two coordinates, the score and two clocks into 16 bytes. Choose Unreal 5.9 to start a new room with engine replication.');
   el('copy').onclick = async () => {
     try {
@@ -43,7 +45,7 @@
   el('leave').onclick=newRoom;
 
   let socket=0, peer=0, engine, direct=false, lastSend=0, lastReceive=0, started=0;
-  let bootTimeout;
+  let bootTimeout, resizeEngine, arena, lastProgress=0;
   let received=0, sent=0, sampled=0, ack=0, echo=0, inTotal=0, outTotal=0;
   const historyMs=[];
   function plot() {
@@ -63,9 +65,9 @@
     show(id,speed<1000?Math.round(speed):(speed/1000).toFixed(1));
     show(id+'u',speed<1000?'B/s':'kB/s');
   }
-  function play(position,board,stamp,reply) {
+  function updateLink(stamp,reply) {
     const now=performance.now();
-    if(!stamp || stamp<=echo || position>=1<<30 || position<0) return;
+    if(!stamp || stamp<=echo) return false;
     if(!lastReceive) {
       el('retry').hidden=true;
       document.body.classList.add('active');
@@ -75,7 +77,6 @@
     }
     lastReceive=now;
     echo=stamp;
-    arena.receive(position,board);
     if(reply>ack && reply<=now) {
       ack=reply;
       const ms=Math.round(now-reply);
@@ -84,22 +85,30 @@
       if(historyMs.length>39) historyMs.shift();
       plot();
     }
+    return true;
   }
 
   // This bridge is private to the current same-origin engine instance. Late calls
   // from the previous world cannot reach a new session after a transport switch.
   const room={
     paired:false, host:true, rtc:false, epoch:0, inbox:[],
-    ready(){
+    savedRound:0,
+    ready(renderer){
+      if(renderer!=='slate') {
+        // A service worker from an earlier release may still have the old game.
+        queueMicrotask(()=>stop('Reload to update the Unreal build.'));
+        return false;
+      }
       // ADuoFlight::Activate calls this from the Shipping build after Unreal
-      // has a game world and local controller. A loaded iframe is insufficient.
+      // has painted its own viewport. Wait for the engine loader to uncover it.
+      if(engine.contentDocument?.getElementById('cover')?.getClientRects().length) return false;
       if(!room.booted) {
         room.booted=true;
         clearTimeout(bootTimeout);
         el('boot').hidden=true;
-        show('runtime','Build running');
+        show('runtime','Slate / WebGPU');
         el('build').hidden=false;
-        if(!room.paired) show('note','Unreal is running locally. Invite a player to start replication. Keep both windows visible.');
+        if(!room.paired) show('note','Unreal draws this arena in Slate. Invite a player to start replication. Keep both windows visible.');
       }
       if(!room.paired) return false;
       if(!room.loaded) {
@@ -116,30 +125,61 @@
       bytes.set(data,4);
       return web.send(socket,bytes);
     },
-    frame(pos,board,reply,rx,tx,stamp) {
+    frame(checkpoint,reply,rx,tx,stamp,first,second) {
       received+=Math.max(0,rx-inTotal); sent+=Math.max(0,tx-outTotal);
       inTotal=rx; outTotal=tx;
-      play(pos,board,stamp,reply);
-      return [arena.packed(),arena.board,Math.floor(performance.now())];
+      if(updateLink(stamp,reply) && room.savedRound!==checkpoint) {
+        room.savedRound=checkpoint;
+        // The visible scoreboard is drawn by Slate. Mirror it for screen readers.
+        el('score').textContent='Gold '+first+', cyan '+second;
+      }
+      return Math.floor(performance.now());
     }
   };
   window.duoFlight=child=>engine && engine.contentWindow===child ? room : null;
+  function loadingProgress() {
+    // Mirror the engine loader, including the first-tap gate on iOS. Its
+    // download counter reports unpacked bytes, unlike the site's transfer size.
+    const doc=engine.contentDocument;
+    const label=doc?.getElementById('progress-text')?.textContent;
+    const percent=doc?.getElementById('progressbar')?.getAttribute('aria-valuenow');
+    if(doc?.getElementById('error')?.getClientRects().length) {
+      stop(doc.getElementById('error-title').textContent+' Try Quick play.');
+      return;
+    }
+    if(label) show('phase',/\bMB\b/.test(label)?'Loading game files…':label);
+    if(percent) el('progress').value=Number(percent);
+  }
   function startEngine() {
     if(engine) return;
+    message('');
+    show('phase','Loading the Unreal game…');
+    el('progress').removeAttribute('value');
     el('boot').hidden=false;
     bootTimeout=setTimeout(()=>stop('Unreal could not start. Reload or choose Quick play.'),90000);
     engine=document.createElement('iframe');
-    engine.title='Unreal Engine replication';
-    engine.tabIndex=-1;
+    engine.title='Signal Chase in Unreal Engine 5.9. Click, drag or use the arrow keys to steer.';
+    const field=el('field');
+    // Keep the Wasm render targets stable even if the outer layout changes size.
+    const narrow=field.clientWidth<540;
+    engine.width=narrow?1024:1600;
+    engine.height=narrow?768:1000;
+    function fit() {
+      if(engine) engine.style.transform='scale('+field.clientWidth/engine.width+','+field.clientHeight/engine.height+')';
+    }
+    fit();
+    resizeEngine=new ResizeObserver(fit);
+    resizeEngine.observe(field);
     engine.allow='cross-origin-isolated; fullscreen; autoplay';
     engine.src='../game.html';
-    document.body.append(engine);
+    field.prepend(engine);
   }
   function reset(keepEngine=false) {
     if(peer) web.close(peer);
     peer=0; direct=false;
     if(!keepEngine) {
       clearTimeout(bootTimeout);
+      resizeEngine?.disconnect();
       engine?.remove(); engine=null;
       room.booted=false;
       el('build').hidden=el('boot').hidden=true;
@@ -152,7 +192,11 @@
     document.body.classList.remove('active');
     for(const id of ['tx','rx','ping']) show(id,'—');
     show('txu','B/s'); show('rxu','B/s');
-    arena.reset(room.host,room.paired);
+    if(!room.paired && unreal) {
+      room.savedRound=0;
+      show('score','Gold 0, cyan 0');
+    }
+    arena?.reset(room.host,room.paired);
     el('accept').hidden=true;
   }
   function stop(reason) {
@@ -171,9 +215,9 @@
     started=0;
     for(const id of ['tx','rx','ping']) show(id,'—');
     historyMs.length=0; plot();
-    arena.reset(room.host,true);
+    arena?.reset(room.host,true);
     show('live','No signal');
-    if(room.booted) show('runtime','Build running');
+    if(room.booted) show('runtime','Slate / WebGPU');
     document.body.classList.remove('active');
     lastReceive=0;
     message(room.rtc?'No direct route. Try WebSocket.':'No updates from peer. Reconnect to try again.');
@@ -218,9 +262,10 @@
     el('retry').hidden=true;
     el('ws').disabled=el('rtc').disabled=true;
     show('seats',paired ? '2 / 2 players' : '1 / 2 players');
-    show('note', (unreal?(host?'UE listen server. ':'UE client. '):'') +
-      (rtc?'Game packets travel directly between players over a WebRTC DataChannel.':
-        'Both players send game packets through the WebSocket server.'));
+    show('note',unreal ?
+      (host?'Your Unreal server replicates both ships and the score over WebSocket.':
+        'Your Unreal client sends movement targets to the host over WebSocket.') :
+      'Both players send game packets through the WebSocket server.');
     if(unreal && !paired) show('note','Keep this window visible as Unreal loads. The first download is about 41 MB with WebGPU.');
     show('live',paired?'Linking':'Waiting');
     if(!paired) {
@@ -244,7 +289,9 @@
   function begin() {
     started=performance.now();
     if(unreal) {
-      if(room.rtc) show('note', (room.host?'UE listen server. ':'UE client. ')+'WebRTC carries game packets directly between players.');
+      if(room.rtc) show('note',room.host ?
+        'Your Unreal server replicates ships and scores directly over WebRTC.' :
+        'Your Unreal client sends movement targets directly to the host over WebRTC.');
       startEngine();
     } else if(room.rtc) {
       message('Waiting for a direct connection…');
@@ -259,7 +306,9 @@
     if(data.length!==16) return;
     const view=new DataView(data.buffer,data.byteOffset,data.byteLength);
     received+=16;
-    play(view.getUint32(0),view.getUint32(4),view.getUint32(8),view.getUint32(12));
+    const position=view.getUint32(0);
+    if(position<1<<30 && updateLink(view.getUint32(8),view.getUint32(12)))
+      arena.receive(position,view.getUint32(4));
   }
   function onRoom(event) {
     if(event.type==='open') {
@@ -292,6 +341,10 @@
     if(!socket) return;
     let e;
     while(socket && (e=web.poll(socket))) onRoom(e);
+    if(engine && !room.booted && performance.now()-lastProgress>200) {
+      lastProgress=performance.now();
+      loadingProgress();
+    }
     if(!socket || !room.paired) return;
     const now=performance.now();
     if(el('ws').disabled && now-sampled>=510) el('ws').disabled=el('rtc').disabled=false;
@@ -319,6 +372,10 @@
 
   async function connect() {
     if(unreal) {
+      const score=document.createElement('output');
+      score.id='score';
+      score.textContent='Gold 0, cyan 0';
+      el('field').append(score);
       const adapter=await navigator.gpu?.requestAdapter().catch(()=>null);
       if(!adapter || !['bc','astc'].some(format=>adapter.features.has('texture-compression-'+format))) {
         stop('Unreal needs WebGPU with BC or ASTC textures. Choose Quick play.');
@@ -333,6 +390,9 @@
         return;
       }
       sessionStorage.removeItem('duo.reload');
+    } else {
+      el('field').prepend(el('quick-field').content);
+      arena=(await import('./arena.js?v=3')).default;
     }
     socket=web.connect('ws',endpoint);
     if(!socket) throw Error();

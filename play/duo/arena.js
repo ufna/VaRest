@@ -1,6 +1,6 @@
-// The same controls, scoreboard and renderer drive both network implementations.
+// Quick play only. The Unreal route never imports this module.
 'use strict';
-const arena = (() => {
+export default (() => {
   const canvas = document.querySelector('#field canvas'), c = canvas.getContext('2d');
   const sky = document.createElement('canvas'), bg = sky.getContext('2d');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;

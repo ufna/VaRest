@@ -12,10 +12,9 @@
 <meta property="og:image" content="https://varest.ufna.dev/duo.jpg">
 <link rel="icon" href="../../favicon.svg">
 <link rel="stylesheet" href="../../fonts/type.css">
-<link rel="stylesheet" href="duo.css?v=2">
+<link rel="stylesheet" href="duo.css?v=3">
 <script src="../varest-browser.js" defer></script>
-<script src="arena.js" defer></script>
-<script src="duo.js?v=2" defer></script>
+<script src="duo.js?v=3" defer></script>
 </head>
 <body>
 <svg width="0" height="0" class="defs" aria-hidden="true"><defs>
@@ -44,14 +43,17 @@
   <div class="layout">
     <section class="game">
       <div id="field">
+        <template id="quick-field">
         <canvas tabindex="0" aria-label="Signal Chase arena. Steer with the arrow keys, WASD, or by clicking or dragging."></canvas>
         <div class="hud"><div><span class="pip"></span><b id="p1">You</b><span id="s1">0</span></div>
         <div class="sky"><span id="round">Free flight</span></div>
         <div><span id="s2">0</span><b id="p2">Player 2</b><span class="pip"></span></div></div>
+        </template>
         <div id="boot" hidden>
           <svg aria-hidden="true"><use href="#ue-mark"/></svg>
           <strong>Unreal Engine 5.9</strong>
-          <span>Starting WebAssembly build…</span>
+          <span id="phase">Loading the Unreal game…</span>
+          <progress id="progress" max="100" aria-label="Unreal Engine loading"></progress>
         </div>
         <div id="toast" role="status" hidden></div>
       </div>
@@ -87,6 +89,6 @@
     <p>WebSocket sends each update through the room server. WebRTC uses the server to exchange connection details, then sends game data over a direct DataChannel. Players can see each other's network addresses. If your networks block direct connections, choose WebSocket.</p>
     <p>Ping measures a game update and its acknowledgement, including time spent waiting for the next update. Background tabs can slow down. Use two windows side by side for a fair comparison. Rates count game data and exclude signaling. Anyone with this link can take the free seat. Close both tabs to end the room.</p>
   </details>
-  <footer><a href="../">Relay playground</a><a href="https://github.com/ufna/VaRest/tree/develop/Tools/duo">Source <svg><use href="#exit"/></svg></a><a href="https://ufna.dev/" rel="author"><img src="../../ufna.svg" width="22" height="22" alt="">ufna.dev</a></footer>
+  <footer><a href="../">Relay playground</a><a id="source" href="https://github.com/ufna/VaRest/tree/develop/Tools/duo">Source <svg><use href="#exit"/></svg></a><a href="https://ufna.dev/" rel="author"><img src="../../ufna.svg" width="22" height="22" alt="">ufna.dev</a></footer>
 </main>
 </body></html>
