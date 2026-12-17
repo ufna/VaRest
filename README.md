@@ -13,6 +13,7 @@
   <a href="docs/dev/using-varest.md">Agent guide</a> &nbsp;|&nbsp;
   <a href="#debug-traffic-in-unreal">Inspector</a> &nbsp;|&nbsp;
   <a href="#unreal-engine-6-and-verse">UE6 &amp; Verse</a> &nbsp;|&nbsp;
+  <a href="https://github.com/ufna/VaRest/discussions">Discussions</a> &nbsp;|&nbsp;
   <a href="https://varest.ufna.dev/">Website</a> &nbsp;|&nbsp;
   <a href="https://github.com/ufna/VaRest/releases/tag/v2.0.0-preview.2"><strong>Download</strong></a>
 </p>
@@ -90,6 +91,12 @@ Keep HTTP requests, retries and cancellation in C++ and pass completed results t
 - **PlayStation, Xbox and Nintendo Switch** are available on request. Storage and real-time transports depend on the target SDK.
 
 See [platform coverage](https://varest.ufna.dev/#platforms) and [what we tested](docs/release/validation.md). The preview was exercised on Linux and in Chromium. Other native toolchains require separate qualification.
+
+## Community
+
+[Start here](https://github.com/ufna/VaRest/discussions/436) to meet the community. [Ask a question](https://github.com/ufna/VaRest/discussions/new?category=q-a), [suggest an idea](https://github.com/ufna/VaRest/discussions/new?category=ideas) or [show what you built](https://github.com/ufna/VaRest/discussions/new?category=show-and-tell).
+
+Found a reproducible problem? [Report a bug](https://github.com/ufna/VaRest/issues/new?template=bug.yml) with the Unreal version, platform and smallest failing example. Remove secrets and personal data from captures before sharing. See [Contributing](.github/CONTRIBUTING.md) for patches and documentation changes.
 
 ## Development
 

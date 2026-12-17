@@ -1,0 +1,40 @@
+name: VaRest 2 bug
+description: Report a reproducible problem with the plugin, Inspector or demo.
+labels: ["version: 2.x", "bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For setup help, [ask in Q&A](https://github.com/ufna/VaRest/discussions/new?category=q-a).
+        For VaRest 1.x Blueprints on UE5, see [the engine compatibility table](https://github.com/vengaunt/VaRest#engine-support).
+        This report will be public. Omit credentials, player data, private URLs and restricted SDK details.
+  - type: input
+    id: environment
+    attributes:
+      label: VaRest version, Unreal version and target
+      description: Include the tag or commit and whether you used PIE, a packaged build or the browser demo.
+      placeholder: "v2.0.0-preview.2, UE 5.9, Linux, PIE"
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: A small example or a sequence of actions in Relay works well.
+      placeholder: |
+        1. Open Relay and disconnect from the service.
+        2. Save a point and reconnect.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual behavior
+      description: Include the first error or status code and how often the problem occurs.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Sanitized evidence
+      description: A short Inspector trace, screenshot or stack excerpt can help. Check headers, query strings and bodies before posting.

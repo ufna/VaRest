@@ -1,0 +1,19 @@
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please use sample data. Remove tokens, cookies, personal data and private URLs from text and screenshots.
+        Once a reply solves the problem, mark it as the answer so other developers can find it.
+  - type: textarea
+    id: question
+    attributes:
+      label: What are you trying to do in Unreal?
+      description: Describe the connection, where you got stuck and what you have already tried.
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Setup
+      placeholder: "VaRest 2, UE 5.9, Windows, packaged game, WebSocket"

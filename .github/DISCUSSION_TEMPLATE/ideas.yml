@@ -1,0 +1,14 @@
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: scenario
+    attributes:
+      label: What would this let you do?
+      description: Give one example from a game, an editor session or a backend integration.
+    validations:
+      required: true
+  - type: textarea
+    id: workflow
+    attributes:
+      label: How would it work?
+      description: Describe the desired behavior and any constraints on the target platform. A small example with fictional data is welcome.

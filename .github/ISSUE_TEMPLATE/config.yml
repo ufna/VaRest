@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Ask a question
+    url: https://github.com/ufna/VaRest/discussions/new?category=q-a
+    about: Get help with an Unreal project, a request or a connection.
+  - name: Suggest a feature
+    url: https://github.com/ufna/VaRest/discussions/new?category=ideas
+    about: Describe the game or developer workflow you want VaRest to support.
+  - name: VaRest 1.x Blueprints for UE5
+    url: https://github.com/vengaunt/VaRest#engine-support
+    about: Find the branch for your Unreal version in Vengaunt’s fork.

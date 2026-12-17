@@ -1,0 +1,18 @@
+name: VaRest 2 documentation
+description: Flag a missing step, broken link or outdated example.
+labels: ["version: 2.x", "documentation"]
+body:
+  - type: input
+    id: page
+    attributes:
+      label: Page or example
+      description: Link the public page or give a file path and section.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What needs to change?
+      description: Tell us where you got stuck and what would make the example work.
+    validations:
+      required: true
