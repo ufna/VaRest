@@ -22,6 +22,10 @@ header {height:62px;padding:0 4vw;border-bottom:1px solid var(--line);gap:18px;b
 header a {color:var(--gold);font-size:19px;font-weight:900;gap:10px}
 header span {display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted);padding-left:18px;border-left:1px solid var(--line)}
 header svg {width:21px;height:21px;stroke:none}
+#edition {font-weight:inherit}
+.playing #brand {color:#f1f6ff;font-size:18px;font-weight:800}
+.playing #brand svg {width:30px;height:30px}
+.playing #brand::after {content:"WebGPU";font:var(--mono);color:var(--mint);margin-left:6px}
 #back {margin-left:auto;font-size:15px}
 #full {font-size:14px;padding:6px 12px;min-height:36px}
 #quick {width:min(980px,92%);margin:clamp(16px,5vh,64px) auto 0;padding-bottom:24px}
@@ -74,13 +78,14 @@ h2 {font-size:clamp(28px,3.8vw,40px);line-height:1.06;font-weight:850;letter-spa
 h3 {font-size:18px;letter-spacing:-.02em;margin-bottom:2px}
 .engine p,.note {font-size:14px}
 #launch {flex:none;font-size:15px}
+#launch svg {stroke:none}
 #launch span {font:var(--mono);color:var(--muted)}
 .note {border-top:1px solid var(--line);padding-top:15px;font-size:13px}
 #unreal {height:calc(100dvh - 62px);display:flex;flex-direction:column;background:#101b2d}
 #unreal:fullscreen {height:100dvh}
 #screen {flex:1;position:relative;overflow:hidden;display:grid;place-items:center}
 #boot {max-width:38em;padding:24px;text-align:center}
-iframe {position:absolute;left:50%;top:50%;width:1024px;height:640px;border:0;transform-origin:center}
+iframe {position:absolute;left:50%;top:50%;border:0;transform-origin:center}
 #touch {display:none;padding:18px 4% 28px;background:#070f1c;border-top:1px solid var(--line)}
 #touch p {font-size:15px;margin:8px 0 14px}
 #touch div {display:grid;grid-template-columns:1fr 1fr;gap:9px}
@@ -92,6 +97,7 @@ iframe {position:absolute;left:50%;top:50%;width:1024px;height:640px;border:0;tr
   #act:enabled:hover {background:#ffe771}
 }
 @media (max-width:820px) {
+  .playing #brand::after {display:none}
   .lab {grid-template-columns:100%;gap:12px}
   nav {display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
   nav button {flex-direction:column;justify-content:center;gap:5px;font-size:14px;padding:8px 0}
@@ -99,6 +105,10 @@ iframe {position:absolute;left:50%;top:50%;width:1024px;height:640px;border:0;tr
   .engine {margin-top:20px}
 }
 @media (max-width:660px) {
+  .playing header {gap:6px;padding:0 2vw}
+  .playing header a:first-child {font-size:0;gap:0}
+  .playing #brand {font-size:13px;gap:5px;border:0;padding:0}
+  .playing #brand svg {width:21px;height:21px}
   header {height:52px;gap:10px}
   header a {font-size:16px;gap:6px}
   header img {width:34px}
@@ -131,6 +141,9 @@ iframe {position:absolute;left:50%;top:50%;width:1024px;height:640px;border:0;tr
   .engine p {margin-top:4px}
 }
 @media (max-width:365px) {
+  .playing #brand {font-size:12px}
+  .playing header a:first-child img {width:28px}
+  .playing #full {font-size:11px}
   #quick {width:94%}
   section {padding:12px}
   #progress {max-width:63px}
