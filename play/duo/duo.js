@@ -43,6 +43,7 @@
   el('leave').onclick=newRoom;
 
   let socket=0, peer=0, engine, direct=false, lastSend=0, lastReceive=0, started=0;
+  let bootTimeout;
   let received=0, sent=0, sampled=0, ack=0, echo=0, inTotal=0, outTotal=0;
   const historyMs=[];
   function plot() {
@@ -68,6 +69,7 @@
     if(!lastReceive) {
       el('retry').hidden=true;
       document.body.classList.add('active');
+      if(unreal) show('runtime',room.host?'Listen server':'Game client');
       show('live','Connected');
       message('');
     }
@@ -89,6 +91,17 @@
   const room={
     paired:false, host:true, rtc:false, epoch:0, inbox:[],
     ready(){
+      // ADuoFlight::Activate calls this from the Shipping build after Unreal
+      // has a game world and local controller. A loaded iframe is insufficient.
+      if(!room.booted) {
+        room.booted=true;
+        clearTimeout(bootTimeout);
+        el('boot').hidden=true;
+        show('runtime','Build running');
+        el('build').hidden=false;
+        if(!room.paired) show('note','Unreal is running locally. Invite a player to start replication. Keep both windows visible.');
+      }
+      if(!room.paired) return false;
       if(!room.loaded) {
         message('Your engine is ready. Waiting for the other player…');
         room.loaded=web.sendText(socket,JSON.stringify({loaded:true,epoch:room.epoch}));
@@ -111,10 +124,26 @@
     }
   };
   window.duoFlight=child=>engine && engine.contentWindow===child ? room : null;
-  function reset() {
+  function startEngine() {
+    if(engine) return;
+    el('boot').hidden=false;
+    bootTimeout=setTimeout(()=>stop('Unreal could not start. Reload or choose Quick play.'),90000);
+    engine=document.createElement('iframe');
+    engine.title='Unreal Engine replication';
+    engine.tabIndex=-1;
+    engine.allow='cross-origin-isolated; fullscreen; autoplay';
+    engine.src='../game.html';
+    document.body.append(engine);
+  }
+  function reset(keepEngine=false) {
     if(peer) web.close(peer);
     peer=0; direct=false;
-    engine?.remove(); engine=null;
+    if(!keepEngine) {
+      clearTimeout(bootTimeout);
+      engine?.remove(); engine=null;
+      room.booted=false;
+      el('build').hidden=el('boot').hidden=true;
+    }
     room.inbox.length=0;
     room.loaded=room.started=false;
     lastReceive=lastSend=echo=ack=inTotal=outTotal=received=sent=0;
@@ -144,6 +173,7 @@
     historyMs.length=0; plot();
     arena.reset(room.host,true);
     show('live','No signal');
+    if(room.booted) show('runtime','Build running');
     document.body.classList.remove('active');
     lastReceive=0;
     message(room.rtc?'No direct route. Try WebSocket.':'No updates from peer. Reconnect to try again.');
@@ -173,8 +203,11 @@
   }
   el('accept').onclick=accept;
   function sync(state) {
+    // The waiting world has no NetDriver yet. Reuse it for the first
+    // connection, even if the second player joins partway through startup.
+    const keepEngine=unreal && !room.paired && state.paired && !state.rtc;
     Object.assign(room,state);
-    reset();
+    reset(keepEngine);
     const {host,paired,rtc}=room;
     el('invite').hidden=paired;
     el('match').hidden=!paired;
@@ -188,9 +221,10 @@
     show('note', (unreal?(host?'UE listen server. ':'UE client. '):'') +
       (rtc?'Game packets travel directly between players over a WebRTC DataChannel.':
         'Both players send game packets through the WebSocket server.'));
-    if(unreal && !paired) show('note','Keep both windows visible as Unreal loads. The first download is about 41 MB with WebGPU.');
+    if(unreal && !paired) show('note','Keep this window visible as Unreal loads. The first download is about 41 MB with WebGPU.');
     show('live',paired?'Linking':'Waiting');
     if(!paired) {
+      if(unreal) startEngine();
       message(unreal?'Open a second window or invite a friend':'Open a second tab or invite a friend to race');
       return;
     }
@@ -211,13 +245,7 @@
     started=performance.now();
     if(unreal) {
       if(room.rtc) show('note', (room.host?'UE listen server. ':'UE client. ')+'WebRTC carries game packets directly between players.');
-      message('Loading Unreal Engine 5.9…');
-      engine=document.createElement('iframe');
-      engine.title='Unreal Engine replication';
-      engine.tabIndex=-1;
-      engine.allow='cross-origin-isolated; fullscreen; autoplay';
-      engine.src='../game.html';
-      document.body.append(engine);
+      startEngine();
     } else if(room.rtc) {
       message('Waiting for a direct connection…');
       show('note','Game packets travel directly between players over a WebRTC DataChannel.');
