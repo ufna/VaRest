@@ -69,9 +69,9 @@ Use **Network** to inject latency, an offline period or a 503. In **AI**, compar
 
 [**Race a friend**](https://varest.ufna.dev/play/duo/) or open a second tab. Collect five sparks and switch between WebSocket and WebRTC mid-match. Watch the route, ping and traffic change as both players move.
 
-[![Two players racing for a spark with live VaRest network statistics](site/duo.jpg)](https://varest.ufna.dev/play/duo/)
+[![Two players racing for a spark with live VaRest network statistics](site/duo.jpg)](https://varest.ufna.dev/play/duo/?engine=ue)
 
-Quick play uses the browser adapter. [**Try Unreal replication**](https://varest.ufna.dev/play/duo/?engine=ue) with two WebGPU windows. One runs an Unreal 5.9 listen server, the other sends movement RPCs. The browser draws the arena in both modes. See the [game, room server and tests](Tools/duo/README.md).
+Quick play uses the browser adapter. [**Play the Unreal 5.9 build**](https://varest.ufna.dev/play/duo/?engine=ue) to see the arena drawn by Slate on WebGPU. The listen server simulates both ships in C++, awards points and replicates the match through VaRest. See the [game, room server and tests](Tools/duo/README.md).
 
 ## Play Relay
 

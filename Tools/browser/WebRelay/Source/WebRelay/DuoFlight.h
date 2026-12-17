@@ -35,12 +35,16 @@ public:
 	enum class EStartup { Relay, Waiting, Playing };
 	static EStartup Activate(UWorld* World);
 private:
-	// Position packs two 15-bit coordinates. The board contains both scores.
+	// The listen server owns both positions and the round. The guest sends only a destination.
+	UPROPERTY(Replicated)
+	int32 GuestLocation = 0;
+
+	// Host location, round, local timestamp, last guest timestamp.
 	UPROPERTY(Replicated)
 	FIntVector4 Snapshot = FIntVector4(0, 0, 0, 0);
 
 	UFUNCTION(Server, Unreliable)
-	void ServerFly(int32 Position, int32 Stamp, int32 Echo);
+	void ServerFly(int32 Target, int32 Stamp, int32 Echo);
 
-	int32 GuestPosition = 0, GuestStamp = 0, GuestEcho = 0;
+	int32 GuestTarget = 0, GuestStamp = 0, GuestEcho = 0;
 };

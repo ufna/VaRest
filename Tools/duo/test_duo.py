@@ -23,34 +23,77 @@ def connected(page, transport):
 
 
 def catch(page, x, y):
-    box = page.locator('#field canvas').bounding_box()
-    coords = dict(x=box['width']*x, y=box['height']*y)
     page.bring_to_front()
+    field = page.locator('#field').bounding_box()
+    px = field['x'] + field['width'] * x
+    py = field['y'] + field['height'] * y
     if page.evaluate('navigator.maxTouchPoints'):
-        page.locator('#field canvas').tap(position=coords)
+        page.touchscreen.tap(px,py)
     else:
-        page.locator('#field canvas').click(position=coords)
+        page.mouse.click(px,py,delay=70)
 
 
 def score(pages, left, right):
     for page in pages:
-        page.wait_for_function("""scores =>
-            ['s1','s2'].every((id,i)=>Number(document.getElementById(id).textContent)===scores[i])""",
-            arg=[left, right], timeout=15000)
+        page.wait_for_function("""scores => {
+          const output = document.getElementById('score');
+          if (output) return output.textContent === 'Gold '+scores[0]+', cyan '+scores[1];
+          return ['s1','s2'].every((id,i)=>Number(document.getElementById(id).textContent)===scores[i]);
+        }""",arg=[left,right],timeout=15000)
 
 
-def match(browser, url, ue, folder):
+def check_slate(page, ship=(92,137)):
+    # The only arena in Unreal mode must be the visible WebGPU surface.
+    frame = page.frames[1]
+    assert not page.locator('#field canvas, #field .hud').count()
+    canvas = frame.locator('canvas').first
+    canvas.wait_for(state='visible')
+    assert frame.evaluate("crossOriginIsolated && !!navigator.gpu")
+    assert page.locator('#field iframe').evaluate("f=>getComputedStyle(f).opacity==='1'")
+    # Check the composited ship and spark independently of the stats bridge.
+    # This canvas lives only inside the test and never paints into the game.
+    shot = page.locator('#field').screenshot(scale='css')
+    pixels = page.evaluate("""async ([bytes,ship])=>{
+      const image=await createImageBitmap(new Blob([new Uint8Array(bytes)],{type:'image/png'}));
+      const ctx=new OffscreenCanvas(400,250).getContext('2d',{willReadFrequently:true});
+      ctx.drawImage(image,0,0,400,250);
+      return [ship,[200,128]].map(([x,y])=>{
+        const rgba=ctx.getImageData(x-26,y-26,52,52).data;
+        let gold=0;
+        for(let i=0;i<rgba.length;i+=4) if(rgba[i]>205&&rgba[i+1]>125&&rgba[i+2]<130) gold++;
+        return gold;
+      });
+    }""",[list(shot),ship])
+    assert min(pixels)>10, ('Unreal missing gold ship or spark',pixels)
+
+
+def match(browser, url, ue, folder, guest_browser=None):
     name = 'unreal' if ue else 'quick'
     ctx = browser.new_context(viewport={'width': 1320, 'height': 850})
+    guest = guest_browser.new_context(viewport={'width':790,'height':840}) if guest_browser else ctx
     errors, frames = [], []
-    ctx.on('weberror', lambda event: errors.append(str(event.error)[:150]))
+    # Observe passively. Routing disables Chromium's HTTP cache during
+    # the two simultaneous engine restarts on each transport change.
+    def watch_request(request):
+        if request.url.split('?')[0].endswith('/arena.js'):
+            errors.append('Unexpected Quick play renderer request')
 
     def watch(page):
+        def console(msg):
+            if 'WEBGPU ERROR' in msg.text:
+                errors.append(msg.text[:240])
+            if msg.text.startswith('UE_RUN BOOT first_frame'):
+                print(msg.text[:80])
+        page.on('console',console)
         def wire(socket):
             socket.on('framesent', lambda data: frames.append(len(data)) if isinstance(data, bytes) else None)
         page.on('websocket', wire)
 
-    ctx.on('page', watch)
+    for context in {ctx,guest}:
+        if ue:
+            context.on('request',watch_request)
+        context.on('weberror', lambda event: errors.append(str(event.error)[:150]))
+        context.on('page', watch)
     a = ctx.new_page()
     if not ue:
         ctx.add_init_script("Object.defineProperty(navigator,'gpu',{value:undefined})")
@@ -59,18 +102,24 @@ def match(browser, url, ue, folder):
     if ue:
         a.locator('#boot').wait_for()
         assert a.locator('#build').is_hidden()
+        a.locator('#progress[value]').wait_for(state='attached',timeout=90000)
         a.screenshot(path=folder / 'unreal-start.png')
         a.locator('#build').wait_for(timeout=95000)
-        assert a.locator('#runtime').text_content() == 'Build running'
+        assert a.locator('#runtime').text_content() == 'Slate / WebGPU'
         assert a.locator('#build svg').evaluate('svg => svg.getBBox().width > 0')
         assert a.locator('#ping').inner_text() == '—' and not frames
         waiting_world = a.frames[1]
         a.screenshot(path=folder / 'unreal-waiting.png')
+        check_slate(a)
     else:
         assert len(a.frames) == 1 and a.locator('#build').is_hidden()
-    with ctx.expect_page() as popup:
-        a.locator('#new').click()
-    b = popup.value
+    if guest_browser:
+        b = guest.new_page()
+        b.goto(a.url)
+    else:
+        with ctx.expect_page() as popup:
+            a.locator('#new').click()
+        b = popup.value
     pair = [a,b]
     try:
         for p in pair:
@@ -80,6 +129,7 @@ def match(browser, url, ue, folder):
                 assert p.frames[1].evaluate("crossOriginIsolated && !!document.querySelector('canvas')")
         if ue:
             assert a.frames[1] == waiting_world
+            assert not errors, errors[:2]
             assert [p.locator('#runtime').text_content() for p in pair] == ['Listen server','Game client']
         assert frames and (max(frames)>20 if ue else set(frames)=={20})
         catch(a,.50,.51)
@@ -87,6 +137,8 @@ def match(browser, url, ue, folder):
         frames.clear()
         b.bring_to_front()
         b.locator('#rtc').click()
+        if guest_browser:
+            a.locator('#accept').click()
         for p in pair:
             connected(p, 'rtc')
         score(pair,1,0)
@@ -101,6 +153,11 @@ def match(browser, url, ue, folder):
         assert len(frames)==before
         a.bring_to_front()
         a.mouse.move(4,4)
+        if ue:
+            # Keep the homepage preview reproducible from a real match.
+            box = a.locator('.layout').bounding_box()
+            a.screenshot(path=folder / 'duo.jpg',quality=93,clip={
+                'x':round(box['x'])-30,'y':round(box['y'])-140,'width':1230,'height':696})
         a.screenshot(path=folder / (name+'-direct.png'))
         a.locator('#ws').click()
         for p in pair:
@@ -111,30 +168,45 @@ def match(browser, url, ue, folder):
         assert len(frames)>before
         for p in pair:
             print(name, 'ping, sent, received', p.locator('#ping,#tx,#rx').all_text_contents())
-        if not ue:
-            for i, (x,y) in enumerate([(.81,.69),(.45,.29),(.59,.77)]):
-                catch(a,x,y)
-                score(pair,3+i,2)
-            for p in pair:
-                p.wait_for_function("document.querySelector('#round').textContent==='First to 5'")
-            score(pair,0,0)
+        for i, (x,y) in enumerate([(.81,.69),(.45,.29),(.59,.77)]):
+            catch(a,x,y)
+            score(pair,3+i,2)
+        score(pair,0,0)
         b.close()
         a.wait_for_function("document.querySelector('#live').textContent==='Waiting'")
         assert a.locator('#ping').inner_text()=='—'
         if ue:
             a.locator('#build').wait_for(timeout=95000)
-            assert a.locator('#runtime').text_content() == 'Build running'
+            assert a.locator('#runtime').text_content() == 'Slate / WebGPU'
         else:
             assert len(a.frames)==1
         assert not errors, errors
     except Exception:
         for i,p in enumerate(pair):
             if not p.is_closed():
-                print(name,i,p.locator('#live,#toast,#note,#s1,#s2').all_text_contents(),errors)
+                print(name,i,p.locator('#live,#toast,#note,#s1,#s2,#score').all_text_contents(),errors)
                 p.screenshot(path=folder / (name+str(i)+'-failure.png'), timeout=5000)
         raise
     finally:
+        if guest_browser:
+            guest.close()
         ctx.close()
+
+
+def touch_slate(browser, url, folder):
+    page=browser.new_page(viewport={'width':390,'height':844},has_touch=True,is_mobile=True,device_scale_factor=2)
+    try:
+        page.goto(url+'?engine=ue')
+        page.locator('#build').wait_for(timeout=95000)
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        check_slate(page)
+        catch(page,.72,.36)
+        # Free flight has no peer or score to poll. Allow the ship to travel.
+        page.wait_for_timeout(1200)
+        check_slate(page,ship=(288,90))
+        page.screenshot(path=folder/'touch-unreal.png',full_page=True)
+    finally:
+        page.close()
 
 
 def phone(browser, url, folder):
@@ -165,19 +237,30 @@ if __name__ == '__main__':
     parser.add_argument('url', help='URL ending in /play/duo/')
     parser.add_argument('output', type=Path)
     parser.add_argument('--quick-only', action='store_true')
+    parser.add_argument('--swiftshader', action='store_true', help='Use Chromium software Vulkan for local GPU testing')
+    parser.add_argument('--separate', action='store_true', help='Open the Unreal invite in a second browser process')
     args=parser.parse_args()
     args.output.mkdir(parents=True,exist_ok=True)
     with sync_playwright() as pw:
         display = ['--ozone-platform=x11'] if sys.platform == 'linux' and os.environ.get('DISPLAY') else []
-        browser = pw.chromium.launch(executable_path=os.getenv('PROBE_CHROME'), headless=args.quick_only,
-            args=display + ['--enable-features=Vulkan','--use-angle=vulkan','--disable-dev-shm-usage',
-                  '--disable-background-timer-throttling','--disable-renderer-backgrounding',
-                  '--disable-backgrounding-occluded-windows'])
+        gpu = (['--use-angle=swiftshader','--use-vulkan=swiftshader','--enable-unsafe-webgpu',
+                '--enable-unsafe-swiftshader'] if args.swiftshader else ['--use-angle=vulkan'])
+        def launch():
+            return pw.chromium.launch(executable_path=os.getenv('PROBE_CHROME'), headless=args.quick_only,
+                args=display + gpu + ['--enable-features=Vulkan','--disable-dev-shm-usage',
+                      '--disable-background-timer-throttling','--disable-renderer-backgrounding',
+                      '--disable-backgrounding-occluded-windows'])
+        browser = launch()
+        guest = None
         try:
             match(browser,args.url,False,args.output)
             phone(browser,args.url,args.output)
             if not args.quick_only:
-                match(browser,args.url,True,args.output)
+                guest = launch() if args.separate else None
+                match(browser,args.url,True,args.output,guest)
+                touch_slate(browser,args.url,args.output)
             print('Signal Chase passed')
         finally:
+            if guest:
+                guest.close()
             browser.close()

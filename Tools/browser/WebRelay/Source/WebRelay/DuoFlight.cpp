@@ -1,5 +1,7 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
 #include "DuoFlight.h"
+#include "DuoArena.h"
+#include "Engine/GameInstance.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -72,18 +74,24 @@ TSharedPtr<VaRest::Net::IListener> UDuoRtcDriver::CreateListener(int32, const FS
 
 ADuoFlight::EStartup ADuoFlight::Activate(UWorld* World)
 {
+	auto* Instance = World->GetGameInstance();
+	auto* Game = Instance->GetSubsystem<UDuoArena>();
 	const int32 Mode = MAIN_THREAD_EM_ASM_INT({
 		try {
 			const room = parent !== window && parent.duoFlight && parent.duoFlight(window);
 			if (!room) return 0;
-			if (!room.ready()) return -1;
-			return (room.host ? 1 : 2) + (room.rtc ? 2 : 0);
+			const start = $0 && room.ready("slate");
+			// Bits 4..19 hold the round. Bit 20 marks a loaded game waiting for its peer.
+			return (room.host ? 1 : 2) | (room.rtc ? 4 : 0) | (start ? 8 : 0) |
+				(room.savedRound << 4) | (room.loaded && !start ? 1 << 20 : 0);
 		} catch { return 0; }
-	});
-	// Both browsers must be ready before starting Unreal's admission timeout.
-	if (Mode < 0) return EStartup::Waiting;
+	}, Game->bPainted ? 1 : 0);
 	if (!Mode) return EStartup::Relay;
-	const auto* Class = Mode > 2 ? UDuoRtcDriver::StaticClass() : UDuoSocketDriver::StaticClass();
+	Game->Mount(Instance->GetFirstLocalPlayerController(), (Mode & 1) != 0, (Mode >> 4) & 65535);
+	Game->WaitForPeer((Mode & (1 << 20)) != 0);
+	// Start admission once both instances have painted their first Slate frame.
+	if (!(Mode & 8)) return EStartup::Waiting;
+	const auto* Class = (Mode & 4) ? UDuoRtcDriver::StaticClass() : UDuoSocketDriver::StaticClass();
 	for (auto& Def : GEngine->NetDriverDefinitions)
 	{
 		if (Def.DefName == NAME_GameNetDriver)
@@ -113,12 +121,25 @@ void ADuoFlight::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifeti
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(ADuoFlight, Snapshot);
+	DOREPLIFETIME(ADuoFlight, GuestLocation);
 }
 
-void ADuoFlight::ServerFly_Implementation(int32 Position, int32 Stamp, int32 Echo)
+static int32 PackDuoPoint(FVector2f P)
 {
-	if (Position < 0 || Position >= (1 << 30) || Stamp < 0 || Echo < 0) return;
-	GuestPosition = Position;
+	return (FMath::RoundToInt(P.X * 32767) << 15) | FMath::RoundToInt(P.Y * 32767);
+}
+
+static FVector2f UnpackDuoPoint(int32 Packed)
+{
+	return FVector2f((Packed >> 15) & 32767, Packed & 32767) / 32767.f;
+}
+
+void ADuoFlight::ServerFly_Implementation(int32 Target, int32 Stamp, int32 Echo)
+{
+	if (Target < 0 || Target >= (1 << 30) || Stamp <= GuestStamp || Echo < 0) return;
+	const FVector2f Destination = UnpackDuoPoint(Target);
+	if (Destination.X < .089f || Destination.X > .911f || Destination.Y < .229f || Destination.Y > .841f) return;
+	GuestTarget = Target;
 	GuestStamp = Stamp;
 	GuestEcho = Echo;
 }
@@ -137,17 +158,34 @@ void ADuoFlight::Tick(float DeltaSeconds)
 		if (!GetOwner()) SetOwner(Conn->PlayerController);
 	}
 	if (!Conn || !GetOwner()) return;
-	int32 Local[3]{};
-	const int32 RemotePosition = HasAuthority() ? GuestPosition : Snapshot.X;
-	const int32 Echo = HasAuthority() ? GuestEcho : Snapshot.W;
-	MAIN_THREAD_EM_ASM({
-		const room = parent.duoFlight(window);
-		if (!room) return;
-		const input = room.frame($1, $2, $3, $4, $5, $6);
-		HEAP32.set(input, Number($0) >> 2);
-	}, Local, RemotePosition, Snapshot.Y, Echo, Conn->InTotalBytes, Conn->OutTotalBytes,
-		HasAuthority() ? GuestStamp : Snapshot.Z);
+	auto* Instance = GetWorld()->GetGameInstance();
+	auto* Game = Instance->GetSubsystem<UDuoArena>();
 	if (HasAuthority())
-		Snapshot = FIntVector4(Local[0], Local[1], Local[2], GuestStamp);
-	else ServerFly(Local[0], Local[2], Snapshot.Z);
+	{
+		Game->bLive = GuestStamp != 0;
+		if (Game->bLive) Game->Advance(DeltaSeconds, UnpackDuoPoint(GuestTarget));
+		GuestLocation = PackDuoPoint(Game->Ships[1]);
+	}
+	else
+	{
+		// Client travel can replace the controller while the game instance survives.
+		if (auto* PC = Instance->GetFirstLocalPlayerController()) Game->Mount(PC, false, Snapshot.Y);
+		Game->bLive = Snapshot.Z != 0;
+		if (Game->bLive)
+		{
+			Game->Ships[0] = UnpackDuoPoint(Snapshot.X);
+			if (GuestLocation) Game->Ships[1] = UnpackDuoPoint(GuestLocation);
+			Game->SetRound(Snapshot.Y);
+		}
+	}
+	// The page displays transport statistics and keeps an opaque round checkpoint
+	// across driver restarts. It supplies no movement, scoring or render input.
+	const int32 Stamp = MAIN_THREAD_EM_ASM_INT({
+		const room = parent.duoFlight(window);
+		return room ? room.frame($0, $1, $2, $3, $4, $5, $6) : 0;
+	}, Game->Round, HasAuthority() ? GuestEcho : Snapshot.W, Conn->InTotalBytes, Conn->OutTotalBytes,
+		HasAuthority() ? GuestStamp : Snapshot.Z, Game->Score(0), Game->Score(1));
+	if (HasAuthority())
+		Snapshot = FIntVector4(PackDuoPoint(Game->Ships[0]), Game->Round, Stamp, GuestStamp);
+	else ServerFly(PackDuoPoint(Game->Aim), Stamp, Snapshot.Z);
 }
