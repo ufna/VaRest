@@ -24,6 +24,14 @@ The homepage loads Google Analytics and Yandex Metrica only on https://varest.uf
 
 The separate first-party counter sends anonymous GETs to ufna.dev/_va/varest/. The server records event time and name with daily rotation and up to 14 rotated files. A view is a page load. GitHub and releases count links, relay counts sample interactions including its release link, inspector counts tabs and enlargements. Events are approximate, can be blocked or forged, and do not measure unique visitors or successful downloads.
 
+GA4 events and Yandex Metrica JavaScript goal IDs share the following names.
+
+- `demo_click` identifies the selected `demo` (`signal_chase` or `web_relay`) and `runtime` (`unreal` or `browser`). It counts an explicit launch click. Game startup and play are outside the measurement.
+- `download_click` identifies the release link by `item` (`plugin` or `relay`).
+- `inspector_open` covers Inspector tabs and enlargements, `setup_click` counts navigation to the install section, and `github_click` counts project root links.
+
+Custom events use fixed values without full addresses, invite codes or other visitor data.
+
 For authorized operators on hgdev-www the aggregate query is
 
     sudo sh -c 'gzip -cdf -- /var/log/varest-analytics/events.log*' |

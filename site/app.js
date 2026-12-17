@@ -128,6 +128,10 @@ if (location.origin === 'https://varest.ufna.dev' &&
       referrerPolicy: 'origin', redirect: 'error'
     }).catch(() => {});
   }
+  function track(name, fields = {}) {
+    window.gtag('event', name, fields);
+    window.ym(metricaId, 'reachGoal', name, fields);
+  }
   count('view');
   document.addEventListener('click', event => {
     const target = event.target.closest('button, a');
@@ -136,6 +140,20 @@ if (location.origin === 'https://varest.ufna.dev' &&
     else if (target.closest('#relay, #duo')) count('relay');
     else if (target.href === 'https://github.com/ufna/VaRest/releases') count('releases');
     else if (target.href === 'https://github.com/ufna/VaRest') count('github');
+
+    // Keep the historical Relay aggregate above. Only an explicit play link
+    // expresses launch intent, and gameplay itself stays free of analytics.
+    if (target.closest('#inspector')) track('inspector_open');
+    else if (target.href === 'https://varest.ufna.dev/play/duo/?engine=ue') {
+      track('demo_click', { demo: 'signal_chase', runtime: 'unreal' });
+    } else if (target.href === 'https://varest.ufna.dev/play/duo/') {
+      track('demo_click', { demo: 'signal_chase', runtime: 'browser' });
+    } else if (target.href === 'https://varest.ufna.dev/play/') {
+      track('demo_click', { demo: 'web_relay', runtime: 'browser' });
+    } else if (target.href === 'https://github.com/ufna/VaRest/releases') {
+      track('download_click', { item: target.closest('#relay') ? 'relay' : 'plugin' });
+    } else if (target.href === 'https://github.com/ufna/VaRest') track('github_click');
+    else if (target.getAttribute('href') === '#install') track('setup_click');
   });
 
   const loadTag = src => {
