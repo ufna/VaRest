@@ -64,4 +64,17 @@ test('room isolation, admission, switching and seat reuse', {timeout:8000}, asyn
   host.send(bytes);
   assert.deepEqual((await once(client,'message'))[0],bytes);
   assert.equal(leaked, false);
+
+  const [pilot, empty] = await join('d',true);
+  pilot.send(JSON.stringify({rtc:true,epoch:empty.epoch}));
+  const chosen = await state(pilot);
+  assert.ok(chosen.rtc && !chosen.paired && chosen.epoch !== empty.epoch);
+  pilot.send(JSON.stringify({rtc:false,epoch:empty.epoch})); // stale change
+  const update = state(pilot);
+  const [friend, invited] = await join('d',true);
+  assert.ok(invited.rtc && invited.paired && !invited.host);
+  assert.deepEqual(await update,{...invited,host:true});
+  friend.close();
+  const waiting = await state(pilot);
+  assert.ok(waiting.host && !waiting.paired && !waiting.rtc);
 });

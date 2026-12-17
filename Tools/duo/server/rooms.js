@@ -31,7 +31,6 @@ httpd.on('upgrade', (req, socket, head) => {
 function sync(room) {
   room.epoch = (room.epoch + 1) >>> 0;
   room.switchAt = Date.now();
-  if (room.players.length === 1) room.rtc = false;
   room.players.forEach((p, index) => {
     p.signaled = p.loaded = false;
     p.send(JSON.stringify({epoch:room.epoch, rtc:room.rtc, host:index === 0, paired:room.players.length === 2}));
@@ -49,7 +48,11 @@ function attach(player) {
     if (!room) return;
     room.players = room.players.filter(p => p !== player);
     if (!room.players.length) rooms.delete(key);
-    else sync(room);
+    else {
+      // A replacement peer needs a fresh choice and fresh WebRTC consent.
+      room.rtc = false;
+      sync(room);
+    }
   });
   player.on('message', (data, binary) => {
     if (player.readyState !== WebSocket.OPEN) return;
@@ -71,7 +74,10 @@ function attach(player) {
       }
       if (!cmd || typeof cmd.rtc !== 'boolean') return player.close(1008);
       if (room) {
-        if (room.players.length === 2 && cmd.epoch === room.epoch && cmd.rtc !== room.rtc && now - room.switchAt >= 500) {
+        // While alone the host can choose the route without restarting a peer.
+        // Once paired, rate-limit changes that restart both games.
+        if (cmd.epoch === room.epoch && cmd.rtc !== room.rtc &&
+            (room.players.length === 1 || now - room.switchAt >= 500)) {
           room.rtc = cmd.rtc;
           sync(room);
         }
@@ -85,7 +91,7 @@ function attach(player) {
         player.send(JSON.stringify({error:match.ue !== cmd.ue ? 'mode' : 'full'}));
         return player.close(1000);
       }
-      room = match || {players:[], epoch:0, rtc:cmd.rtc, ue:cmd.ue};
+      room = match || {players:[], epoch:0, rtc:false, ue:cmd.ue};
       rooms.set(key, room);
       room.players.push(player);
       player.seated = true;

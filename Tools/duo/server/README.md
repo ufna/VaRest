@@ -16,4 +16,6 @@ To roll back the route, move the location outside the include glob, validate ngi
 
 The proxy overwrites the client IP header and removes cookies and authorization. Origin checks restrict browser access. They do not authenticate players. There are two seats per room, 128 connections globally, 12 per address and a one-hour session limit checked at heartbeat time. Traffic is capped at 180 messages and 192 KiB per second per connection. The server closes slow consumers.
 
+The first player can select a transport before a guest joins. The service stores that choice on the room so a previously copied invitation always follows the latest selection. When either player leaves, the remaining player becomes the host and the room returns to WebSocket.
+
 Each binary message starts with a big-endian 32-bit room epoch. Joining, leaving or changing transport advances it. The game ignores stale packets. WebSocket payloads are capped at 16 bytes for Quick play and 1024 for Unreal. WebRTC permits one SDP description per side per epoch, up to 64 KiB. Unreal peers must both report engine readiness for the same epoch before exchanging game or signaling data.
