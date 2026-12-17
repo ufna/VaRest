@@ -47,6 +47,12 @@ private:
 		if (!GEngine || !GEngine->GameViewport) return true;
 		if (!Label)
 		{
+			int32 Port = 0;
+			if (FParse::Value(FCommandLine::Get(), TEXT("VaRestNetProbe="), Port) && Port > 0 && Port <= 65535)
+			{
+				GEngine->SetClientTravel(GEngine->GameViewport->GetWorld(), *FString::Printf(TEXT("127.0.0.1:%d"), Port), TRAVEL_Absolute);
+				return false;
+			}
 			GEngine->GameViewport->AddViewportWidgetContent(
 				SNew(SBorder).HAlign(HAlign_Center).VAlign(VAlign_Center)
 				.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))

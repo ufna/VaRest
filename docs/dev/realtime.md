@@ -1,6 +1,6 @@
 # Peer data and browser networking
 
-These optional modules carry application messages. Unreal replication and its NetDriver stay with the game. VaRest does not ship a signaling server, voice, video or a TURN service.
+Use these APIs for application messages. For Unreal actor replication and RPCs, see the optional [WebRTC and WebSocket NetDrivers](replication.md). They handle their own signaling. Standalone peers still need your signaling service. VaRest does not supply voice, video or a TURN service.
 
 ## Native DataChannel
 

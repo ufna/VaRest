@@ -18,7 +18,7 @@ Use Emscripten 6.0.10 from the UE 5.9 Wasm SDK and a Chromium build with WebTran
 
 Open [the loopback probe](http://127.0.0.1:18773/) and inspect the console. The page title becomes PASS when all checks finish. Failure codes 1–2 indicate Fetch, 3 WebSocket, 4 WebRTC, 5 a WebTransport datagram and 6 a bidirectional stream, 7 heap growth, 8 the Relay HTTP policy, 9 the offline queue and 10 a Socket.IO acknowledgement. The fixture binds loopback TCP 18773 and UDP 18774. It generates an ephemeral certificate in memory and pins its hash for the two HTTP/3 tests. Keep normal browser certificate checks enabled. Stop the fixture with Ctrl+C.
 
-The WebRTC test uses two local browser peers. The Unreal Automation case runs two native peers separately. The two checks do not establish native-to-browser interoperability.
+The WebRTC test uses two local browser peers. The Unreal Automation case runs two native peers separately. For a real browser-to-Linux session, run the separate [replication checks](../replication/README.md).
 
 With Playwright and its Chromium installed, run `node Tools/browser/check-page.cjs` while the peer is listening. It checks a full page reload, account isolation, rejected delivery, credential handling, redirects and the payload limit. Add `--socketio` with the current reference peer on NODE_PATH to verify nested binary attachments and both acknowledgement directions against the official server. The lightweight admission and overflow checks in `node Tools/browser/test-adapter.cjs` require only Node.
 

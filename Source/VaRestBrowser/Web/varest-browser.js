@@ -303,7 +303,8 @@
         pc.onconnectionstatechange = () => {
           if (pc.connectionState === 'failed') fail(Error('ICE or DTLS failed'));
         };
-        attach(pc.createDataChannel('varest', {negotiated:true, id:0, ordered:true}), 16384);
+        const channel = options.datagrams === true ? {ordered:false, maxRetransmits:0} : {ordered:true};
+        attach(pc.createDataChannel('varest', {negotiated:true, id:0, ...channel}), 16384);
         let state = 'idle';
         session.signal = async (type, sdp) => {
           if (type === 'start' && state === 'idle') {

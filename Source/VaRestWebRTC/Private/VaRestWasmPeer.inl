@@ -13,11 +13,12 @@ public:
 		, Buffered(FMath::Clamp(Settings.MaxBufferedBytes, 16384, 16777216))
 		, Pending(FMath::Clamp(Settings.MaxPendingEvents, 4, 128)) {}
 
-	bool Initialize(TConstArrayView<FVaRestIceServer> Servers, uint64 Scope)
+	bool Initialize(TConstArrayView<FVaRestIceServer> Servers, uint64 Scope, EVaRestPeerDelivery Delivery)
 	{
 		FString Options;
 		auto Json = TJsonWriterFactory<>::Create(&Options);
 		Json->WriteObjectStart();
+		Json->WriteValue(TEXT("datagrams"), Delivery == EVaRestPeerDelivery::UnreliableUnordered);
 		Json->WriteValue(TEXT("maxBuffered"), Buffered);
 		Json->WriteValue(TEXT("maxEvents"), Pending);
 		Json->WriteArrayStart(TEXT("iceServers"));

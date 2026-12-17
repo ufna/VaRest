@@ -157,7 +157,7 @@ public:
 	{}
 	~FConnection() override { Close(); }
 
-	bool Initialize(TConstArrayView<FVaRestIceServer> Servers, uint64 ScopeId)
+	bool Initialize(TConstArrayView<FVaRestIceServer> Servers, uint64 ScopeId, EVaRestPeerDelivery Delivery)
 	{
 		if (!Service->Factory) return false;
 		FPeer::RTCConfiguration Config;
@@ -176,6 +176,11 @@ public:
 		webrtc::DataChannelInit Init;
 		Init.negotiated = true;
 		Init.id = 0;
+		if (Delivery == EVaRestPeerDelivery::UnreliableUnordered)
+		{
+			Init.ordered = false;
+			Init.maxRetransmits = 0;
+		}
 		auto Created = Peer->CreateDataChannelOrError("varest", &Init);
 		if (!Created.ok()) return false;
 		Channel = Created.MoveValue();
@@ -363,6 +368,11 @@ private:
 
 TUniquePtr<IVaRestPeer> IVaRestPeer::Create()
 {
+	return CreateWithProjectDefaults(EVaRestPeerDelivery::ReliableOrdered);
+}
+
+TUniquePtr<IVaRestPeer> IVaRestPeer::CreateWithProjectDefaults(EVaRestPeerDelivery Delivery)
+{
 	check(IsInGameThread());
 	TArray<FVaRestIceServer> Servers;
 	for (const FString& Entry : GetDefault<UVaRestWebRTCSettings>()->StunServers)
@@ -373,10 +383,10 @@ TUniquePtr<IVaRestPeer> IVaRestPeer::Create()
 			Url.Contains(TEXT("?")) || Url.Contains(TEXT("/")) || Url.Len() == 5) return nullptr;
 		Servers.Add({Url, {}, {}});
 	}
-	return Create(Servers);
+	return Create(Servers, 0, Delivery);
 }
 
-TUniquePtr<IVaRestPeer> IVaRestPeer::Create(TConstArrayView<FVaRestIceServer> Servers, uint64 ScopeId)
+TUniquePtr<IVaRestPeer> IVaRestPeer::Create(TConstArrayView<FVaRestIceServer> Servers, uint64 ScopeId, EVaRestPeerDelivery Delivery)
 {
 	using namespace VaRest::Rtc;
 	check(IsInGameThread());
@@ -388,6 +398,6 @@ TUniquePtr<IVaRestPeer> IVaRestPeer::Create(TConstArrayView<FVaRestIceServer> Se
 	if (!Service) Shared = Service = MakeShared<FService>();
 	auto Connection = MakeShared<FConnection>(Service.ToSharedRef(), *GetDefault<UVaRestWebRTCSettings>());
 #endif
-	if (!Connection->Initialize(Servers, ScopeId)) return nullptr;
+	if (!Connection->Initialize(Servers, ScopeId, Delivery)) return nullptr;
 	return MakeUnique<FPeerHandle>(MoveTemp(Connection));
 }

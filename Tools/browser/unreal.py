@@ -13,7 +13,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 
 
-def prepare(output):
+def prepare(output, replication=False):
     output = output.expanduser().resolve()
     if output.exists() or ROOT in output.parents:
         raise SystemExit('Choose a new project directory outside the repository.')
@@ -21,7 +21,15 @@ def prepare(output):
         'Intermediate', 'Saved', 'Binaries', 'DerivedDataCache', 'Plugins'))
     (output / 'Content').mkdir(exist_ok=True)
     subprocess.run([sys.executable, '-IB', ROOT / 'Tools/package_source.py',
-                    output / 'Plugins', '--browser', '--socketio', '--webrtc', '--inspector'], check=True)
+                    output / 'Plugins', '--browser', '--socketio', '--webrtc', '--inspector',
+                    *(['--netdriver'] if replication else [])], check=True)
+    if replication:
+        shutil.copytree(ROOT / 'Tools/replication/NetProbe', output / 'Plugins/NetProbe',
+                        ignore=shutil.ignore_patterns('Binaries', 'Intermediate'))
+        project = output / 'WebRelay.uproject'
+        data = json.loads(project.read_text())
+        data['Plugins'].append({'Name': 'NetProbe', 'Enabled': True, 'PlatformAllowList': ['Wasm']})
+        project.write_text(json.dumps(data, indent=4) + '\n')
     # UE scans cooked data for the build user's login. On the author's machine both
     # public URLs match it. These editor-only links aren't needed by the test game.
     descriptor = output / 'Plugins/VaRest/VaRest.uplugin'
@@ -156,12 +164,14 @@ def check(directory):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
-    commands.add_parser('prepare').add_argument('output', type=Path)
+    stage = commands.add_parser('prepare')
+    stage.add_argument('output', type=Path)
+    stage.add_argument('--replication', action='store_true')
     commands.add_parser('serve')
     commands.add_parser('check').add_argument('directory', type=Path)
     args = parser.parse_args()
     if args.command == 'prepare':
-        prepare(args.output)
+        prepare(args.output, args.replication)
     elif args.command == 'check':
         check(args.directory)
     else:

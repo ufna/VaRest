@@ -42,6 +42,7 @@ def main():
     parser.add_argument("--socketio", action="store_true", help="includes WebSocket")
     parser.add_argument("--inspector", action="store_true", help="includes the developer UI")
     parser.add_argument("--webrtc", action="store_true", help="native peer data channels")
+    parser.add_argument("--netdriver", action="store_true", help="Unreal replication over WebSocket and WebRTC")
     parser.add_argument("--browser", action="store_true", help="Wasm page adapter and browser networking script")
     args = parser.parse_args()
     output = args.plugins.resolve() / "VaRest"
@@ -55,6 +56,8 @@ def main():
         modules.add("VaRestSocketIO")
     if args.webrtc:
         modules.add("VaRestWebRTC")
+    if args.netdriver:
+        modules.update(("VaRestNetDriver", "VaRestWebRTC", "VaRestWebSocket", "VaRestNativeOwner"))
     if args.browser:
         bundle = ROOT / "Source/VaRestBrowser/Web/socketio.js"
         if hashlib.sha256(bundle.read_bytes()).hexdigest() != "ef3d0a953fb8a2d41750794fd14d51f39a69a76d13bebfc9205cf6c237c940b6":
@@ -84,6 +87,8 @@ def main():
         web = (ROOT / "docs/dev/realtime.md").read_text(encoding="utf-8").split("## Wasm in UE 5.9", 1)[1]
         web = web.replace("../../Tools/browser/README.md", "https://github.com/ufna/VaRest/tree/develop/Tools/browser")
         (output / "Web.md").write_text("# Wasm in UE 5.9" + web, encoding="utf-8")
+    if args.netdriver:
+        shutil.copy2(ROOT / "docs/dev/replication.md", output / "Replication.md")
     if args.inspector:
         scripts = output / "Content/Python"
         scripts.mkdir(parents=True)

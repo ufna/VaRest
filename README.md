@@ -38,6 +38,7 @@ VaRest has connected Unreal games to the web [since June 2014](https://github.co
 | Keep playing through a disconnect | [Memory and disk caching](docs/dev/cache-offline.md), offline writes and replay on reconnect |
 | Run a live lobby | [WebSocket and Socket.IO](docs/dev/realtime.md) connections, reconnects and acknowledgements |
 | Connect two players | [WebRTC data channels](docs/dev/realtime.md) for ordered binary or text messages |
+| Replicate actors and RPCs | [Experimental WebRTC and WebSocket NetDrivers](docs/dev/replication.md) for Unreal clients and servers, available on `develop` after preview.2 |
 | Investigate a failed call | [Network Inspector](docs/dev/inspector.md), fault simulation and [local MCP tools](docs/dev/ai-inspector.md) for coding agents |
 
 ## Enable VaRest in Unreal Editor

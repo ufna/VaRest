@@ -1,0 +1,10 @@
+{
+    "FileVersion": 3,
+    "EngineAssociation": "5.9",
+    "DisableEnginePluginsByDefault": true,
+    "Plugins": [
+        {"Name": "Cascade", "Enabled": true, "TargetAllowList": ["Editor"]},
+        {"Name": "VaRest", "Enabled": true},
+        {"Name": "NetProbe", "Enabled": true}
+    ]
+}

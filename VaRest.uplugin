@@ -107,6 +107,19 @@
 			]
 		},
 		{
+			"Name": "VaRestNetDriver",
+			"Type": "Runtime",
+			"LoadingPhase": "Default",
+			"PlatformAllowList": [
+				"Win64",
+				"Mac",
+				"Linux",
+				"Android",
+				"IOS",
+				"Wasm"
+			]
+		},
+		{
 			"Name": "VaRestBrowser",
 			"Type": "Runtime",
 			"LoadingPhase": "Default",

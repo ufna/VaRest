@@ -19,7 +19,7 @@ def check_desktop_modules(plugin):
     """Keep the editor and networking features in both release archives in sync."""
     modules = json.loads((plugin / "VaRest.uplugin").read_text(encoding="utf-8"))["Modules"]
     required = {"VaRestJson", "VaRestHttp", "VaRestWebSocket", "VaRestSocketIO",
-                "VaRestWebRTC", "VaRestInspector", "VaRestInspectorUI"}
+                "VaRestWebRTC", "VaRestNetDriver", "VaRestInspector", "VaRestInspectorUI"}
     for platform in ("Win64", "Mac", "Linux"):
         available = {m["Name"] for m in modules if platform in m.get("PlatformAllowList", [platform])
                      and platform not in m.get("PlatformDenyList", [])}
@@ -74,7 +74,7 @@ def main():
     with tempfile.TemporaryDirectory() as temp:
         stage = Path(temp)
         subprocess.run([sys.executable, "-I", ROOT / "Tools/package_source.py", stage,
-                        "--socketio", "--webrtc", "--inspector", "--browser"], check=True)
+                        "--socketio", "--webrtc", "--netdriver", "--inspector", "--browser"], check=True)
         subprocess.run([sys.executable, "-I", ROOT / "Demo/relay.py", "prepare", stage / "Relay"], check=True)
         check_desktop_modules(stage / "VaRest")
         check_desktop_modules(stage / "Relay/Plugins/VaRest")
@@ -83,13 +83,13 @@ def main():
         # Keep Fab's native plugin separate from the complete GitHub Web preview.
         fab = stage / "Fab"
         subprocess.run([sys.executable, "-IB", ROOT / "Tools/package_source.py", fab,
-                        "--socketio", "--webrtc", "--inspector"], check=True)
+                        "--socketio", "--webrtc", "--netdriver", "--inspector"], check=True)
         native = fab / "VaRest"
         check_desktop_modules(native)
         config = native / "Config"
         config.mkdir()
         (config / "FilterPlugin.ini").write_text(
-            "[FilterPlugin]\n/AI-Inspector.md\n/LICENSE\n/README.md\n/Content/Python/varest_mcp.py\n")
+            "[FilterPlugin]\n/AI-Inspector.md\n/Replication.md\n/LICENSE\n/README.md\n/Content/Python/varest_mcp.py\n")
         archive("Fab-native", native, "VaRest/")
     archive("brand", ROOT / "docs/brand", "VaRest/")
     site = archive("site", SITE, public=True)

@@ -1,0 +1,7 @@
+{
+    "FileVersion": 3,
+    "Version": 1,
+    "FriendlyName": "VaRest replication check",
+    "Modules": [{"Name": "NetProbe", "Type": "Runtime", "LoadingPhase": "Default"}],
+    "Plugins": [{"Name": "VaRest", "Enabled": true}]
+}

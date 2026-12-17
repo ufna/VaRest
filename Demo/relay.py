@@ -26,7 +26,7 @@ def prepare(output):
     for module in ("server.py", "ws.py"):
         shutil.copy2(TOOLS / "testserver" / module, output / "fixture")
     subprocess.run([sys.executable, str(TOOLS / "package_source.py"), str(output / "Plugins"),
-                    "--socketio", "--inspector", "--webrtc", "--browser"], check=True)
+                    "--socketio", "--inspector", "--webrtc", "--netdriver", "--browser"], check=True)
     print("Start the service with", sys.executable, output / "relay.py", "serve")
     print("Open", output / "Relay.uproject", "and press Play.")
 

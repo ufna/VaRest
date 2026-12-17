@@ -32,13 +32,13 @@ def check(name, base, web=True):
         require(('VaRestBrowser' in modules) == web and 'VaRestTests' not in modules, 'Plugin module set')
         for m in modules:
             require(f'Source/{m}/{m}.Build.cs' in plugin, m)
-        required = {'VaRestHttp', 'VaRestJson', 'VaRestWebSocket', 'VaRestSocketIO', 'VaRestWebRTC'}
+        required = {'VaRestHttp', 'VaRestJson', 'VaRestWebSocket', 'VaRestSocketIO', 'VaRestWebRTC', 'VaRestNetDriver'}
         for os in ['Win64', 'Mac', 'Linux', 'IOS', 'Android'] + (['Wasm'] if web else []):
             present = {m for m, info in modules.items() if os in info.get('PlatformAllowList', [os])
                        and os not in info.get('PlatformDenyList', [])}
-            expected = required if os in ('Win64', 'Mac', 'Linux', 'Wasm') else {'VaRestHttp', 'VaRestJson'}
+            expected = required if os in ('Win64', 'Mac', 'Linux', 'Wasm') else {'VaRestHttp', 'VaRestJson', 'VaRestNetDriver', 'VaRestWebRTC', 'VaRestWebSocket'}
             require(expected <= present, os + ' ' + str(expected - present))
-        for f in ['Resources/Icon128.png', 'Content/Python/varest_mcp.py', 'LICENSE', 'AI-Inspector.md']:
+        for f in ['Resources/Icon128.png', 'Content/Python/varest_mcp.py', 'LICENSE', 'AI-Inspector.md', 'Replication.md']:
             require(f in plugin, f)
         if not web:
             require('Config/FilterPlugin.ini' in plugin, 'Fab layout')
