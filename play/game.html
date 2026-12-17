@@ -316,7 +316,7 @@ td:first-child{white-space:nowrap;color:var(--accent);width:1%}
     <div class="row" id="error-fix" hidden><button class="primary" id="error-copy" type="button" data-i18n>Copy the link for Chrome</button><a class="button" id="error-get" href="https://www.google.com/chrome/" target="_blank" rel="noopener" data-i18n>Get Chrome</a></div>
     <div class="row"><button id="log" data-i18n>Download the log</button><button id="report" hidden data-i18n>Send a report</button><button id="reload" data-i18n>Reload</button></div></div>
 </div>
-<script src="wasm-strings.js"></script>
+<script src="wasm-strings.js?v=1781b694ece53024b83c"></script>
 <script>
 // The page shell: helpers every script uses; then the page's scripts, in order
 const $ = (id) => document.getElementById(id);
@@ -368,13 +368,13 @@ for (const level of ['log', 'warn', 'error']) {
   };
 }
 </script>
-<script src="wasm-profile.js"></script>
-<script src="wasm-harness.js"></script>
-<script src="wasm-gate.js"></script>
-<script src="wasm-compat.js"></script>
-<script src="wasm-prewarm.js"></script>
-<script src="wasm-play.js"></script>
-<script src="wasm-loader.js"></script>
+<script src="wasm-profile.js?v=9c00f4dce1dab155fe45"></script>
+<script src="wasm-harness.js?v=d60c2db8475f2e223599"></script>
+<script src="wasm-gate.js?v=4d8784aa95883da4bd69"></script>
+<script src="wasm-compat.js?v=89f6e985d17774f29e0f"></script>
+<script src="wasm-prewarm.js?v=76b504ede465c46d6778"></script>
+<script src="wasm-play.js?v=c4ce197cfe14287684bb"></script>
+<script src="wasm-loader.js?v=8ad99a114602f4e5e5bb"></script>
 <script>
 // The page's default hooks: pointer lock for mouse look, taken on a click in the canvas (and within the cover's click in
 // ue-start=click). A game that installs its own Module.ueWebPage ({lock(), wanted}) keeps it.
@@ -398,13 +398,13 @@ for (const level of ['log', 'warn', 'error']) {
   // the debug overlay, only with ?debug=1
   if (query.get('debug') === '1') {
     const d = document.createElement('script');
-    d.src = 'wasm-debug.js';
+    d.src = 'wasm-debug.js?v=798590c8d5dc76f5e259';
     document.head.appendChild(d);
   }
   // the memory recorder, only with ?memory=1 (wasm-memory.js; inert in a Test or Shipping stage)
   if (query.get('memory') === '1') {
     const m = document.createElement('script');
-    m.src = 'wasm-memory.js';
+    m.src = 'wasm-memory.js?v=54920b4c844cdde3ef99';
     document.head.appendChild(m);
   }
   // the project's intro shell, loaded after wasm-play.js defined ue.shell
@@ -434,7 +434,7 @@ for (const level of ['log', 'warn', 'error']) {
 (() => {
   const ran = [window.__harness, window.ueCompat, typeof showUnsupported === 'function', typeof swUrl === 'function'];
   if (ran.every(Boolean)) return;
-  const names = ['wasm-strings.js', 'wasm-profile.js', 'wasm-harness.js', 'wasm-compat.js', 'wasm-prewarm.js', 'wasm-play.js', 'wasm-loader.js'];
+  const names = ['wasm-strings.js?v=1781b694ece53024b83c', 'wasm-profile.js?v=9c00f4dce1dab155fe45', 'wasm-harness.js?v=d60c2db8475f2e223599', 'wasm-compat.js?v=89f6e985d17774f29e0f', 'wasm-prewarm.js?v=76b504ede465c46d6778', 'wasm-play.js?v=c4ce197cfe14287684bb', 'wasm-loader.js?v=8ad99a114602f4e5e5bb'];
   const script = /^\s*(text|application)\/(x-)?(javascript|ecmascript)\s*(;|$)/i;
   Promise.all(names.map((name) => fetch(name, { cache: 'no-store' }).then((r) => {
     if (r.body && r.body.cancel) r.body.cancel().catch(() => {});

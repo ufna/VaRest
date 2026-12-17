@@ -141,6 +141,10 @@
     }
   };
   window.duoFlight=child=>engine && engine.contentWindow===child ? room : null;
+  // Keep the room intact through admission, play and transport switches.
+  addEventListener('varest:before-update', event=>{
+    if(room.paired) event.preventDefault();
+  });
   function loadingProgress() {
     // Mirror the engine loader, including the first-tap gate on iOS. Its
     // download counter reports unpacked bytes, unlike the site's transfer size.
@@ -174,7 +178,7 @@
     resizeEngine=new ResizeObserver(([entry])=>fit(entry.contentRect.width));
     resizeEngine.observe(field);
     engine.allow='cross-origin-isolated; fullscreen; autoplay';
-    engine.src='../game.html';
+    engine.src='../game.html?v=6cbc90924b6f1745645a';
     field.prepend(engine);
   }
   function reset(keepEngine=false) {
@@ -275,6 +279,7 @@
     show('seats',paired ? '2 / 2 players' : '1 / 2 players');
     show('live',paired?'Linking':'Waiting');
     if(!paired) {
+      dispatchEvent(new Event('varest:idle'));
       waitingNote();
       if(unreal) startEngine();
       message('');
@@ -400,7 +405,7 @@
       sessionStorage.removeItem('duo.reload');
     } else {
       el('field').prepend(el('quick-field').content);
-      arena=(await import('./arena.js?v=3')).default;
+      arena=(await import('./arena.js?v=03c16553581abdb858b3')).default;
     }
     socket=web.connect('ws',endpoint);
     if(!socket) throw Error();

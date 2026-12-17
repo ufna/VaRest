@@ -61,7 +61,7 @@ async function launchUnreal() {
   const frame = document.createElement('iframe');
   frame.title = 'Relay in Unreal Engine';
   frame.allow = 'cross-origin-isolated; fullscreen; autoplay';
-  frame.src = './game.html';
+  frame.src = './game.html?v=6cbc90924b6f1745645a';
   frame.onload = () => {
     const cover = frame.contentDocument.getElementById('cover');
     if (!cover) {
@@ -169,6 +169,9 @@ const queue = {scope:'relay-quick'};
 const endpoint = './relay-save';
 let current = 'save', score = 0, offline = false, pending = '', complete = false;
 let activeRun = '';
+addEventListener('varest:before-update', event => {
+  if (offline || pending || byId('launch').inert || byId('screen').querySelector('iframe')) event.preventDefault();
+});
 const profile = (run, retry, slow) => './pilot.json?retry=' + retry + '&slow=' + slow + '&run=' + run;
 const token = () => Array.from(crypto.getRandomValues(new Uint8Array(16)),
   n => n.toString(16).padStart(2, '0')).join('');
@@ -303,7 +306,11 @@ async function quickPlay() {
         : 'Could not load the profile. Check your connection and allow service workers.';
       promptPlayer(help, 'Try again');
       route('lost', 'Stopped', pending ? '1 queued' : 'Paused', 'No reply');
-    } finally { activeRun = ''; busy(false); }
+    } finally {
+      activeRun = '';
+      busy(false);
+      dispatchEvent(new Event('varest:idle'));
+    }
   };
   // Only restore the demo's own scoped queue. Never replay a save on page load.
   try {

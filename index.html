@@ -6,7 +6,73 @@
   <meta name="theme-color" content="#070f1c">
   <title>VaRest 2 — Networking for Unreal Engine</title>
   <meta name="description" content="AI-friendly networking for Unreal Engine since 2014. Designed for Unreal Engine 6 and Verse. Try the UE 5.9 C++ preview in your browser.">
-  <link rel="canonical" href="https://varest.ufna.dev/">
+  <script data-release="ee1b8875e35c0ed1e7c4">// Inlined before the entry scripts and styles so even a missing entry can recover.
+(() => {
+  if (!/^https?:$/.test(location.protocol)) return;
+  const release = document.currentScript.dataset.release;
+  const key = 'varest.refresh.' + new URL('.', location.href).pathname;
+  let pending = '', checking = false, navigating = false, last = -Infinity;
+  const clean = new URL(location.href);
+  if (clean.searchParams.has('_vr')) {
+    clean.searchParams.delete('_vr');
+    history.replaceState(history.state, '', clean);
+  }
+
+  function refresh() {
+    if (!pending || navigating || document.hidden || !navigator.onLine) return;
+    if (!dispatchEvent(new Event('varest:before-update', {cancelable: true}))) return;
+    // Bound reloads even if the CDN alternates two inconsistent releases.
+    try {
+      const [previous, at] = (sessionStorage.getItem(key) || '').split(':');
+      if (previous === pending || Date.now() - Number(at) < 30000) {
+        pending = '';
+        return;
+      }
+      sessionStorage.setItem(key, pending + ':' + Date.now());
+    } catch { pending = ''; return; }
+    const url = new URL(location.href);
+    url.searchParams.set('_vr', pending + '-' + Date.now());
+    navigating = true;
+    location.replace(url);
+  }
+
+  async function check() {
+    if (document.hidden || !navigator.onLine || navigating || checking) return;
+    if (pending) return refresh();
+    if (performance.now() - last < 30000) return;
+    last = performance.now();
+    checking = true;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const response = await fetch('./version.json?t=' + Date.now(), {
+        cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: controller.signal
+      });
+      if (!response.ok) return;
+      const {release: latest} = await response.json();
+      if (typeof latest === 'string' && /^[a-f0-9]{20}$/.test(latest) && latest !== release) {
+        pending = latest;
+        refresh();
+      }
+    } catch { /* Offline, a timeout or a broken manifest must leave this page intact. */ }
+    finally { clearTimeout(timer); checking = false; }
+  }
+
+  addEventListener('error', event => {
+    const entry = event.target;
+    if (!entry?.matches?.('script[src],link[rel="stylesheet"]')) return;
+    const url = new URL(entry.src || entry.href);
+    if (url.origin !== location.origin || !url.searchParams.has('v')) return;
+    pending = 'retry-' + release;
+    refresh();
+  }, true);
+  addEventListener('varest:idle', refresh);
+  for (const event of ['DOMContentLoaded', 'pageshow', 'focus', 'online']) addEventListener(event, check);
+  document.addEventListener('visibilitychange', check);
+  setInterval(check, 300000);
+})();
+</script>
+<link rel="canonical" href="https://varest.ufna.dev/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="VaRest">
   <meta property="og:url" content="https://varest.ufna.dev/">
@@ -26,10 +92,10 @@
   <script type="application/ld+json">
     {"@context":"https://schema.org","@type":"SoftwareApplication","name":"VaRest 2","applicationCategory":"DeveloperApplication","operatingSystem":"Windows, macOS, Linux","url":"https://varest.ufna.dev/","image":"https://varest.ufna.dev/preview.png","author":{"@type":"Person","name":"Vladimir Alyamkin","url":"https://ufna.dev/"}}
   </script>
-  <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icon.png">
-  <link rel="stylesheet" href="fonts/type.css">
-  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="favicon.svg?v=01042292d70ae4b94887" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.png?v=5489dae4a7fa1daaaf6e">
+  <link rel="stylesheet" href="fonts/type.css?v=9ce7cd81d7314944fa58">
+  <link rel="stylesheet" href="style.css?v=94626764049c304472e5">
   <script>
     // The three subsets are already in the stylesheet. Resolve their metrics before the entrance.
     if (document.fonts) {
@@ -40,7 +106,7 @@
       Promise.all(Array.from(document.fonts, face => face.load())).then(ready, ready);
     }
   </script>
-  <script defer src="app.js"></script>
+  <script defer src="app.js?v=8067fe689636caf8d997"></script>
 </head>
 <body id="top">
 <a class="skip" href="#main">Skip to content</a>
@@ -73,7 +139,7 @@
 </svg>
 <header>
   <div class="wrap mast">
-    <a class="brand" href="#top"><img src="cat.svg" width="56" height="49" alt="">VaRest <b>2</b></a>
+    <a class="brand" href="#top"><img src="cat.svg?v=29757889cb29a9f86ed3" width="56" height="49" alt="">VaRest <b>2</b></a>
     <nav id="links" aria-label="Main">
       <a href="#agent">Built for AI</a>
       <a href="#inspector">Inspector</a>
@@ -160,7 +226,7 @@
  <path d="M-80 20l28 14M10 55l66-33" stroke="#76e5fa" stroke-width="3" filter="url(#light)"/>
  <path d="M-42 39l30 15" stroke="#5b768b" stroke-width="8" stroke-dasharray="3"/>
  <ellipse rx="73" ry="23" cy="5" fill="#0b1120"/>
- <g class="cat"><image href="cat.svg" x="-83" y="-101" width="166" height="145"/></g>
+ <g class="cat"><image href="cat.svg?v=29757889cb29a9f86ed3" x="-83" y="-101" width="166" height="145"/></g>
 </g>
 <g transform="translate(444 359)" stroke-linejoin="round">
  <path d="M-79 0V22L0 62 79 22V0" stroke="#907cca" stroke-width="1.6" fill="#16182a"/>
@@ -220,7 +286,7 @@
       </div>
       <figure>
         <button class="capture" data-image aria-label="Enlarge the selected Unreal experiment">
-          <img src="retry.jpg" width="1700" height="1000" alt="Retry policy verified in Unreal Editor" decoding="async">
+          <img src="retry.jpg?v=23a372091ee7b233e1f3" width="1700" height="1000" alt="Retry policy verified in Unreal Editor" decoding="async">
           <svg class="icon" aria-hidden="true"><use href="#i-expand"/></svg>
         </button>
         <figcaption>Unreal Editor / <a href="#relay">Explore the Relay demo ↓</a></figcaption>
@@ -236,7 +302,7 @@
       <div class="inspection">
         <figure>
           <button class="capture" data-image aria-label="Enlarge the Inspector capture">
-            <img src="inspector.png" alt="Unreal Editor with VaRest Network Inspector showing the timing of two HTTP attempts" width="1700" height="1000" loading="lazy">
+            <img src="inspector.png?v=74e148eef129dd0eb94f" alt="Unreal Editor with VaRest Network Inspector showing the timing of two HTTP attempts" width="1700" height="1000" loading="lazy">
             <svg class="icon" aria-hidden="true"><use href="#i-expand"/></svg>
           </button>
         </figure>
@@ -256,7 +322,7 @@
       <p class="label"><svg class="icon" aria-hidden="true"><use href="#i-gamepad"/></svg> Cross-platform multiplayer</p>
       <h2>Unreal Engine <em>NetDrivers</em></h2>
       <p>VaRest adds <strong>WebSocket</strong> and <strong>WebRTC</strong> NetDrivers to your game. Use Unreal’s built-in actor replication and RPCs across desktop, mobile and web.</p>
-      <p>Invite a friend to <strong>Signal Chase</strong> and race for five sparks. The Unreal listen server replicates ship positions and scores. Switch from a WebSocket relay to direct WebRTC to compare ping and traffic.</p>
+      <p>Invite a friend to <strong>Signal Chase</strong> and race for five sparks. The Unreal listen server replicates ship positions and scores. Switch from a WebSocket relay to direct WebRTC to compare game latency and traffic.</p>
       <div class="actions">
         <a class="btn" href="https://varest.ufna.dev/play/duo/?engine=ue"><svg class="icon" aria-hidden="true"><use href="#i-unreal"/></svg> Play Unreal 5.9</a>
         <a class="btn ghost" href="https://varest.ufna.dev/play/duo/"><svg class="icon" aria-hidden="true"><use href="#i-gamepad"/></svg> Quick play</a>
@@ -265,7 +331,7 @@
     </div>
     <figure>
       <button class="capture" data-image aria-label="Enlarge the two-player match">
-        <img src="duo.jpg" alt="Signal Chase in Unreal Engine 5.9 with two cats racing over WebRTC and live packet rates" width="1230" height="756" loading="lazy">
+        <img src="duo.jpg?v=f5120754a0236ab0039a" alt="Signal Chase in Unreal Engine 5.9 with two cats racing over WebRTC and live packet rates" width="1230" height="756" loading="lazy">
         <svg class="icon" aria-hidden="true"><use href="#i-expand"/></svg>
       </button>
       <figcaption>UE 5.9 / Slate / <a href="https://github.com/ufna/VaRest/blob/develop/docs/dev/replication.md">NetDriver setup guide →</a></figcaption>
@@ -287,7 +353,7 @@
     </div>
     <figure>
       <button class="capture" data-image aria-label="Enlarge the Relay game">
-        <img src="relay.jpg" alt="The player, local API and disk queue after a successful replay" width="1440" height="810" loading="lazy">
+        <img src="relay.jpg?v=ef630aa2d6d3fa6f64b3" alt="The player, local API and disk queue after a successful replay" width="1440" height="810" loading="lazy">
         <svg class="icon" aria-hidden="true"><use href="#i-expand"/></svg>
       </button>
     </figure>
@@ -315,7 +381,7 @@
           <button aria-pressed="false" data-view="capture">Inspector</button>
         </div>
         <button class="capture" data-image aria-label="Enlarge Project Settings">
-          <img src="settings/http.png" width="1220" height="805" loading="lazy" alt="Project Settings in Unreal Editor with VaRest HTTP selected">
+          <img src="settings/http.png?v=cc77aa0067768cd8bb33" width="1220" height="805" loading="lazy" alt="Project Settings in Unreal Editor with VaRest HTTP selected">
           <svg class="icon" aria-hidden="true"><use href="#i-expand"/></svg>
         </button>
         <figcaption>Unreal Editor / Project Settings → Plugins</figcaption>
@@ -369,7 +435,7 @@
     </div>
   </section>
 </main>
-<footer class="wrap"><span>© 2014–2026 Vladimir Alyamkin <a class="author" href="https://ufna.dev/" rel="author"><img src="ufna.svg" width="22" height="22" alt="">ufna.dev</a></span><a href="https://github.com/ufna/VaRest/blob/develop/LICENSE">MIT</a><a href="https://github.com/ufna/VaRest"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg> GitHub</a><a href="#top">Back to top ↑</a>
+<footer class="wrap"><span>© 2014–2026 Vladimir Alyamkin <a class="author" href="https://ufna.dev/" rel="author"><img src="ufna.svg?v=f411595d77fb13192f4b" width="22" height="22" alt="">ufna.dev</a></span><a href="https://github.com/ufna/VaRest/blob/develop/LICENSE">MIT</a><a href="https://github.com/ufna/VaRest"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg> GitHub</a><a href="#top">Back to top ↑</a>
   <details>
     <summary>Privacy</summary>
     We keep the name and time of each page view and GitHub, Releases, Relay or Inspector click for up to 15 days.

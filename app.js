@@ -45,33 +45,33 @@ const copyText = copy.querySelector('span');
 const result = document.getElementById('result');
 const views = {
   retry: {
-    file:'retry.jpg', alt:'Retry policy verified in Unreal Editor',
+    file:'retry.jpg?v=23a372091ee7b233e1f3', alt:'Retry policy verified in Unreal Editor',
     prompt:promptText.textContent, result:result.textContent
   },
   queue: {
-    file:'queue.jpg', alt:'Offline presence update saved to the local outbox in Unreal',
+    file:'queue.jpg?v=139ecd34526786f064e7', alt:'Offline presence update saved to the local outbox in Unreal',
     prompt:'When a player loses their connection, use VaRest to save their presence update on disk. Show it as pending until the server confirms delivery.',
     result:'Relay shows one pending write in the outbox. Reconnecting replays the update and waits for confirmation.'
   },
   reconnect: {
-    file:'reconnect.jpg', alt:'Relay confirms text and binary echoes after a WebSocket reconnect',
+    file:'reconnect.jpg?v=f2cc03514a9b57b576e2', alt:'Relay confirms text and binary echoes after a WebSocket reconnect',
     prompt:'Use VaRest to reconnect the lobby WebSocket if the server restarts. Verify that both text and binary messages still arrive.',
     result:'The first connection drops. Relay reconnects, exchanges a text message and verifies three binary bytes.'
   },
   peer: {
-    file:'peer.jpg', alt:'Relay verifies that a WebRTC data channel echoed four binary bytes',
+    file:'peer.jpg?v=9214d700af162e46a6d8', alt:'Relay verifies that a WebRTC data channel echoed four binary bytes',
     prompt:'Connect two local players with a VaRest WebRTC data channel. Send a four-byte ping and confirm that the other player echoes it unchanged.',
     result:'Relay exchanges the offer and answer locally. Four bytes travel over the peer connection and back before the game closes both peers.'
   },
-  timing:{file:'inspector.png',alt:'Unreal Editor with VaRest Network Inspector showing the timing of two HTTP attempts'},
-  ack:{file:'socketio.png',alt:'A Socket.IO join request and its linked acknowledgement with measured latency inside Unreal Editor'},
-  channel:{file:'channel.png',alt:'WebRTC peers in Unreal Editor with the selected ICE path, round-trip time and binary message counts'},
-  frames:{file:'frames.png',alt:'WebSocket connection attempts and inbound and outbound frames inside Unreal Editor'},
-  http:{file:'settings/http.png',alt:'VaRest HTTP request limits and storage paths in Project Settings'},
-  socketio:{file:'settings/socketio.png',alt:'VaRest Socket.IO connection and acknowledgement settings'},
-  websocket:{file:'settings/websocket.png',alt:'VaRest WebSocket connection, sending and heartbeat settings'},
-  webrtc:{file:'settings/webrtc.png',alt:'VaRest WebRTC STUN servers, message size and queue limits in Unreal Project Settings'},
-  capture:{file:'settings/inspector.png',alt:'VaRest Inspector capture and storage limits in Project Settings'}
+  timing:{file:'inspector.png?v=74e148eef129dd0eb94f',alt:'Unreal Editor with VaRest Network Inspector showing the timing of two HTTP attempts'},
+  ack:{file:'socketio.png?v=b62aac4a07f396666dd9',alt:'A Socket.IO join request and its linked acknowledgement with measured latency inside Unreal Editor'},
+  channel:{file:'channel.png?v=bfcec5e898a0ef8aaed2',alt:'WebRTC peers in Unreal Editor with the selected ICE path, round-trip time and binary message counts'},
+  frames:{file:'frames.png?v=c9835321e262ceeabab1',alt:'WebSocket connection attempts and inbound and outbound frames inside Unreal Editor'},
+  http:{file:'settings/http.png?v=cc77aa0067768cd8bb33',alt:'VaRest HTTP request limits and storage paths in Project Settings'},
+  socketio:{file:'settings/socketio.png?v=b6f6c1876bd884c7303f',alt:'VaRest Socket.IO connection and acknowledgement settings'},
+  websocket:{file:'settings/websocket.png?v=6aaa6e7884b09fcb5e26',alt:'VaRest WebSocket connection, sending and heartbeat settings'},
+  webrtc:{file:'settings/webrtc.png?v=d200a4f755e073c3229b',alt:'VaRest WebRTC STUN servers, message size and queue limits in Unreal Project Settings'},
+  capture:{file:'settings/inspector.png?v=e3b8a92850e3625deef7',alt:'VaRest Inspector capture and storage limits in Project Settings'}
 };
 document.querySelectorAll('[data-gallery]').forEach(group => {
   const buttons = group.querySelectorAll('[data-view]');

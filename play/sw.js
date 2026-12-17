@@ -12,8 +12,9 @@
     if (request.mode === "navigate" && ["game.html", "duo/", "duo/index.html"].some(
         page => url.pathname === new URL(page, self.registration.scope).pathname)) {
       event.stopImmediatePropagation();
-      event.respondWith(fetch(request).then(response => {
+      event.respondWith(fetch(request, {cache: "no-cache"}).then(response => {
         const headers = new Headers(response.headers);
+        headers.set("Cache-Control", "no-store");
         headers.set("Cross-Origin-Embedder-Policy", "require-corp");
         headers.set("Cross-Origin-Opener-Policy", "same-origin");
         return new Response(response.body, {status: response.status, headers});

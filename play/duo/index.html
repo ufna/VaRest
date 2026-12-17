@@ -10,11 +10,77 @@
 <meta property="og:title" content="Signal Chase / VaRest 2">
 <meta property="og:description" content="Two players, two transports. Race a friend to collect five sparks.">
 <meta property="og:image" content="https://varest.ufna.dev/duo.jpg">
-<link rel="icon" href="../../favicon.svg">
-<link rel="stylesheet" href="../../fonts/type.css">
-<link rel="stylesheet" href="duo.css?v=4">
-<script src="../varest-browser.js" defer></script>
-<script src="duo.js?v=5" defer></script>
+<script data-release="ebab2ebfc748bbe5dfd5">// Inlined before the entry scripts and styles so even a missing entry can recover.
+(() => {
+  if (!/^https?:$/.test(location.protocol)) return;
+  const release = document.currentScript.dataset.release;
+  const key = 'varest.refresh.' + new URL('.', location.href).pathname;
+  let pending = '', checking = false, navigating = false, last = -Infinity;
+  const clean = new URL(location.href);
+  if (clean.searchParams.has('_vr')) {
+    clean.searchParams.delete('_vr');
+    history.replaceState(history.state, '', clean);
+  }
+
+  function refresh() {
+    if (!pending || navigating || document.hidden || !navigator.onLine) return;
+    if (!dispatchEvent(new Event('varest:before-update', {cancelable: true}))) return;
+    // Bound reloads even if the CDN alternates two inconsistent releases.
+    try {
+      const [previous, at] = (sessionStorage.getItem(key) || '').split(':');
+      if (previous === pending || Date.now() - Number(at) < 30000) {
+        pending = '';
+        return;
+      }
+      sessionStorage.setItem(key, pending + ':' + Date.now());
+    } catch { pending = ''; return; }
+    const url = new URL(location.href);
+    url.searchParams.set('_vr', pending + '-' + Date.now());
+    navigating = true;
+    location.replace(url);
+  }
+
+  async function check() {
+    if (document.hidden || !navigator.onLine || navigating || checking) return;
+    if (pending) return refresh();
+    if (performance.now() - last < 30000) return;
+    last = performance.now();
+    checking = true;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const response = await fetch('./version.json?t=' + Date.now(), {
+        cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: controller.signal
+      });
+      if (!response.ok) return;
+      const {release: latest} = await response.json();
+      if (typeof latest === 'string' && /^[a-f0-9]{20}$/.test(latest) && latest !== release) {
+        pending = latest;
+        refresh();
+      }
+    } catch { /* Offline, a timeout or a broken manifest must leave this page intact. */ }
+    finally { clearTimeout(timer); checking = false; }
+  }
+
+  addEventListener('error', event => {
+    const entry = event.target;
+    if (!entry?.matches?.('script[src],link[rel="stylesheet"]')) return;
+    const url = new URL(entry.src || entry.href);
+    if (url.origin !== location.origin || !url.searchParams.has('v')) return;
+    pending = 'retry-' + release;
+    refresh();
+  }, true);
+  addEventListener('varest:idle', refresh);
+  for (const event of ['DOMContentLoaded', 'pageshow', 'focus', 'online']) addEventListener(event, check);
+  document.addEventListener('visibilitychange', check);
+  setInterval(check, 300000);
+})();
+</script>
+<link rel="icon" href="../../favicon.svg?v=01042292d70ae4b94887">
+<link rel="stylesheet" href="../../fonts/type.css?v=9ce7cd81d7314944fa58">
+<link rel="stylesheet" href="duo.css?v=d0d2e7f158aee1fd50b9">
+<script src="../varest-browser.js?v=7491974df043832535f4" defer></script>
+<script src="duo.js?v=4f1cdec0feb250b524ec" defer></script>
 </head>
 <body>
 <svg width="0" height="0" class="defs" aria-hidden="true"><defs>
@@ -29,13 +95,13 @@
 <symbol id="ue-mark" viewBox="0 0 24 24"><path fill="currentColor" d="M12 0a12 12 0 1012 12A12 12 0 0012 0zm0 23.52A11.52 11.52 0 1123.52 12 11.52 11.52 0 0112 23.52zm7.13-9.791c-.206.997-1.126 3.557-4.06 4.942l-1.179-1.325-1.988 2a7.338 7.338 0 01-5.804-2.978 2.859 2.859 0 00.65.123c.326.006.678-.114.678-.66v-5.394a.89.89 0 00-1.116-.89c-.92.212-1.656 2.509-1.656 2.509a7.304 7.304 0 012.528-5.597 7.408 7.408 0 013.73-1.721c-1.006.573-1.57 1.507-1.57 2.29 0 1.262.76 1.109.984.923v7.28a1.157 1.157 0 00.148.256 1.075 1.075 0 00.88.445c.76 0 1.747-.868 1.747-.868V9.172c0-.6-.452-1.324-.905-1.572 0 0 .838-.149 1.484.346a5.537 5.537 0 01.387-.425c1.508-1.48 2.929-1.902 4.112-2.112 0 0-2.151 1.69-2.151 3.96 0 1.687.043 5.801.043 5.801.799.771 1.986-.342 3.059-1.441Z"/></symbol>
 </defs></svg>
 <header class="wrap">
-  <a class="brand" href="../../"><img src="../../cat.svg" alt="" width="50" height="44">VaRest <b>2</b></a>
+  <a class="brand" href="../../"><img src="../../cat.svg?v=29757889cb29a9f86ed3" alt="" width="50" height="44">VaRest <b>2</b></a>
   <div class="modes" aria-label="Game engine"><a id="quick" href="./">Quick play</a><a id="unreal" href="?engine=ue" title="Start the Unreal Engine 5.9 Shipping build"><svg aria-hidden="true" id="i-unreal" viewBox="0 0 24 24"><use href="#ue-mark"/></svg>Unreal 5.9</a></div>
 </header>
 <main class="wrap">
   <section class="intro">
     <div><h1>Signal <em>Chase</em></h1>
-    <p>Race a friend to collect <strong>5 sparks</strong>. Switch transports to compare live ping.</p></div>
+    <p>Race a friend to collect <strong>5 sparks</strong>. Switch transports to compare game latency.</p></div>
     <div class="invite" id="invite" hidden>
       <div class="invite-label">
         <label for="room-link">Invite a friend</label>
@@ -93,7 +159,7 @@
       </div>
       <p id="note">Connecting to the room service…</p>
       <div class="metrics">
-        <div class="latency"><div><label>Ping</label><strong id="ping">—</strong> ms</div><canvas id="chart" aria-label="Peer round-trip time history"></canvas></div>
+        <div class="latency" title="Time for a game update to reach the other player and come back, including game ticks"><div><label>Game RTT</label><strong id="ping">—</strong> ms</div><canvas id="chart" aria-label="Game round-trip time history"></canvas></div>
         <div class="rates"><div><label><svg><use href="#up"/></svg>Sent</label><strong id="tx">—</strong> <span id="txu">B/s</span></div>
         <div><label><svg><use href="#down"/></svg>Received</label><strong id="rx">—</strong> <span id="rxu">B/s</span></div></div>
       </div>
@@ -103,8 +169,8 @@
   <details><summary>How does this work?</summary>
     <p id="explain"></p>
     <p>WebSocket sends each update through the room server. WebRTC uses the server to exchange connection details, then sends game data over a direct DataChannel. Players can see each other's network addresses. If your networks block direct connections, choose WebSocket.</p>
-    <p>Ping measures a game update and its acknowledgement, including time spent waiting for the next update. Background tabs can slow down. Use two windows side by side for a fair comparison. Rates count game data and exclude signaling. Anyone with this link can take the free seat. Close both tabs to end the room.</p>
+    <p>Game RTT includes the trip to the other player and back plus the wait for each game to process the update. At 20 updates per second, one tick takes 50 ms. Keep both windows visible for a fair comparison. Rates exclude signaling. Anyone with this link can take the free seat. Close both tabs to end the room.</p>
   </details>
-  <footer><a href="../">Relay playground</a><a id="source" href="https://github.com/ufna/VaRest/tree/develop/Tools/duo">Source <svg><use href="#exit"/></svg></a><a href="https://ufna.dev/" rel="author"><img src="../../ufna.svg" width="22" height="22" alt="">ufna.dev</a></footer>
+  <footer><a href="../">Relay playground</a><a id="source" href="https://github.com/ufna/VaRest/tree/develop/Tools/duo">Source <svg><use href="#exit"/></svg></a><a href="https://ufna.dev/" rel="author"><img src="../../ufna.svg?v=f411595d77fb13192f4b" width="22" height="22" alt="">ufna.dev</a></footer>
 </main>
 </body></html>

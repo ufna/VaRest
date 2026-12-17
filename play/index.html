@@ -9,9 +9,75 @@
 <meta property="og:image" content="https://varest.ufna.dev/preview.png">
 <meta property="og:title" content="Relay / VaRest 2 for Unreal Engine">
 <meta property="og:url" content="https://varest.ufna.dev/play/">
-<link rel="icon" href="../favicon.svg">
-<link rel="stylesheet" href="../fonts/type.css">
-<link rel="stylesheet" href="play.css">
+<script data-release="983e19170ea18b3e170e">// Inlined before the entry scripts and styles so even a missing entry can recover.
+(() => {
+  if (!/^https?:$/.test(location.protocol)) return;
+  const release = document.currentScript.dataset.release;
+  const key = 'varest.refresh.' + new URL('.', location.href).pathname;
+  let pending = '', checking = false, navigating = false, last = -Infinity;
+  const clean = new URL(location.href);
+  if (clean.searchParams.has('_vr')) {
+    clean.searchParams.delete('_vr');
+    history.replaceState(history.state, '', clean);
+  }
+
+  function refresh() {
+    if (!pending || navigating || document.hidden || !navigator.onLine) return;
+    if (!dispatchEvent(new Event('varest:before-update', {cancelable: true}))) return;
+    // Bound reloads even if the CDN alternates two inconsistent releases.
+    try {
+      const [previous, at] = (sessionStorage.getItem(key) || '').split(':');
+      if (previous === pending || Date.now() - Number(at) < 30000) {
+        pending = '';
+        return;
+      }
+      sessionStorage.setItem(key, pending + ':' + Date.now());
+    } catch { pending = ''; return; }
+    const url = new URL(location.href);
+    url.searchParams.set('_vr', pending + '-' + Date.now());
+    navigating = true;
+    location.replace(url);
+  }
+
+  async function check() {
+    if (document.hidden || !navigator.onLine || navigating || checking) return;
+    if (pending) return refresh();
+    if (performance.now() - last < 30000) return;
+    last = performance.now();
+    checking = true;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const response = await fetch('./version.json?t=' + Date.now(), {
+        cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: controller.signal
+      });
+      if (!response.ok) return;
+      const {release: latest} = await response.json();
+      if (typeof latest === 'string' && /^[a-f0-9]{20}$/.test(latest) && latest !== release) {
+        pending = latest;
+        refresh();
+      }
+    } catch { /* Offline, a timeout or a broken manifest must leave this page intact. */ }
+    finally { clearTimeout(timer); checking = false; }
+  }
+
+  addEventListener('error', event => {
+    const entry = event.target;
+    if (!entry?.matches?.('script[src],link[rel="stylesheet"]')) return;
+    const url = new URL(entry.src || entry.href);
+    if (url.origin !== location.origin || !url.searchParams.has('v')) return;
+    pending = 'retry-' + release;
+    refresh();
+  }, true);
+  addEventListener('varest:idle', refresh);
+  for (const event of ['DOMContentLoaded', 'pageshow', 'focus', 'online']) addEventListener(event, check);
+  document.addEventListener('visibilitychange', check);
+  setInterval(check, 300000);
+})();
+</script>
+<link rel="icon" href="../favicon.svg?v=01042292d70ae4b94887">
+<link rel="stylesheet" href="../fonts/type.css?v=9ce7cd81d7314944fa58">
+<link rel="stylesheet" href="play.css?v=f48edc68b7b8af67f234">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -26,7 +92,7 @@
 </defs>
 </svg>
 <header>
-  <a href="../" aria-label="Back to VaRest"><img src="../cat.svg" alt="" width="43" height="38">VaRest 2</a>
+  <a href="../" aria-label="Back to VaRest"><img src="../cat.svg?v=29757889cb29a9f86ed3" alt="" width="43" height="38">VaRest 2</a>
   <span id="brand"><svg aria-hidden="true"><use href="#i-unreal"/></svg><strong id="edition">Unreal Engine networking</strong></span>
   <a id="back" href="./" hidden>← Quick play</a>
   <button id="full" hidden>Full screen</button>
@@ -51,7 +117,7 @@
       <div id="map">
         <div class="route"><span id="protocol"></span><span id="state"></span></div>
         <div class="endpoint">
-          <div class="icon"><img src="../cat.svg" alt="" width="62" height="54"></div>
+          <div class="icon"><img src="../cat.svg?v=29757889cb29a9f86ed3" alt="" width="62" height="54"></div>
           <strong>Your game</strong><span id="client"></span>
         </div>
         <div class="endpoint">
@@ -88,7 +154,7 @@
     </div>
   </div>
 </main>
-<script src="varest-browser.js"></script>
-<script src="play.js"></script>
+<script src="varest-browser.js?v=7491974df043832535f4"></script>
+<script src="play.js?v=7d96a067b569ed4ee7fe"></script>
 </body>
 </html>
