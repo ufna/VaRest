@@ -1263,8 +1263,6 @@ bool FVaRestCacheDirectiveTokensTest::RunTest(const FString& Parameters)
     return true;
 }
 
-#endif
-
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FVaRestLateValidatorTest,"VaRest.Http.Cache.LateValidator",
  EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
 bool FVaRestLateValidatorTest::RunTest(const FString& Parameters)
@@ -1316,3 +1314,5 @@ bool FVaRestLateValidatorTest::RunTest(const FString& Parameters)
     }
     return true;
 }
+
+#endif
