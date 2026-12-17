@@ -27,4 +27,10 @@ Reproduce with `bash Tools/build_lws5.sh /path/to/Engine /tmp/new-varest-sdk` us
 
 Use HTTPS or WSS for sessions. VaRest rejects known credential headers and applied client credentials over cleartext outside exact loopback hosts. Custom payloads, redirects inside the UE HTTP backend and arbitrary game-defined query fields require service-level controls. Do not send secrets to redirecting routes. The Web adapter disables Fetch redirects.
 
-The optional [compatibility peers](../../Tools/testserver/sio-interop/compatibility/) retain Socket.IO 4.5.4, 4.4.1 and 2.5.1 to check old behavior and explicit rejection. The separate lock reported nine advisories on 16 December, including four high severity. They are isolated loopback fixtures, outside the runtime and default install. Use the default 4.8 peer for normal development. Only run historical peers in a disposable, trusted test environment. Never expose them to external traffic.
+## Test and demo dependencies
+
+The [Socket.IO test server](../../Tools/testserver/sio-interop/) runs one pinned official version on loopback. Recovery is enabled and disabled on separate ports. Unreal Automation checks EIO 3 rejection and missing `maxPayload` with scripted frames on the existing fake socket transport. These are behavior checks. They do not certify specific historical server builds.
+
+The [Duo service](../../Tools/duo/server/package-lock.json) has its own lockfile with `ws` 8.23.3. Neither Node installation is part of the Unreal plugin.
+
+[Dependabot](../../.github/dependabot.yml) proposes weekly updates for both npm projects, the WebTransport Python requirements and GitHub Actions. [Dependency checks](../../.github/workflows/dependencies.yml) run on pull requests, pushes to develop and a weekly schedule. They audit the tracked npm locks and the Python fixture, and run the room tests. Unreal's third-party libraries and the vendored browser bundle still require separate review.

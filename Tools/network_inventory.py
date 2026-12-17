@@ -50,7 +50,6 @@ def main():
     js = ROOT / 'Source/VaRestBrowser/Web/socketio.js'
     peer = ROOT / 'Tools/testserver/sio-interop'
     current = json.loads((peer / 'package-lock.json').read_text())['packages']
-    legacy = json.loads((peer / 'compatibility/package.json').read_text())['dependencies']
     browser = (ROOT / 'Tools/browser/requirements.txt').read_text().splitlines()
     report = {
         'scope': 'Linux x86_64 source rules and vendor inputs. Runtime patch coverage requires vendor confirmation.',
@@ -62,7 +61,6 @@ def main():
         },
         'test_only': {
             'current': {name: current['node_modules/' + name]['version'] for name in ['socket.io', 'socket.io-parser', 'engine.io', 'ws']},
-            'compatibility_opt_in': legacy,
             'webtransport_fixture': browser,
         },
     }

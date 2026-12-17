@@ -9,13 +9,10 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 const options = new Map();
 for (let i = 2; i < process.argv.length; i += 2) {
   const key = process.argv[i], value = process.argv[i + 1];
-  if (!['--server', '--port', '--receipts', '--modules-root'].includes(key) || value === undefined || options.has(key))
+  if (!['--port', '--receipts', '--modules-root'].includes(key) || value === undefined || options.has(key))
     throw new Error('invalid reference peer option');
   options.set(key, value);
 }
-const aliases = { '4.8': ['socket.io', '4.8.4'], '4.5': ['socket.io-v45', '4.5.4'], '4.4': ['socket.io-v44', '4.4.1'], '2': ['socket.io-v2', '2.5.1'] };
-const selected = options.get('--server');
-if (!Object.hasOwn(aliases, selected)) throw new Error('explicit fixed server version required');
 const portText = options.get('--port');
 if (!/^[1-9][0-9]{3,4}$/.test(portText ?? '')) throw new Error('explicit unprivileged port required');
 const basePort = Number(portText);
@@ -23,11 +20,12 @@ if (basePort < 1024 || basePort > 65532) throw new Error('reference port range')
 if (!process.execArgv.includes('--no-global-search-paths')) throw new Error('disable global module lookup for reference qualification');
 const root = options.has('--modules-root') ? path.resolve(options.get('--modules-root')) : path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(pathToFileURL(path.join(root, 'package.json')));
-const [alias, exactVersion] = aliases[selected];
-// Read the actual selected package identity; Node resolves no user/global packages.
-const selectedPackage = JSON.parse(fs.readFileSync(path.join(root, 'node_modules', alias, 'package.json'), 'utf8'));
-if (selectedPackage.name !== 'socket.io' || selectedPackage.version !== exactVersion) throw new Error('fixed reference package mismatch');
-const library = require(alias);
+// Keep the checked-in manifest authoritative, including for external --modules-root.
+const manifest = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
+const exactVersion = manifest.dependencies['socket.io'];
+const installed = JSON.parse(fs.readFileSync(path.join(root, 'node_modules/socket.io/package.json'), 'utf8'));
+if (installed.name !== 'socket.io' || installed.version !== exactVersion) throw new Error('fixed reference package mismatch');
+const { Server } = require('socket.io');
 const receiptPath = options.get('--receipts');
 if (!receiptPath) throw new Error('exclusive owned receipt path required');
 const fd = fs.openSync(receiptPath, 'wx', 0o600);
@@ -134,7 +132,6 @@ function installNamespace(io, name, profile) {
         }
         case 'server-acks': {
           answer({ scheduled: true });
-          if (!check(selected === '4.8', 'unsupported_ack_profile')) return;
           socket.timeout(1500).emitWithAck('server-plain', 7).then(value => {
             const good = value === 'typed-ok'; check(good, 'server_plain_ack_mismatch');
             record('ack.plain', { profile, namespace: name, once: good }); response(socket, 'report-plain', good);
@@ -151,7 +148,7 @@ function installNamespace(io, name, profile) {
         }
         case 'stale-ack': {
           answer({ scheduled: true });
-          if (!check(selected === '4.8' && name === '/admin', 'stale_ack_wrong_namespace')) return;
+          if (!check(name === '/admin', 'stale_ack_wrong_namespace')) return;
           socket.timeout(400).emit('server-late', 11, err => {
             const good = Boolean(err); check(good, 'stale_reply_reached_server');
             record('ack.stale_not_received', { profile, namespace: name, not_acknowledged: good });
@@ -193,7 +190,7 @@ function installNamespace(io, name, profile) {
 }
 
 let ordinal = 0;
-for (const [index, profile] of ['base', 'payload', 'heartbeat'].entries()) {
+for (const [index, profile] of ['base', 'payload', 'heartbeat', 'no-recovery'].entries()) {
   const server = http.createServer((request, response) => {
     if (request.method !== 'POST' || request.url !== '/token') { response.writeHead(404); response.end('not a reference Engine.IO route'); return; }
     let body = '', oversized = false;
@@ -208,10 +205,10 @@ for (const [index, profile] of ['base', 'payload', 'heartbeat'].entries()) {
     });
   });
   const config = { serveClient: false, transports: ['websocket'], path: '/socket.io/', perMessageDeflate: false,
-    maxHttpBufferSize: profile === 'base' ? 1000000 : 100000000,
+    maxHttpBufferSize: profile === 'payload' || profile === 'heartbeat' ? 100000000 : 1000000,
     pingInterval: profile === 'heartbeat' ? 300 : 25000, pingTimeout: profile === 'heartbeat' ? 200 : 20000 };
-  if (selected === '4.8') config.connectionStateRecovery = { maxDisconnectionDuration: 120000, skipMiddlewares: false };
-  const io = selected === '2' ? library(server, config) : new library.Server(server, config);
+  if (profile !== 'no-recovery') config.connectionStateRecovery = { maxDisconnectionDuration: 120000, skipMiddlewares: false };
+  const io = new Server(server, config);
   io.engine.on('connection', connection => {
     const row = { ordinal: ++ordinal, pongs: 0, pauses: 0, throttleActive: false }; engines.set(connection, row);
     record('engine.connected', { profile, connection: row.ordinal });
@@ -233,7 +230,7 @@ for (const [index, profile] of ['base', 'payload', 'heartbeat'].entries()) {
   });
   for (const name of ['/', '/room', '/admin', '/slow', '/auth']) installNamespace(io, name, profile);
   server.on('error', () => { ++errors; record('error', { category: 'listen_error', profile }); void stop(); });
-  servers.push({ io, server, profile, port: basePort + index });
+  servers.push({ io, server, profile, port: basePort + index, recovery: Boolean(config.connectionStateRecovery) });
 }
 
 async function stop() {
@@ -251,6 +248,6 @@ process.once('SIGINT', () => void stop());
 process.once('uncaughtException', () => { ++errors; record('error', { category: 'uncaught_exception' }); void stop(); });
 process.once('unhandledRejection', () => { ++errors; record('error', { category: 'unhandled_rejection' }); void stop(); });
 await Promise.all(servers.map(({ server, port }) => new Promise(resolve => server.listen(port, '127.0.0.1', resolve))));
-record('ready', { profiles: servers.map(({ profile, port }) => ({ profile, port })), recovery_available: selected === '4.8' });
-console.log(`VAREST_SIO_REFERENCE_READY ${exactVersion} ${basePort} ${basePort + 1} ${basePort + 2}`);
+record('ready', { profiles: servers.map(({ profile, port, recovery }) => ({ profile, port, recovery })) });
+console.log(`VAREST_SIO_REFERENCE_READY ${exactVersion} ${servers.map(s => s.port).join(' ')}`);
 later(() => { ++errors; record('error', { category: 'unclosed_reference_deadline' }); void stop(); }, 300000);

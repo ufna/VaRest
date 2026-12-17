@@ -13,6 +13,8 @@ git rev-parse --show-toplevel
 
 For a symlink the paths should agree. For a separate copy compare `VaRest.uplugin` and `Source/` with the checkout before trusting results. A host pointing to a different worktree can run outdated tests. Keep each project's build products isolated.
 
+The WebSocket certificate test reads `Tools/testserver/certs/test-server.pem` from the plugin directory. If your isolated host omits Tools, pass `-VaRestTestServerCertificate=/absolute/path/to/Tools/testserver/certs/test-server.pem` in `VAREST_EXTRA_ARGS`. The plugin only needs the public test certificate.
+
 ## Local services
 
 Python uses only the standard library. The servers bind to loopback. These commands exercise the fixtures independently of Unreal.
@@ -65,6 +67,6 @@ With `--json`, stdout carries a single JSON object with `exitCode`, `filter`, `c
 
 The default `VaRest` filter runs all product checks. `--smoke` selects ten exact names across JSON, HTTP, auth, retries, cache, restart replay, WebSocket, Socket.IO, WebRTC and redaction. Its checks are already in the full run. Each run compares the discovered count with the unique completed paths. The smoke filter also requires every named case to be present.
 
-Run `Tools/run_interop.sh` separately against the official peers. It uses a new output directory, a matching editor, fixed npm versions and loopback ports. See the [validation record](../release/validation.md).
+Run `Tools/run_interop.sh --no-build` separately against the pinned official Socket.IO server. It uses a new output directory, a matching editor and four consecutive loopback ports starting at 19700 by default. The regular `VaRest.SocketIO.Handshake` tests run without Node. See the [validation record](../release/validation.md).
 
 Benchmarks under `Bench.VaRest` require their own fixtures. Raw engine libwebsockets qualification is opt-in. Add `ProjectDefinitions.Add("VAREST_LWS_PROBES=1");` to a dedicated editor target before building it to include the historical W0 probe sources and static dependencies. The regular product transport tests stay enabled without this definition. Proxy and route harnesses require that explicit qualification build. Keep their results separate from the product suite.

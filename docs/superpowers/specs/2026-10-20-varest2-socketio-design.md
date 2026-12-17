@@ -1122,25 +1122,22 @@ replay.
 
 Differential: the integration scenarios below run against **real Node socket.io**, outside the default suite.
 
-* `Tools/testserver/sio-interop/package.json` pins `"socket.io": "4.8.4"` and npm aliases
-  `"socket.io-v45": "npm:socket.io@4.5.4"` (advertises `maxPayload`, no recovery),
-  `"socket.io-v44": "npm:socket.io@4.4.1"` (no `maxPayload`) and `"socket.io-v2": "npm:socket.io@2.5.1"`
-  (v2 detection); `package-lock.json` is committed. `server.mjs` implements the same namespaces and `__test` ops
-  as `sio.py`, selecting the server version with `--server 4.8|4.5|4.4|2`.
-* `Tools/run_interop.sh [--server 4.8|4.5|4.4|2|all] [--no-build]`: `npm ci` (socket.io needs Node ≥ 10.2; the dev box has v26.11),
+* `Tools/testserver/sio-interop/package.json` pins one official Socket.IO server. Commit its lockfile.
+  `server.mjs` listens on four loopback ports for the base, large payload, heartbeat and recovery-disabled profiles.
+* `Tools/run_interop.sh --no-build` installs the locked dependencies with scripts disabled,
   starts `server.mjs`, then the editor with `-ExecCmds="Automation RunTests Interop.VaRest.SocketIO; Quit"` and
   `-VaRestSioInterop=ws://127.0.0.1:<port>`, and reads results from the run's log (as `Tools/run_tests.sh`
   does). The test prefix `Interop.VaRest.*` is outside the runner's anchored `^VaRest` filter (core §7.3), so the
-  default suite never needs Node. Versions (Node, npm, socket.io per alias) go into `docs/passport/`.
+  default suite never needs Node. The runner records the installed server version in `result.json`.
 
-Scenarios (each against 4.8.4 unless a version is named):
+The official server tests cover the following scenarios. Separate `VaRest.SocketIO.Handshake` tests inject older wire formats through the fake transport and do not install historical servers.
 
 | # | Scenario | Checks |
 | --- | --- | --- |
-| I1 | **Recovery** | `connectionStateRecovery` on; N counter events; `__test drop`; the server emits during the outage; reconnect → `bRecovered = true`, missed events once each, in order, after `OnConnect`; a binary event's offset tracked; then `Close()` + connect → `false`; `ResetSession()` → `false`; 4.5.4 → `false` with no error |
+| I1 | **Recovery** | `connectionStateRecovery` on; N counter events; `__test drop`; the server emits during the outage; reconnect → `bRecovered = true`, missed events once each, in order, after `OnConnect`; a binary event's offset tracked; then `Close()` + connect → `false`; `ResetSession()` → `false`; with recovery disabled, reconnect succeeds without a recovery offset or missed events |
 | I2 | **Server acks** | server `emitWithAck` plain and with binary args, and `timeout()`; client replies from a typed handler and later from a worker thread through a stored `FVaRestSioAck`; the server's `report` confirms each reply once; a reply after the namespace's DISCONNECT is not sent and the connection survives |
-| I3 | **Connect errors** | middleware `next(new Error("unauthorized"))` with `data: {code: 401}` → one refresh → success; refusal after a successful refresh → terminal `Server`; "Invalid namespace" → `Config`; v2.5.1 → the v2 message |
-| I4 | **maxPayload** | `maxHttpBufferSize` 1e6: a 900 000-byte frame succeeds, a 1 200 000-byte frame returns `Config` with the connection kept — on 4.8.4 (advertised) and 4.4.1 (not advertised); a 2 MB inbound event is received; with `maxHttpBufferSize` 1e8 the heartbeat-budget warning appears |
+| I3 | **Connect errors** | middleware `next(new Error("unauthorized"))` with `data: {code: 401}` → one refresh → success; refusal after a successful refresh → terminal `Server`; "Invalid namespace" → `Config`; a bare CONNECT without a sid is covered by `RejectEIO3` |
+| I4 | **maxPayload** | `maxHttpBufferSize` 1e6: a 900 000-byte frame succeeds, a 1 200 000-byte frame returns `Config` with the connection kept. The handshake tests check the exact fallback and override limits when OPEN omits `maxPayload`; a 2 MB inbound event is received; with `maxHttpBufferSize` 1e8 the heartbeat-budget warning appears |
 | I5 | **Multiple namespaces** | `/`, `/admin` and a never-answering `/slow` concurrently: `/slow` reports `OnConnectError(Timeout)` while `/` stays connected (no restart, connection count 1); `Ns.Disconnect(); Ns.Connect()` back to back keeps the connection (P10 `nextTick`); server DISCONNECT of `/admin` leaves `/` up; no invalid-state close in any server log |
 | I6 | **Binary attachments** | client emits with 1, 9 and 10 attachments (header digit boundary) and nested struct fields; BINARY_ACK both ways; server binary events; 11 attachments rejected client-side; Node `Buffer` contents byte-equal |
 | I7 | Heartbeat and path | `pingInterval` 300 / `pingTimeout` 200 during a 1 s game-thread stall and during a throttled 8 MiB upload: no disconnect; wrong engine path → `Config` after 3 attempts |
@@ -1188,13 +1185,13 @@ idle namespace (< 1 KiB).
 | Server | Protocol | Status in 2.0 | How verified |
 | --- | --- | --- | --- |
 | socket.io 4.6 – 4.8 (Node) | EIO 4 / SIO 5, `maxPayload`, recovery available | **supported, primary target** | `sio.py` (default suite) + interop gate on 4.8.4 |
-| socket.io 4.5.x | `maxPayload` advertised, no recovery | supported (recovery inactive) | interop gate on 4.5.4 |
-| socket.io 3.0 – 4.4 | no `maxPayload` advertised, 1 MB enforced | supported, 1 000 000 assumed (§2.3) | interop gate on 4.4.1; `nomaxpayload` in `sio.py` |
+| socket.io 4.5.x | `maxPayload` advertised, no recovery | supported (recovery inactive) | current official peer with recovery disabled |
+| socket.io 3.0 – 4.4 | no `maxPayload` advertised, 1 MB enforced | supported, 1 000 000 assumed (§2.3) | `MissingMaxPayload` and `OverrideMissingMaxPayload` |
 | socket.io 4.x with `allowEIO3` | server option for old clients | supported (VaRest speaks v4) | n/a |
 | multi-node, in-memory adapter | no sticky sessions needed (WebSocket-only) | supported; recovery only when the reconnect reaches the same node | documented |
 | Redis (pub/sub) adapter | no recovery ([CSR]) | supported, `bRecovered` always false | documented |
 | Redis Streams adapter, MongoDB adapter ≥ 0.3.0 | recovery supported ([CSR]) | supported | documented |
-| socket.io 2.x / 1.x, other EIO 3-only servers | EIO 3 / SIO 4 | **unsupported**, detected (§2.7) | `eio3sim` in `sio.py`; interop on 2.5.1 |
+| socket.io 2.x / 1.x, other EIO 3-only servers | EIO 3 / SIO 4 | **unsupported**, detected (§2.7) | `RejectEIO3` handshake test |
 | other servers implementing EIO 4 / SIO 5 (e.g. python-socketio 5+, socketioxide) | EIO 4 / SIO 5 | expected to work, not verified | protocol conformance only |
 | servers with `transports: ["polling"]` only, or WebTransport only | — | unsupported (§0.3) | upgrade 400 message |
 | servers with a custom parser (msgpack) | — | unsupported (§0.5) | protocol error after OPEN |
@@ -1205,7 +1202,7 @@ idle namespace (< 1 KiB).
 
 | S | Content | Depends on | Exit |
 | --- | --- | --- | --- |
-| S0 | `sio.py`, `sio_selftest.py`, `sio_vectors.json`, `run_sio_suite.sh`; `sio-interop/` (`package.json`, lockfile, `server.mjs`) and `Tools/run_interop.sh`; official suite run recorded | W0 (`ws.py`) | selftest green; official suite subset green; `server.mjs` answers the `__test` ops on all four versions (passport) |
+| S0 | `sio.py`, `sio_selftest.py`, `sio_vectors.json`, `run_sio_suite.sh`; `sio-interop/` (`package.json`, lockfile, `server.mjs`) and `Tools/run_interop.sh`; official suite run recorded | W0 (`ws.py`) | selftest green; official suite subset green; `server.mjs` answers the `__test` ops on the required profiles (passport) |
 | S1 | Module skeleton + Build.cs; codec: EIO framing, SIO encode/decode, per-connection decoder, attachments, placeholders, header gap, limits | S0; W1 (SW-4); W4 (SW-1, SW-2); core M2 (J-1 and the writer entries, §18.2) | `Codec`/`Binary` green; restore-the-bug 4, 5, 6 |
 | S2 | Stage: OPEN, heartbeat (SW-5), classification rows incl. no-response and 400 handling, version detection, namespace state machine, closing hook (SW-7), channel lifecycle + inbound hold (SW-8) | S1; W3 | `Heartbeat`/`Namespace`/`Version`/`Close` green; restore-the-bug 1, 3, 13, 14, 15, 17, 19, 21, 22, 23 |
 | S3 | Typed variadic handlers, `Once`, `OnAny`/`OnUnhandled`, `Emit`/`EmitArgs`/`Volatile` off-thread (SW-9), backlog, `EmitWithAck` (timeout, error-first, retry), inbound acks, recovery | S2 | `Emit`/`Handlers`/`Ack`/`Recovery` green; restore-the-bug 2, 7, 10, 11, 12, 16, 18 |
@@ -1292,7 +1289,7 @@ No other core changes: redaction additions use the core's per-client list (core 
 | # | Decision | Why | Cost if wrong |
 | --- | --- | --- | --- |
 | R1 | Apply the review's Critical and nine Important fixes (optional `maxPayload` with a 1 000 000 fallback; D10 reversed; `pid` dropped on any session/user change and on 1002/1007; wrong engine path terminal and precise; int64 ack ids; actor component); the pong is a data frame that jumps the queue at the next message boundary, with the worst case stated against `pingTimeout` (§2.4) | the review showed a broken server range, a reconnect loop, a cross-user resume and a silent loop | more client logic (timeouts, session kinds, a failure reason), none of it changes the wire |
-| R2 | **Interop against real Node socket.io is a required release gate**: `Tools/testserver/sio-interop/` pins socket.io 4.8.x (4.8.4) plus 4.5/4.4/2.x aliases, run by `Tools/run_interop.sh` outside the default suite; scenarios I1–I7 (§14.4) | the official suite misses exactly the risky areas; `sio.py` alone could mirror our misreading | Node/npm tooling on the dev box; a release can be blocked by tooling; S4 exit takes longer |
+| R2 | **Interop against real Node socket.io is a required release gate**: `Tools/testserver/sio-interop/` pins a single official version, run by `Tools/run_interop.sh` outside the default suite; scenarios I1–I7 (§14.4) | the official suite misses exactly the risky areas; `sio.py` alone could mirror our misreading | Node/npm tooling on the dev box; a release can be blocked by tooling; S4 exit takes longer |
 | R3 | Adopt the reduced nine-item SW set (SW-6 → invariant, SW-1/SW-9 shrunk, SW-12 folded) and amend the WS spec itself (WS §22) | implementers plan from the specs; fewer hooks, same capability | WS rev 2 must stay in sync with this spec; a dropped hook needed later is added in a W plan |
 | R4 | J-1/J-2 checked against M2 Tasks 7–8; the gap (J-1 + three writer entries) is written to `.superpowers/sdd/sio-m2-gap.md` for the M2 plan | M2 executes before S1; fixing it later costs a follow-up | four small additions to M2 Task 7 before it runs |
 | D1 | `VaRestSocketIO` module on `VaRestWebSocket`, no third-party code | the protocols are small; one transport to maintain | none significant |

@@ -1,0 +1,16 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories:
+      - /Tools/testserver/sio-interop
+      - /Tools/duo/server
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: /Tools/browser
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

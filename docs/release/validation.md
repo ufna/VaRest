@@ -1,5 +1,11 @@
 # VaRest 2 development validation
 
+## Socket.IO dependency cleanup / 17 December 2026
+
+The isolated UE 5.9 Linux editor run passed 914 of 914 VaRest tests. The 12 Socket.IO tests include rejection of an EIO 3 handshake and exact byte limits with and without a fallback override when OPEN omits `maxPayload`. The first run lacked the public test certificate in the temporary plugin directory. Restoring that fixture fixed the only failure. Startup warnings included a DDC fallback and missing optional ACL settings.
+
+All eight separate loopback tests passed with the official Socket.IO 4.8.4 server. The two reconnect tests exercised recovery enabled and disabled. Older server binaries are no longer installed. The native WebSocket and WebRTC drivers each passed the replication and RPC check with two successive clients. These checks used the isolated plugin build method below.
+
 ## UE6 game world on varest-2 after Preview 1
 
 The [Verse lab](../dev/verse-next.ru.md) now exercises an actual game world on Linux using ue6-main at `8c550612d0b4`. This addition is in the development branch after the preview tag. Two independent runs of `VerseRelayEditor -game` each loaded Entry twice. Both worlds fetched a profile, retried HTTP 503 to 200 and canceled a request. The client received a delayed HTTP 200 after travel without calling the destroyed actor's callback. In the new world, the PublicUser Verse function accepted the profile at level 27 and rejected level 0.
@@ -107,14 +113,14 @@ The default run retains behavior checks for cache freshness, queue persistence, 
 
 ## Reproduction
 
-[Browser automation](../../Tools/browser/README.md), [dependency inventory](../dev/network-dependencies.md) and [the separate Verse experiment](../dev/verse-next.ru.md) have their own prerequisites. The legacy Socket.IO peers in the all-versions run below are isolated test dependencies. Omit `--server all` for current-only checks.
+[Browser automation](../../Tools/browser/README.md), [dependency inventory](../dev/network-dependencies.md) and [the separate Verse experiment](../dev/verse-next.ru.md) have their own prerequisites. The historical version matrix above records an earlier run. The current runner installs a single pinned Socket.IO version and tests both recovery modes. The default Unreal suite covers the missing payload limit and incompatible handshake.
 
-See [host setup and fixture commands](../dev/host-project.md). Use a separately built development checkout for automation. The game archive excludes tests. Set VAREST_PROJECT and VAREST_ENGINE to match the editor you built. Choose an unused absolute directory for INTEROP_OUTPUT. The official peers require Node and npm.
+See [host setup and fixture commands](../dev/host-project.md). Use a separately built development checkout for automation. The game archive excludes tests. Set VAREST_PROJECT and VAREST_ENGINE to match the editor you built. Choose an unused absolute directory for INTEROP_OUTPUT. The official peer requires Node and npm.
 
 ```sh
 Tools/run_tests.sh --no-build --json --smoke
 Tools/run_tests.sh --no-build --json VaRest
-Tools/run_interop.sh --no-build --server all \
+Tools/run_interop.sh --no-build \
   --editor "$VAREST_ENGINE/Engine/Binaries/Linux/UnrealEditor-Cmd" \
   --project "$VAREST_PROJECT" --output "$INTEROP_OUTPUT"
 ```

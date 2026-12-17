@@ -64,12 +64,16 @@ struct FCase : TSharedFromThis<FCase, ESPMode::ThreadSafe>
 		}
 		return Weak.Pin();
 	}
-	bool Begin()
+	bool InitializeHubs()
 	{
 		FString Error;
-		if (!Test.TestTrue(TEXT("real editor core Hub initializes"), Core->InitializeOnGT(nullptr, true, Error)) ||
-			!Test.TestTrue(TEXT("real socket Hub initializes"), Hub->InitializeOnGT(Core.Get())) ||
-			!Test.TestTrue(TEXT("test dependencies installed before identity creation"), Hub->ConfigureTestingOnGT(Fake, Clock, 123)))
+		return Test.TestTrue(TEXT("real editor core Hub initializes"), Core->InitializeOnGT(nullptr, true, Error)) &&
+			Test.TestTrue(TEXT("real socket Hub initializes"), Hub->InitializeOnGT(Core.Get())) &&
+			Test.TestTrue(TEXT("test dependencies installed before identity creation"), Hub->ConfigureTestingOnGT(Fake, Clock, 123));
+	}
+	bool Begin()
+	{
+		if (!InitializeHubs())
 			return false;
 		Fake->OnConnect = [](FVaRestFakeSocketAttempt& Attempt) {
 			Attempt.Open();
@@ -588,6 +592,101 @@ private:
 	TSharedRef<FCase, ESPMode::ThreadSafe> State;
 };
 } // namespace VaRestSioNativeSessionTest
+
+IMPLEMENT_COMPLEX_AUTOMATION_TEST(FVaRestSioHandshakeTest, "VaRest.SocketIO.Handshake",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+void FVaRestSioHandshakeTest::GetTests(TArray<FString>& Names, TArray<FString>& Commands) const
+{
+	for (const TCHAR* Name : {TEXT("RejectEIO3"), TEXT("MissingMaxPayload"), TEXT("OverrideMissingMaxPayload")})
+	{
+		Names.Add(Name);
+		Commands.Add(Name);
+	}
+}
+bool FVaRestSioHandshakeTest::RunTest(const FString& Parameters)
+{
+	using namespace VaRestSioNativeSessionTest;
+	const bool bReject = Parameters == TEXT("RejectEIO3");
+	const bool bOverride = Parameters == TEXT("OverrideMissingMaxPayload");
+	const auto State = MakeShared<FCase, ESPMode::ThreadSafe>(*this);
+	if (!State->InitializeHubs())
+		return false;
+	State->Fake->OnConnect = [](FVaRestFakeSocketAttempt& Attempt) {
+		// Earlier Engine.IO servers omitted maxPayload in OPEN.
+		Attempt.Open().Text(TEXT("0{\"sid\":\"engine\",\"upgrades\":[],\"pingInterval\":25000,\"pingTimeout\":20000}"));
+	};
+	FVaRestSioLimits Limits;
+	Limits.bOverrideFallbackPayloadLimit = bOverride;
+	Limits.MaxOutboundFrameBytes = 1200000;
+	State->Socket = FVaRestSio::Make(State->Hub.Get(), TEXT("Handshake"), TEXT("wss://sio.invalid/"))
+		.NoReconnect().WithLimits(Limits).WithLogLevel(EVaRestLogLevel::None);
+	if (!TestTrue(TEXT("handshake socket created"), State->Socket.IsValid()))
+		return false;
+	const TWeakPtr<FCase, ESPMode::ThreadSafe> Weak = State;
+	State->Socket.OnConnect([Weak](const FVaRestSioConnect&) {
+		if (auto S = Weak.Pin()) ++S->Connected;
+	});
+	State->Socket.OnError([Weak, bReject](const FVaRestError& Error) {
+		if (auto S = Weak.Pin())
+		{
+			S->Test.TestTrue(TEXT("only the expected Config error"), Error.Kind == EVaRestErrorKind::Config);
+			if (bReject)
+				S->Test.TestTrue(TEXT("identifies the unsupported protocol"), Error.Message.Contains(TEXT("Socket.IO v2 (EIO=3)")));
+			++S->Errors;
+		}
+	});
+	State->Socket.Connect();
+	State->Deadline = FPlatformTime::Seconds() + 10;
+	auto Advance = [State, bReject, bOverride]() {
+		if (FPlatformTime::Seconds() > State->Deadline)
+		{
+			State->Test.AddError(FString::Printf(TEXT("handshake timed out at phase %d"), State->Phase));
+			return true;
+		}
+		if (!State->Fake->NumAttempts())
+			return false;
+		auto& Attempt = State->Fake->GetLast();
+		const auto& Sent = Attempt.GetSent();
+		if (State->Phase == 0 && !Sent.IsEmpty())
+		{
+			State->Test.TestTrue(TEXT("client sent CONNECT"), Text(Sent[0]).StartsWith(TEXT("40")));
+			// A bare CONNECT with no namespace sid is the Socket.IO 2 response.
+			Attempt.Text(bReject ? TEXT("40") : TEXT("40{\"sid\":\"socket\"}"));
+			++State->Phase;
+		}
+		if (bReject)
+		{
+			if (State->Errors == 0 || State->Socket.GetState() != EVaRestSocketState::Disconnected)
+				return false;
+			State->Test.TestEqual(TEXT("unsupported peer never connected"), State->Connected, 0);
+		}
+		else
+		{
+			const int32 Limit = bOverride ? 1200000 : 1000000;
+			if (State->Phase == 1 && State->Connected == 1)
+			{
+				// The text event 42["sized","..."] adds 14 ASCII framing bytes.
+				const auto AtLimit = State->Socket.Emit(TEXT("sized"), FString::ChrN(Limit - 14, TEXT('x')));
+				State->Test.TestTrue(TEXT("exact byte limit admitted"), AtLimit == EVaRestSendResult::Sent || AtLimit == EVaRestSendResult::Queued);
+				const auto Over = State->Socket.Emit(TEXT("sized"), FString::ChrN(Limit - 13, TEXT('x')));
+				State->Test.TestTrue(TEXT("one byte over rejected locally"), Over == EVaRestSendResult::Rejected);
+				++State->Phase;
+			}
+			if (State->Phase != 2 || State->Errors == 0 || Sent.Num() < 2)
+				return false;
+			State->Test.TestEqual(TEXT("only CONNECT and the accepted event reached the transport"), Sent.Num(), 2);
+			State->Test.TestEqual(TEXT("exact wire size"), Sent[1].Length, Limit);
+			State->Test.TestTrue(TEXT("local refusal keeps the session open"), State->Socket.DefaultNamespace().IsConnected());
+		}
+		State->Test.TestEqual(TEXT("exactly one refusal"), State->Errors, 1);
+		State->Test.TestEqual(TEXT("single attempt"), State->Fake->NumAttempts(), 1);
+		State->Cleanup();
+		return true;
+	};
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand(MoveTemp(Advance)));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FVaRestSioNativeSessionTest, "VaRest.SocketIO.Features.NativeSession",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FVaRestSioNativeSessionTest::RunTest(const FString& Parameters)

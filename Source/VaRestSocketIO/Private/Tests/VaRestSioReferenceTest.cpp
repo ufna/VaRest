@@ -17,7 +17,7 @@
 
 namespace VaRestSioReferenceTest
 {
-enum class ECase { Recovery, ServerAcks, Auth, Payload, Namespaces, Binary, Heartbeat, UnsupportedV2 };
+enum class ECase { Recovery, ReconnectWithoutRecovery, ServerAcks, Auth, Payload, Namespaces, Binary, Heartbeat };
 const TArray<uint8> Bytes{0,255,0,128,1};
 bool Admitted(EVaRestSendResult R) { return R==EVaRestSendResult::Sent || R==EVaRestSendResult::Queued; }
 
@@ -33,9 +33,8 @@ struct FCase : TSharedFromThis<FCase,ESPMode::ThreadSafe>
 	FVaRestSioAck Late;
 	TFuture<EVaRestSendResult> Worker;
 	TArray<FVaRestSioAckHandle> Requests;
-	FString Version,LastConfigMessage;
 	int32 Port=0,Phase=0,Connected=0,AdminConnected=0,AdminDisconnected=0,SlowErrors=0;
-	int32 Errors=0,ConfigErrors=0,TerminalServer=0,Refused=0,Refreshed=0,PlainReports=0,BinaryReports=0,TimeoutReports=0,StaleReports=0,StaleCanceled=0,V2Canceled=0;
+	int32 Errors=0,ConfigErrors=0,TerminalServer=0,Refused=0,Refreshed=0,PlainReports=0,BinaryReports=0,TimeoutReports=0,StaleReports=0,StaleCanceled=0;
 	int32 BinaryEvents=0,BinaryAcks=0,NestedAcks=0,SizedAcks=0,LargeEvents=0,EchoAcks=0;
 	int32 RootConnection=0,AdminConnection=0,Reports=0,WrongAttempts=0;
 	TArray<int32> Counters;
@@ -75,19 +74,18 @@ struct FCase : TSharedFromThis<FCase,ESPMode::ThreadSafe>
 			if(Valid) for(const TCHAR C:Digits) { if(C<TEXT('0') || C>TEXT('9')) {Valid=false;break;}Port=Port*10+int32(C-TEXT('0')); }
 			if(!Valid)Port=0;
 		}
-		if (Port<1024 || Port>65532 ||
-			!FParse::Value(FCommandLine::Get(),TEXT("SioReferenceVersion="),Version))
-		{ Test.AddError(TEXT("real reference tests require explicit VaRestSioInterop=ws://127.0.0.1:PORT and SioReferenceVersion; never pass/skip without a server"));return false; }
-		const bool Supported=Kind==ECase::UnsupportedV2 ? Version==TEXT("2") :
-			Kind==ECase::Recovery ? (Version==TEXT("4.8") || Version==TEXT("4.5")) :
-			Kind==ECase::Payload ? (Version==TEXT("4.8") || Version==TEXT("4.4")) : Version==TEXT("4.8");
-		if (!Supported) { Test.AddError(TEXT("reference version/case is outside its explicit contract matrix"));return false; }
+		if (Port < 1024 || Port > 65532)
+		{
+			Test.AddError(TEXT("reference tests require VaRestSioInterop=ws://127.0.0.1:PORT"));
+			return false;
+		}
 		FString Error;
 		if (!Test.TestTrue(TEXT("owned real Core Hub initializes"),Core->InitializeOnGT(nullptr,true,Error)) ||
 			!Test.TestTrue(TEXT("owned real Socket Hub initializes"),Hub->InitializeOnGT(Core.Get()))) return false;
 		Deadline=FPlatformTime::Seconds()+45;
 		const FStringView DefaultNamespace=Kind==ECase::Auth ? TEXTVIEW("/auth") : TEXTVIEW("/");
-		Socket=FVaRestSio::Make(Hub.Get(),TEXT("Reference"),Url(Kind==ECase::Heartbeat ? 2:0,DefaultNamespace)).NoReconnect().WithLogLevel(EVaRestLogLevel::None);
+		const int32 Profile = Kind == ECase::ReconnectWithoutRecovery ? 3 : Kind == ECase::Heartbeat ? 2 : 0;
+		Socket=FVaRestSio::Make(Hub.Get(),TEXT("Reference"),Url(Profile,DefaultNamespace)).NoReconnect().WithLogLevel(EVaRestLogLevel::None);
 		if (!Test.TestTrue(TEXT("public real-default-transport factory"),Socket.IsValid())) return false;
 		FVaRestSioLimits Limits;Limits.ReadyTimeout=1.5;
 		if (Kind==ECase::Heartbeat) { Limits.MaxMessageBytes=20*1024*1024;Limits.MaxPacketBytes=20*1024*1024; }
@@ -100,16 +98,14 @@ struct FCase : TSharedFromThis<FCase,ESPMode::ThreadSafe>
 			{
 				if (S->Kind==ECase::ServerAcks && S->StaleAttempted && S->StaleCanceled==0 && E.Kind==EVaRestErrorKind::Canceled &&
 				E.Message.Equals(TEXT("WebSocket send refusals: config=0, offline=0, canceled=1"),ESearchCase::CaseSensitive)) ++S->StaleCanceled;
-			else if (S->Kind==ECase::UnsupportedV2 && S->V2Canceled==0 && E.Kind==EVaRestErrorKind::Canceled &&
-				E.Message.Equals(TEXT("WebSocket send refusals: config=0, offline=0, canceled=1"),ESearchCase::CaseSensitive)) ++S->V2Canceled;
-			else if (E.Kind==EVaRestErrorKind::Config) { ++S->ConfigErrors;S->LastConfigMessage=E.Message; }
+				else if (E.Kind==EVaRestErrorKind::Config) ++S->ConfigErrors;
 				else if (E.Kind==EVaRestErrorKind::Server) ++S->TerminalServer;
-				else if (!((S->Kind==ECase::Recovery && E.Kind==EVaRestErrorKind::Connection) ||
+				else if (!((S->IsReconnectCase() && E.Kind==EVaRestErrorKind::Connection) ||
 					(S->Kind==ECase::Namespaces && E.Kind==EVaRestErrorKind::Timeout)))
 				{ ++S->Errors;S->Test.AddError(FString::Printf(TEXT("unexpected real-peer socket error Kind=%d Message=%s"),int32(E.Kind),*E.Message)); }
 			}
 		});
-		if (Kind==ECase::Recovery) SetupRecovery();
+		if (IsReconnectCase()) SetupRecovery();
 		if (Kind==ECase::ServerAcks) SetupAcks();
 		if (Kind==ECase::Auth && !SetupAuth()) return false;
 		if (Kind==ECase::Namespaces) SetupNamespaces();
@@ -121,6 +117,7 @@ struct FCase : TSharedFromThis<FCase,ESPMode::ThreadSafe>
 		if (Kind==ECase::Heartbeat) Socket.On(TEXT("report-stall"),[W](const FVaRestSioEvent& E) { if (auto S=W.Pin();S && !S->Cleaned) S->StallPongs=E.Arg<int64>(0); });
 		Socket.Connect();return true;
 	}
+	bool IsReconnectCase() const { return Kind == ECase::Recovery || Kind == ECase::ReconnectWithoutRecovery; }
 	void SetupRecovery()
 	{
 		FVaRestReconnectPolicy P;P.MaxAttempts=3;P.BaseDelay=.3;P.MaxDelay=.3;P.Jitter=EVaRestSocketJitter::Ratio;P.JitterRatio=0;
@@ -195,6 +192,7 @@ struct FCase : TSharedFromThis<FCase,ESPMode::ThreadSafe>
 		bool Done=false;
 		switch(Kind)
 		{
+		case ECase::ReconnectWithoutRecovery:
 		case ECase::Recovery:Done=Recovery();break;
 		case ECase::ServerAcks:Done=Acks();break;
 		case ECase::Auth:Done=Auth();break;
@@ -202,25 +200,24 @@ struct FCase : TSharedFromThis<FCase,ESPMode::ThreadSafe>
 		case ECase::Namespaces:Done=Namespaces();break;
 		case ECase::Binary:Done=Binary();break;
 		case ECase::Heartbeat:Done=Heartbeat();break;
-		case ECase::UnsupportedV2:
-			if(ConfigErrors>0 && Socket.GetState()==EVaRestSocketState::Disconnected) { Check(Connected==0,TEXT("Socket.IO2 is never silently accepted"));Check(ConfigErrors==1 && LastConfigMessage.Contains(TEXT("the server speaks Socket.IO v2 (EIO=3)")),TEXT("precise unsupported v2/EIO3 Config diagnostic"));Done=true; } break;
 		}
 		if(Done)
 		{
 			Check(Errors==0,TEXT("no unexpected real-peer errors"));
-			Check(ConfigErrors==((Kind==ECase::Payload || Kind==ECase::Binary || Kind==ECase::UnsupportedV2)?1:0),TEXT("exact local Config refusals only"));
+			Check(ConfigErrors==((Kind==ECase::Payload || Kind==ECase::Binary)?1:0),TEXT("exact local Config refusals only"));
 			if(Kind!=ECase::Auth) Check(TerminalServer==0,TEXT("no unexpected Server errors"));
 			Cleanup();
 		}return Done;
 	}
 	bool Recovery()
 	{
+		const bool bExpectRecovery = Kind == ECase::Recovery;
 		if(Phase==0 && Connected==1) { Control(TEXT("drop"),Socket.DefaultNamespace());++Phase; }
-		else if(Phase==1 && Connected==2 && Counters.Num()>=(Version==TEXT("4.8")?4:2))
+		else if(Phase==1 && Connected==2 && Counters.Num()>=(bExpectRecovery?4:2))
 		{
-			Check(Recovered==(Version==TEXT("4.8")),TEXT("actual reference version controls recovery"));
-			Check(Counters==(Version==TEXT("4.8")?TArray<int32>{1,2,3,4}:TArray<int32>{1,2}),TEXT("missed counters exactly once and in server order"));
-			Check(BinaryOffset==(Version==TEXT("4.8")),TEXT("binary event recovery offset exists only with recovery support"));
+			Check(Recovered==bExpectRecovery,TEXT("server recovery setting controls recovery"));
+			Check(Counters==(bExpectRecovery?TArray<int32>{1,2,3,4}:TArray<int32>{1,2}),TEXT("missed counters exactly once and in server order"));
+			Check(BinaryOffset==bExpectRecovery,TEXT("binary event recovery offset exists only with recovery support"));
 			Socket.Close();Socket.Connect();++Phase;
 		}
 		else if(Phase==2 && Connected==3) { Check(!Recovered,TEXT("local Close then Connect starts a new session"));Socket.ResetSession();Socket.ReconnectNow();++Phase; }
@@ -265,8 +262,7 @@ struct FCase : TSharedFromThis<FCase,ESPMode::ThreadSafe>
 		{
 			Check(Socket.DefaultNamespace().IsConnected(),TEXT("oversized local refusal preserves connection"));Echo(Socket.DefaultNamespace());
 			Test.AddExpectedError(TEXT("Engine.IO maxPayload="),EAutomationExpectedErrorFlags::Contains,1);
-			FVaRestSioLimits HighLimits;HighLimits.bOverrideFallbackPayloadLimit=Version==TEXT("4.4");
-			Other=FVaRestSio::Make(Hub.Get(),TEXT("HighPayload"),Url(1)).NoReconnect().WithLimits(HighLimits).WithLogLevel(EVaRestLogLevel::Basic);
+			Other=FVaRestSio::Make(Hub.Get(),TEXT("HighPayload"),Url(1)).NoReconnect().WithLogLevel(EVaRestLogLevel::Basic);
 			Other.OnConnect([W](const FVaRestSioConnect&){if(auto S=W.Pin();S && !S->Cleaned) {S->PendingControl=true;S->Echo(S->Other.DefaultNamespace());}});Other.Connect();++Phase;
 		}
 		return Phase==2 && PendingControl && EchoAcks==2;
@@ -343,11 +339,8 @@ public:
 IMPLEMENT_COMPLEX_AUTOMATION_TEST(FVaRestSioReference,"Interop.VaRest.SocketIO.Reference",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 void FVaRestSioReference::GetTests(TArray<FString>& Names,TArray<FString>& Commands) const
 {
-	FString Version;FParse::Value(FCommandLine::Get(),TEXT("SioReferenceVersion="),Version);
-	// Enumerate the actual explicit version contract, never a passing skipped case.
-	const TArray<FString> Cases=Version==TEXT("4.8") ? TArray<FString>{TEXT("Recovery"),TEXT("ServerAcks"),TEXT("Auth"),TEXT("Payload"),TEXT("Namespaces"),TEXT("Binary"),TEXT("Heartbeat")} :
-		Version==TEXT("4.5") ? TArray<FString>{TEXT("Recovery")} : Version==TEXT("4.4") ? TArray<FString>{TEXT("Payload")} :
-		Version==TEXT("2") ? TArray<FString>{TEXT("UnsupportedV2")} : TArray<FString>{TEXT("ConfigurationRequired")};
+	const TArray<FString> Cases{TEXT("Recovery"), TEXT("ReconnectWithoutRecovery"), TEXT("ServerAcks"),
+		TEXT("Auth"), TEXT("Payload"), TEXT("Namespaces"), TEXT("Binary"), TEXT("Heartbeat")};
 	for(const auto& Case:Cases) { Names.Add(Case);Commands.Add(Case); }
 }
 bool FVaRestSioReference::RunTest(const FString& Parameters)
@@ -361,8 +354,8 @@ bool FVaRestSioReference::RunTest(const FString& Parameters)
 	else if(Parameters==TEXT("Namespaces"))Kind=ECase::Namespaces;
 	else if(Parameters==TEXT("Binary"))Kind=ECase::Binary;
 	else if(Parameters==TEXT("Heartbeat"))Kind=ECase::Heartbeat;
-	else if(Parameters==TEXT("UnsupportedV2"))Kind=ECase::UnsupportedV2;
-	else {AddError(TEXT("explicit official reference version/configuration required"));return false;}
+	else if(Parameters==TEXT("ReconnectWithoutRecovery"))Kind=ECase::ReconnectWithoutRecovery;
+	else {AddError(TEXT("unknown official reference test"));return false;}
 	const auto State=MakeShared<FCase,ESPMode::ThreadSafe>(*this,Kind);
 	if(!State->Begin())return false;ADD_LATENT_AUTOMATION_COMMAND(FAdvance(State));return true;
 }

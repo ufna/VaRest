@@ -1,0 +1,54 @@
+name: Dependency checks
+
+on:
+  pull_request:
+  push:
+    branches: [develop]
+  schedule:
+    - cron: '24 5 * * 2'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Audit locked dependencies including test tools
+        shell: bash
+        run: |
+          while IFS= read -r -d '' lock; do
+            echo "Checking $lock"
+            (
+              cd -- "$(dirname "$lock")"
+              npm ci --ignore-scripts --no-audit --no-fund
+              npm audit --audit-level=low
+            )
+          done < <(git ls-files -z -- 'package-lock.json' '**/package-lock.json')
+      - name: Check the Socket.IO peer and run room tests
+        run: |
+          bash -n Tools/run_interop.sh
+          node --check Tools/testserver/sio-interop/server.mjs
+          cd Tools/duo/server
+          node --test rooms.test.js
+
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Audit the WebTransport test server
+        env:
+          PIP_ONLY_BINARY: ':all:'
+        run: pipx run --spec pip-audit==2.10.1 pip-audit --strict -r Tools/browser/requirements.txt
