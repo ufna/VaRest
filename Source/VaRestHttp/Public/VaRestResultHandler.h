@@ -13,6 +13,7 @@ namespace VaRest::ModuleStopTest { class INativeProbe; }
 #include "VaRestJson.h"
 #include "VaRestJsonConvert.h"
 #include "VaRestRedactor.h"
+#include "VaRestStream.h"
 #include "VaRestTrace.h"
 
 #include <type_traits>
@@ -78,6 +79,7 @@ namespace VaRest::Http
 	class IResultHandler
 	{
 	public:
+		TUniquePtr<FStreamCallbacks> StreamCallbacks;
 		virtual ~IResultHandler() = default;
 #if WITH_DEV_AUTOMATION_TESTS
 		virtual TSharedPtr<VaRest::ModuleStopTest::INativeProbe, ESPMode::ThreadSafe> ModuleStopProbeOnGT() const { check(IsInGameThread()); return {}; }

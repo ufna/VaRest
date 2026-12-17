@@ -30,6 +30,7 @@ not an integer or is out of its range 400 ({"error", "name", ...}); each closes 
                             ?body=<text> sends it as text/plain instead
   ANY  /delay/<ms>          sleeps, then {"delayed_ms": ms}; ?key=<k> counts the requests in flight per key
   GET  /stats?key=<k>       {"in_flight", "max_in_flight", "count"} of /delay with that key; &reset=1 forgets it
+  GET or POST /mission       three incremental SSE messages with a pause between events
   GET  /drip?bytes=N&chunks=K&interval_ms=M   N bytes of 'x' in K writes, M ms apart, with Content-Length
   GET  /large?bytes=N&seed=S                  N deterministic bytes (application/octet-stream), X-Sha256 header
   GET  /large/json?bytes=N                    a JSON array of objects, at least N bytes; X-Item-Count header
@@ -287,6 +288,24 @@ def route_stats(h, match):
         if h.query.get("reset", ["0"])[0] == "1":
             STATE["delay"].pop(key, None)
     h.send_json(200, entry)
+
+
+def route_mission(h, match):
+    if h.headers.get("Accept") != "text/event-stream":
+        return h.send_json(406, {"expected": "text/event-stream"})
+    h.send_response(200)
+    h.send_header("Content-Type", "text/event-stream; charset=utf-8")
+    h.send_header("Cache-Control", "no-store")
+    h.send_header("Transfer-Encoding", "chunked")
+    h.end_headers()
+    for index, text in enumerate(("Dock 7", "Gate open", "Launch cleared"), 1):
+        if index > 1:
+            time.sleep(0.55)
+        payload = f"id: {index}\nevent: mission\ndata: {text}\n\n".encode()
+        h.wfile.write(f"{len(payload):X}\r\n".encode() + payload + b"\r\n")
+        h.wfile.flush()
+    h.wfile.write(b"0\r\n\r\n")
+    h.wfile.flush()
 
 
 def route_drip(h, match):
@@ -580,6 +599,7 @@ ROUTES = [
     (ANY, r"/status/(\d{3})", route_status),
     (ANY, r"/delay/(\d+)", route_delay),
     (("GET",), r"/stats", route_stats),
+    (("GET", "POST"), r"/mission", route_mission),
     (("GET", "HEAD"), r"/drip", route_drip),
     (("GET", "HEAD"), r"/large", route_large),
     (("GET",), r"/large/json", route_large_json),

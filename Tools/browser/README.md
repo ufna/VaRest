@@ -24,6 +24,10 @@ With Playwright and its Chromium installed, run `node Tools/browser/check-page.c
 
 The module embeds the official [Socket.IO 4.8.4 browser distribution](https://socket.io/docs/v4/client-installation/). The MIT license ships alongside it. `python3 -IB Tools/browser/vendor-socketio.py` reproduces the scoped bundle from its pinned npm SHA-512. This is a maintainer operation. Games require neither npm nor a CDN.
 
+## Incremental HTTP
+
+Run `node Tools/browser/test-stream.cjs` with Node 22 or later. This exercises the page adapter with a controlled Fetch body, including a stalled consumer, cancellation, timeout, HTTP error and the handoff of 64 KiB pieces. The Unreal client parses SSE after copying each piece into Wasm. See [the HTTP guide](../../docs/dev/using-varest.md#stream-an-http-response).
+
 ## Packaged UE 5.9 game
 
 WebRelay is a Wasm-only C++ game. It runs one sequence on the game thread using the same typed HTTP, WebSocket, Socket.IO and WebRTC API as the desktop game. The last two exchanges use the browser WebTransport adapter. It checks worker dispatch and cross-origin isolation, fetches a profile, grows shared Wasm memory, then checks binary WebSocket echo, a Socket.IO join acknowledgement, a WebRTC round trip, and both WebTransport datagrams and bidirectional streams. The peers exchange SDP in memory. The game prints the outcome in its viewport and the browser console.

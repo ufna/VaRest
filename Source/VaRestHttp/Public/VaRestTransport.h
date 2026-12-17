@@ -27,6 +27,8 @@ struct FVaRestTransportProbe
 	std::atomic<double> StatusAt{ -1.0 };
 };
 
+namespace VaRest::Http { class FResponseStream; }
+
 /** One attempt, as the transport sees it */
 struct FVaRestTransportRequest
 {
@@ -61,6 +63,8 @@ struct FVaRestTransportRequest
 	EVaRestPriority Priority = EVaRestPriority::Normal;
 	/** Non-empty: stream the response body into this file (SaveTo's temp file) instead of memory */
 	FString ResponseFile;
+	/** Only set for transports that support incremental delivery. */
+	TSharedPtr<VaRest::Http::FResponseStream> Stream;
 	/**
 	 * The result's JSON cap (MaxJsonBytes, decision 20); 0 for results that are not JSON or have no cap. The body sink
 	 * stops the transfer once more arrived (Failure Other, detail ResponseTooLarge) and reserves at most MaxBodyBytes + 1
@@ -123,6 +127,7 @@ using FVaRestTransportComplete = TUniqueFunction<void(FVaRestTransportResult&&)>
 class IVaRestTransport
 {
 public:
+	virtual bool SupportsStreaming() const { return false; }
 	virtual ~IVaRestTransport() = default;
 
 	/**

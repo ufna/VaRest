@@ -4,6 +4,7 @@
 #include "VaRestIdentity.h"
 #include "VaRestPersistenceGuard.h"
 #include "Misc/Guid.h"
+#include "VaRestResponseStream.h"
 #include "VaRestClientState.h"
 #include "VaRestConnectivity.h"
 #include "VaRestPersistence.h"
@@ -158,6 +159,24 @@ namespace VaRest::Http::PipelinePrivate
 	/** Game thread: calls OnProgress when the probe changed since the last call */
 	void DeliverProgress(FExchangeState& Ex)
 	{
+		// A handler may cancel, log out or tear down its owner while multiple events are ready.
+		const auto CanDeliver = [&Ex]
+		{
+			return Ex.Handler && !Ex.bFinished && !Ex.bCompletionQueued && !Ex.IsCancelRequested()
+				&& !IsOwnerGone(Ex) && !Ex.Login.Changed() && !FClientState::IsShuttingDown()
+				&& Ex.State && !Ex.State->ManagedAdmissionIsClosed();
+		};
+		if (Ex.Stream && CanDeliver() && Ex.Handler->StreamCallbacks)
+		{
+			FStreamBatch Batch = Ex.Stream->Take();
+			VAREST_LLM_SCOPE_SENDER(Ex.SenderTags);
+			if (!Batch.Bytes.IsEmpty()) Ex.Handler->StreamCallbacks->OnChunk(Batch.Bytes);
+			for (const FVaRestServerEvent& Event : Batch.Events)
+			{
+				if (!CanDeliver()) break;
+				Ex.Handler->StreamCallbacks->OnEvent(Event);
+			}
+		}
 		// No progress for a request being canceled, whose owner is gone, or at shutdown (spec 3.2: no callbacks; review C-1).
 		// The last call comes from OnAttemptDone after Task 11's owner check only marks it: without this, OnProgress
 		// would run into a destroyed owner.
@@ -217,7 +236,7 @@ namespace VaRest::Http::PipelinePrivate
 		};
 		if (!PrepareManagedGTCallback(Exchange, Poll))
 			return; // optional progress sample refused at shared64; actual physical end still delivers its final counts
-		Ex.ProgressTimer = Ex.Config->Clock->SetTimer(ProgressInterval, MoveTemp(Poll));
+		Ex.ProgressTimer = Ex.Config->Clock->SetTimer(Ex.Stream ? 1.0 / 60.0 : ProgressInterval, MoveTemp(Poll));
 	}
 
 	/**
@@ -650,6 +669,11 @@ namespace VaRest::Http::PipelinePrivate
 			const int64 JsonLimit = Ex.Handler && Ex.Handler->DecodesJson() ? Ex.MaxJsonBytes : 0;
 			const int64 BufferLimit = Ex.TempFile.IsEmpty() ? Cfg.MaxResponseBytes : 0;
 			Ex.BodyLimit = JsonLimit && BufferLimit ? FMath::Min(JsonLimit, BufferLimit) : FMath::Max(JsonLimit, BufferLimit);
+			if (Ex.Handler && Ex.Handler->StreamCallbacks)
+			{
+				Ex.Stream = MakeShared<FResponseStream>(!!Ex.Handler->StreamCallbacks->OnEvent);
+				Request.Stream = Ex.Stream;
+			}
 			Request.MaxBodyBytes = Ex.BodyLimit;
 			Request.Clock = Cfg.Clock;
 			Request.Probe->UploadTotal = Ex.Body.ContentLength;
@@ -659,7 +683,7 @@ namespace VaRest::Http::PipelinePrivate
 			// Decision 29 (review N-9): a callback, not only the trace, asked -- on curl the upload is then counted
 			Request.bProgressCallback = Request.bReportProgress;
 			Ex.LastProgress = FVaRestProgress();
-			const bool bWantsProgress = Request.bReportProgress;
+			const bool bWantsProgress = Request.bReportProgress || Ex.Stream.IsValid();
 			// IN-11: the transport's timing delegates are bound only when a sink wants metadata at dispatch. UploadDoneAt needs
 			// the progress binding too: curl stamps it from the counted upload, Apple from the progress delegate (Task 7). The
 			// callback's own flags were taken above, so no progress timer runs and curl is not told a callback asked.
@@ -935,6 +959,12 @@ VaRest::Http::FFinish VaRest::Http::FClientState::MakeFinish(const FExchangeStat
 
 bool VaRest::Http::FClientState::Resolve(FExchangeState& Exchange, FString& OutError) const
 {
+	if (Exchange.Handler && Exchange.Handler->StreamCallbacks &&
+		(!Exchange.Config->Transport || !Exchange.Config->Transport->SupportsStreaming()))
+	{
+		OutError = TEXT("Transport does not support incremental HTTP responses");
+		return false;
+	}
 	const FClientConfig& Cfg = *Exchange.Config;
 	// Final review I3: the verb is request-line text. curl sends any verb but GET, POST, PUT, HEAD and DELETE verbatim as
 	// CURLOPT_CUSTOMREQUEST (CurlHttp.cpp:990-993), so CR LF or a space in it would rewrite the request line and inject
@@ -1256,6 +1286,15 @@ void VaRest::Http::FClientState::OnAttemptDone(const FVaRestExchangeRef& Exchang
 	const bool bCurrent = Tag.Serial != 0 && Tag.Serial == Ex.LiveDispatch;
 	if (bCurrent)
 	{
+		if (Ex.Stream)
+		{
+			const FName StreamError = Ex.Stream->Seal(Result.Status, Result.ContentType);
+			if (!StreamError.IsNone())
+			{
+				Result.Failure = EVaRestTransportFailure::Other;
+				Result.FailureDetail = StreamError;
+			}
+		}
 		Ex.TransportCall.Reset();
 		Ex.LiveDispatch = 0;
 	}

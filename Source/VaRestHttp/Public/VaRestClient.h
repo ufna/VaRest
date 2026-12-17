@@ -486,6 +486,34 @@ public:
 		return MoveTemp(*this);
 	}
 
+	/** Consume a successful response incrementally on the game thread. The view is valid only during the call.
+	 * Bytes may split UTF-8 characters or combine multiple writes. Use Get<void> or Post<void> for streams.
+	 * Disables caching and retries. The response is not retained. */
+	TVaRestRequest OnChunk(TUniqueFunction<void(TConstArrayView<uint8>)> Callback) && requires std::is_void_v<T>
+	{
+		if (!Callback || Handler().StreamCallbacks) Spec->Fail(TEXT("Choose one non-empty stream callback"));
+		else
+		{
+			Handler().StreamCallbacks = MakeUnique<VaRest::Http::FStreamCallbacks>();
+			Handler().StreamCallbacks->OnChunk = MoveTemp(Callback);
+		}
+		return MoveTemp(*this);
+	}
+
+	/** Decode text/event-stream on this single HTTP request. Complete events arrive before OnComplete.
+	 * No automatic reconnection. Pass Last-Event-ID on a new request to resume when the service supports it. */
+	TVaRestRequest OnSseEvent(TUniqueFunction<void(const FVaRestServerEvent&)> Callback) && requires std::is_void_v<T>
+	{
+		if (!Callback || Handler().StreamCallbacks) Spec->Fail(TEXT("Choose one non-empty stream callback"));
+		else
+		{
+			Handler().StreamCallbacks = MakeUnique<VaRest::Http::FStreamCallbacks>();
+			Handler().StreamCallbacks->OnEvent = MoveTemp(Callback);
+			Spec->Headers.Set(TEXT("Accept"), TEXT("text/event-stream"));
+		}
+		return MoveTemp(*this);
+	}
+
 	TVaRestRequest Tag(FName InTag) &&
 	{
 		Spec->Tag = InTag;

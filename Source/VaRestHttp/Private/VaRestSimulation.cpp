@@ -77,6 +77,7 @@ namespace VaRest::Simulation
 		TSharedRef<IVaRestTransport> Base;
 	public:
 		explicit FSimulatedTransport(TSharedRef<IVaRestTransport> In) : Base(MoveTemp(In)) {}
+		bool SupportsStreaming() const override { return Base->SupportsStreaming(); }
 		bool SendsBodyFor(FStringView Verb) const override { return Base->SendsBodyFor(Verb); }
 		TSharedRef<IVaRestTransportCall> Start(FVaRestTransportRequest&& R, FVaRestTransportComplete&& Done) override
 		{

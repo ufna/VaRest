@@ -224,6 +224,15 @@ void VaRest::Http::FRequestSpecAccess::InitializeExchange(FRequestSpec& Spec, FE
 	Ex.bPreserveOwnHeaderLines = Spec.bPreserveOwnHeaderLines;
 	Ex.Body = MoveTemp(Spec.Body);
 	if (Spec.bRequireProvider && !Ex.Config->Auth) Spec.Fail(TEXT("RequireAuth needs an authentication provider"));
+	if (Spec.Handler && Spec.Handler->StreamCallbacks)
+	{
+		if (Spec.bOnHttpThread || Spec.bKeepBody || !Spec.SaveTo.IsEmpty() || Spec.bQueueWhenOffline || Spec.bAuthRefresh
+			|| Spec.Envelope.IsSet() || (Spec.Retry.IsSet() && Spec.Retry->MaxRetries > 0 && !Spec.bNoRetry))
+			Spec.Fail(TEXT("Stream callbacks require single-attempt, game-thread delivery without buffering, queue or envelope"));
+		Spec.bNoRetry = true;
+		Spec.bNoEnvelope = true;
+		Spec.Cache = FVaRestCachePolicy();
+	}
 	Ex.BuildError = MoveTemp(Spec.BuildError);
 	Ex.Tag = Spec.Tag;
 	Ex.Endpoint = Spec.Endpoint;

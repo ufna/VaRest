@@ -116,6 +116,45 @@ Acquire the subsystem from your game instance. Call `Fetch` on the game thread, 
 - `WithMaxResponseBytes` caps buffered responses including void and errors at 64 MiB by default. JSON also respects `WithMaxJsonBytes`. Zero disables the respective cap. Use `SaveTo` for streaming downloads.
 - Default callbacks run on the game thread. `OnHttpThread()` invokes on a worker. Make captures safe to release on either thread and never dereference a UObject from a worker.
 
+## Stream an HTTP response
+
+Use the current source checkout for these calls. Preview 2 predates this API. Use `Get<void>` or `Post<void>` when the game needs data while the response is still open. Keep the returned handle and cancel it when the screen closes.
+
+The [Live orders example](https://github.com/ufna/VaRest/blob/develop/Demo/Plugins/RelayLab/Source/RelayLab/Private/RelayGameMode.cpp) runs against the local Relay server. The first message updates the HUD while the next two are still on the way.
+
+```cpp
+auto Feed = Api.Get<void>(TEXT("/mission")).Owner(this)
+    .OnSseEvent([this](const FVaRestServerEvent& Event)
+    {
+        if (Event.Type == TEXT("mission")) Status = Event.Data;
+    })
+    .OnError([this](const FVaRestError& Error) { Failure(Error); })
+    .Send();
+```
+
+`OnSseEvent` sets `Accept: text/event-stream` and checks the response media type. It handles UTF-8 across reads, comments, multiple data lines and inherited IDs. A blank line completes the event. An unfinished event at EOF is discarded. The default type is `message`. The application decides how to parse `Data`, including any JSON or service-specific end markers. For an authenticated POST, put the request JSON in `Body` and use the same event callback.
+
+For arbitrary bytes, use `OnChunk` and feed the view to your own incremental decoder. Copy any bytes you need after the callback returns. One callback can contain part of a character, several server writes or both.
+
+```cpp
+auto Audio = Api.Get<void>(TEXT("/audio")).Owner(this)
+    .OnChunk([this](TConstArrayView<uint8> Bytes) { Decoder.Push(Bytes); })
+    .OnComplete([this](const TVaRestResult<void>& Result)
+    {
+        if (Result.Error.IsError()) Failure(Result.Error);
+        else Decoder.Finish();
+    })
+    .Send();
+```
+
+### Stream lifetime and limits
+
+- One request has one consumer. Successful data callbacks run on the game thread before terminal delivery. HTTP errors follow the usual error path. No full response body is kept on success. A later connection failure can still follow earlier data.
+- Streaming bypasses the response cache, automatic retries and replays after a 401. Reconnect explicitly if appropriate. For a resumable feed, save the ID of the last processed event and send it as `Last-Event-ID` on a new request. Server retry hints do not trigger a connection. Avoid automatically repeating a POST.
+- The usual timeouts and operation deadline still apply. For longer sessions set the time budget explicitly and arrange for heartbeats inside the idle timeout. Cancellation, owner destruction and changes of login stop further data callbacks.
+- The reader bounds the pending queue to 1 MiB of raw bytes or roughly 1 MiB of decoded event text and 1,024 queued events. Individual SSE records have a 256 KiB input limit. Slow consumers can receive `StreamBackpressure`, oversized events `StreamEventTooLarge`, and invalid SSE media types `StreamContentType`. These are decode failures. The browser hands up to 64 KiB to Wasm at a time.
+- Combining a stream with `SaveTo`, `KeepBody`, an explicit response envelope, offline queuing, worker delivery or an explicit retry policy with retries enabled is a configuration error. Use `SaveTo` for direct file downloads.
+
 ## Decide what persists
 
 The core includes `WithCache(FVaRestCachePolicy::Memory())` and `MemoryAndDisk()`. Choose the policy per service. Use `NoCache()` for a sensitive read. Authenticated cache entries and queue replay require a stable account identity.

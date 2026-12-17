@@ -17,6 +17,7 @@ namespace VaRest::Simulation { TSharedRef<IVaRestTransport> Wrap(TSharedRef<IVaR
 #include "Misc/ConfigCacheIni.h"
 #include "VaRestBodySink.h"
 #include "VaRestHttpStats.h"
+#include "VaRestResponseStream.h"
 #include "VaRestHttpTransportInternal.h"
 #include "VaRestTrace.h"
 
@@ -133,6 +134,7 @@ namespace VaRest::Http::HttpTransportPrivate
 	{
 	public:
 		virtual TSharedRef<IVaRestTransportCall, ESPMode::ThreadSafe> Start(FVaRestTransportRequest&& Request, FVaRestTransportComplete&& OnComplete) override;
+		virtual bool SupportsStreaming() const override { return true; }
 		virtual bool SendsBodyFor(FStringView Verb) const override { return IsBodyVerb(Verb); }
 	};
 
@@ -260,7 +262,9 @@ namespace VaRest::Http::HttpTransportPrivate
 		Http->SetPriority(MapPriority(Request.Priority));
 		// Spec 1: complete on the HTTP thread; the completion below only moves bytes and dispatches. Spec 9's fallback
 		// completes on the game thread instead; the completion code is the same either way.
-		Http->SetDelegateThreadPolicy(CVarCompleteOnGameThread.GetValueOnAnyThread()
+		// Streaming requires the status and headers before the body, even in game-thread fallback mode.
+		const auto Stream = Request.Stream;
+		Http->SetDelegateThreadPolicy(!Stream && CVarCompleteOnGameThread.GetValueOnAnyThread()
 			? EHttpRequestDelegateThreadPolicy::CompleteOnGameThread
 			: EHttpRequestDelegateThreadPolicy::CompleteOnHttpThread);
 
@@ -275,7 +279,7 @@ namespace VaRest::Http::HttpTransportPrivate
 		// DownloadTotal shows it (docs/dev/http-thread-completion.md). It also collects each header line apart (AddHeader,
 		// plan decision 14). Not an IN-11 bind: the sink and the result need it whether or not anything is traced, so
 		// DelegateBinds does not count it.
-		Http->OnHeaderReceived().BindLambda([Completion](FHttpRequestPtr, const FString& HeaderName, const FString& HeaderValue)
+		Http->OnHeaderReceived().BindLambda([Completion, Stream](FHttpRequestPtr, const FString& HeaderName, const FString& HeaderValue)
 		{
 			// Spec 4.8 (Task 20 review M-3): the header list grows here, on the HTTP thread, outside any scope VaRest set
 			LLM_SCOPE_BYTAG(VaRest);
@@ -283,14 +287,23 @@ namespace VaRest::Http::HttpTransportPrivate
 			{
 				Completion->bEncodedBody = true;
 			}
+			if (Stream && HeaderName.Equals(TEXT("Content-Type"), ESearchCase::IgnoreCase))
+				Stream->SetContentType(HeaderValue);
 			Completion->AddHeader(HeaderName, HeaderValue);
 		});
 
 		const TWeakPtr<IHttpRequest, ESPMode::ThreadSafe> WeakHttp = Http;
-		Http->SetResponseBodyReceiveStreamDelegateV2(FHttpRequestStreamDelegateV2::CreateLambda([Completion, WeakHttp](void* Ptr, int64& InOutLength)
+		const bool bReceiveBound = Http->SetResponseBodyReceiveStreamDelegateV2(FHttpRequestStreamDelegateV2::CreateLambda([Completion, WeakHttp, Stream](void* Ptr, int64& InOutLength)
 		{
 			// Spec 4.8: the response body grows here, on the HTTP thread, outside any scope VaRest set on the game thread
 			LLM_SCOPE_BYTAG(VaRest);
+			// Keep HTTP error bodies in the normal bounded error path. Never publish them as application data.
+			if (Stream && !Stream->IsErrorResponse())
+			{
+				if (!Stream->Write(Ptr, InOutLength)) InOutLength = 0;
+				Completion->Probe->BytesReceived.store(Stream->Num());
+				return;
+			}
 			int64 ContentLength = -1;
 			if (Completion->Sink->Num() == 0)
 			{
@@ -315,6 +328,9 @@ namespace VaRest::Http::HttpTransportPrivate
 			}
 		}));
 
+		if (Stream && !bReceiveBound)
+			return FailBeforeConnect(Http, Completion, TEXT("ResponseBodyRejected"));
+
 		if (Request.bReportProgress)
 		{
 			++FVaRestTrace::Counters().DelegateBinds;
@@ -331,11 +347,12 @@ namespace VaRest::Http::HttpTransportPrivate
 				}
 			});
 		}
-		if (Request.bReportStatusTime)
+		if (Request.bReportStatusTime || Stream)
 		{
 			++FVaRestTrace::Counters().DelegateBinds;
-			Http->OnStatusCodeReceived().BindLambda([Completion](FHttpRequestPtr, int32)
+			Http->OnStatusCodeReceived().BindLambda([Completion, Stream](FHttpRequestPtr, int32 Code)
 			{
+				if (Stream) Stream->SetStatus(Code);
 				if (Completion->Probe->StatusAt.load() < 0.0)
 				{
 					Completion->Probe->StatusAt = Completion->Now();
@@ -343,7 +360,7 @@ namespace VaRest::Http::HttpTransportPrivate
 			});
 		}
 
-		Http->OnProcessRequestComplete().BindLambda([Completion](FHttpRequestPtr Req, FHttpResponsePtr Resp, bool bSucceeded)
+		Http->OnProcessRequestComplete().BindLambda([Completion, Stream](FHttpRequestPtr Req, FHttpResponsePtr Resp, bool bSucceeded)
 		{
 			// The HTTP thread (the game thread under the spec 9 fallback). Read what the engine holds, take the body from our
 			// sink, hand the result on: no parsing here.
@@ -430,7 +447,14 @@ namespace VaRest::Http::HttpTransportPrivate
 			// Review M-18 (task 7 review M-4): what was sent when anything watched it -- the counting archive, or the progress
 			// delegate, whose last call precedes this (curl: CurlHttp.cpp:1274) -- otherwise the body's size
 			Result.BytesUp = Completion->CountedUpload.IsValid() || Completion->bProgressBound ? Completion->Probe->BytesSent.load() : Completion->BytesUp;
-			Result.BytesDown = Received.Num();
+			Result.BytesDown = Stream && Stream->Num() ? Stream->Num() : Received.Num();
+			if (Stream && !Result.Body.IsEmpty() && Result.Status >= 200 && Result.Status < 300)
+			{
+				// A mock or backend that skipped the receive callback cannot provide incremental delivery.
+				Result.Failure = EVaRestTransportFailure::Other;
+				Result.FailureDetail = TEXT("ResponseBodyRejected");
+				Result.Body.Empty();
+			}
 			if (Completion->bStamp)
 			{
 				Result.TransportDoneAt = Completion->Now();

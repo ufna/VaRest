@@ -35,7 +35,8 @@ constexpr FLesson Lessons[] = {
 	{TEXT("File transfer"), TEXT("HTTP   /   File body"), TEXT("Download a profile to disk, upload the file and verify the echoed body against the saved bytes."), TEXT("Transfer file"), TEXT("GET  /profile   +   POST  /echo")},
 	{TEXT("WebSocket"), TEXT("WebSocket   /   Reconnect"), TEXT("Force a server restart on the first connection. Reconnect automatically and verify both a text message and a binary echo."), TEXT("Drop connection"), TEXT("WS  /radio")},
 	{TEXT("Socket.IO"), TEXT("Socket.IO   /   ACK"), TEXT("Join a lobby over WebSocket. Require the server to acknowledge this exact event within four seconds."), TEXT("Join lobby"), TEXT("EMIT  join   /   lobby-02")},
-	{TEXT("WebRTC"), TEXT("WebRTC   /   DataChannel"), TEXT("Exchange an offer and answer locally. Send four binary bytes directly between two peers and verify the echo. No signaling server required here."), TEXT("Connect peers"), TEXT("SCTP   /   DTLS   /   channel 0")}
+	{TEXT("WebRTC"), TEXT("WebRTC   /   DataChannel"), TEXT("Exchange an offer and answer locally. Send four binary bytes directly between two peers and verify the echo. No signaling server required here."), TEXT("Connect peers"), TEXT("SCTP   /   DTLS   /   channel 0")},
+	{TEXT("Live orders"), TEXT("HTTP   /   Server-Sent Events"), TEXT("Watch three orders arrive on one open request. Each message updates the game before the mission feed closes."), TEXT("Receive orders"), TEXT("GET   /mission   /   SSE")}
 };
 constexpr int32 Count = UE_ARRAY_COUNT(Lessons);
 const FLinearColor Mint = FLinearColor::FromSRGBColor(FColor(104,242,207));

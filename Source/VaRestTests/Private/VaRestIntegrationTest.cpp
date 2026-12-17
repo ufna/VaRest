@@ -439,6 +439,73 @@ bool FVaRestIntegrationStatusTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FVaRestIntegrationStreaming, "VaRest.Integration.Http.Streaming",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
+
+bool FVaRestIntegrationStreaming::RunTest(const FString&)
+{
+	using namespace VaRest::Http::Testing;
+	using namespace VaRestTestsIntegrationPrivate;
+	FString BaseUrl;
+	if (!ServerUrl(*this, BaseUrl)) return false;
+	FVaRestClient Client = MakeClient(BaseUrl);
+	auto Orders = MakeShared<TArray<FString>>();
+	auto Events = MakeOutcome<void>();
+	Observe(Client.Post<void>(TEXT("/mission")).Body(FVaRestJson::Object()).OnSseEvent(
+		[Orders](const FVaRestServerEvent& Event)
+		{
+			if (IsInGameThread() && Event.Type == TEXT("mission")) Orders->Add(Event.Id + TEXT(" ") + Event.Data);
+		}), Events).Send();
+	TestTrue(TEXT("early event before completion"), PumpUntil([Orders] { return Orders->Num() > 0; }, 5., true)
+		&& !Events->IsDone() && Orders->Num() == 1);
+	TestTrue(TEXT("one successful completion"), Wait(Events) && Events->SuccessCalls == 1 && Events->CompleteCalls == 1);
+	if (Events->Error.IsError()) AddError(Events->Error.Describe());
+	TestEqual(TEXT("ordered SSE POST"), FString::Join(*Orders, TEXT("|")), FString(TEXT("1 Dock 7|2 Gate open|3 Launch cleared")));
+	TestTrue(TEXT("completed body empty"), Events->Response.Body.IsEmpty());
+
+	auto Bytes = MakeShared<TArray<uint8>>();
+	auto Raw = MakeOutcome<void>();
+	Observe(Client.Get<void>(TEXT("/drip?bytes=9&chunks=3&interval_ms=200"))
+		.OnChunk([Bytes](TConstArrayView<uint8> Part) { Bytes->Append(Part.GetData(), Part.Num()); }), Raw).Send();
+	TestTrue(TEXT("first bytes while in flight"), PumpUntil([Bytes] { return !Bytes->IsEmpty(); }, 5., true)
+		&& Bytes->Num() < 9 && !Raw->IsDone());
+	TestTrue(TEXT("exact byte count"), Wait(Raw) && Raw->SuccessCalls == 1 && Bytes->Num() == 9);
+
+	auto Canceled = MakeOutcome<void>();
+	auto Handle = MakeShared<FVaRestRequestHandle>();
+	auto Count = MakeShared<int32>(0);
+	*Handle = Observe(Client.Get<void>(TEXT("/mission")).OnSseEvent([Count, Handle](const auto&)
+	{
+		++*Count;
+		Handle->Cancel();
+	}), Canceled).Send();
+	TestTrue(TEXT("cancel inside callback"), Wait(Canceled) && *Count == 1
+		&& Canceled->Error.Kind == EVaRestErrorKind::Canceled && Canceled->CompleteCalls == 1);
+
+	auto WrongType = MakeOutcome<void>();
+	Observe(Client.Get<void>(TEXT("/profile")).OnSseEvent([Count](const auto&) { ++*Count; }), WrongType).Send();
+	TestTrue(TEXT("require event stream MIME"), Wait(WrongType) && WrongType->Error.Kind == EVaRestErrorKind::Decode && *Count == 1);
+	auto HttpError = MakeOutcome<void>();
+	Observe(Client.Get<void>(TEXT("/missing-stream")).OnChunk([Count](auto) { ++*Count; }), HttpError).Send();
+	TestTrue(TEXT("error body never reaches the consumer"), Wait(HttpError)
+		&& HttpError->Error.Kind == EVaRestErrorKind::Http && *Count == 1);
+	auto Conflict = MakeOutcome<void>();
+	Observe(Client.Get<void>(TEXT("/profile")).KeepBody().OnChunk([](auto) {}), Conflict).Send();
+	TestTrue(TEXT("stream cannot retain a body"), Wait(Conflict) && Conflict->Error.Kind == EVaRestErrorKind::Config);
+
+	Client.SetSessionHeader(TEXT("X-Pilot"), TEXT("first"));
+	auto Logout = MakeOutcome<void>();
+	auto Seen = MakeShared<int32>(0);
+	Observe(Client.Get<void>(TEXT("/mission")).OnSseEvent([Client, Seen](const auto&) mutable
+	{
+		++*Seen;
+		Client.ClearSession();
+	}), Logout).Send();
+	TestTrue(TEXT("logout suppresses further events"), Wait(Logout) && *Seen == 1
+		&& Logout->Error.Kind == EVaRestErrorKind::Auth && Logout->Error.Code == TEXT("SessionCleared"));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FVaRestIntegrationTimeoutTest, "VaRest.Integration.Http.Timeouts",
 	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
 

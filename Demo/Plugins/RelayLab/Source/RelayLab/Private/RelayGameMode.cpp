@@ -299,6 +299,23 @@ void ARelayGameMode::Act()
 			GetWorldTimerManager().SetTimer(PeerTimer, this, &ThisClass::PumpPeers, .016f, true);
 		break;
 	}
+	case 11:
+	{
+		auto Orders = MakeShared<TArray<FString>>();
+		Api.Get<void>(TEXT("/mission")).Owner(this)
+			.OnSseEvent([this, Orders](const FVaRestServerEvent& Event)
+			{
+				if (Event.Type != TEXT("mission")) return;
+				Orders->Add(Event.Data);
+				Status = FString::Printf(TEXT("Order %s / 3    %s"), *Event.Id, *Event.Data);
+			})
+			.OnSuccess([this, Orders]()
+			{
+				Finish(Orders->Num() == 3 && Orders->Last() == TEXT("Launch cleared"),
+					FString::Join(*Orders, TEXT("  /  ")));
+			}).OnError(Fail).Send();
+		break;
+	}
 	}
 }
 

@@ -1,6 +1,6 @@
 # Relay / VaRest 2 playable sample
 
-Trace a request from your game to a local service. Pick any of eleven experiments, run the action and watch the result. The graph shows the active route, connection state and total operation time, including manual pauses. The moving pulses illustrate traffic at a readable speed. Actual checks come from VaRest callbacks or peer events.
+Trace a request from your game to a local service. Pick any of twelve experiments, run the action and watch the result. The graph shows the active route, connection state and total operation time, including manual pauses. The moving pulses illustrate traffic at a readable speed. Actual checks come from VaRest callbacks or peer events.
 
 ## First launch
 
@@ -45,12 +45,13 @@ python3 relay.py play /path/to/UE_5.9
 | 09 WebSocket | Drop the link. The service closes the first call with 1012. | Observe WebSocket reconnect, a text echo and a three-byte binary echo. |
 | 10 Socket.IO | Emit join for lobby-02. | Wait up to four seconds for a Socket.IO acknowledgement tied to this event. |
 | 11 WebRTC | Connect two peers and send four bytes. | Negotiate an ordered DataChannel, verify a binary echo including a zero byte and close both peers. |
+| 12 Live orders | Receive three orders over one HTTP stream. | React to each Server-Sent Event as it arrives, before the final completion callback. |
 
 Click **Network Inspector** in a desktop development session. Select **Retry policy** traffic and open **Timing** to compare attempts. Try the **Errors** filter, then **WebSocket → Frames**. Use **All** to return. Clear between experiments or pause capture before comparing two calls. Review any exported HAR before sharing. In experiment 11, select **WebRTC** and open either peer. **Connection** shows the peer role, ICE path and timing when available. **Messages** shows four bytes in each direction. The two local peers pass descriptions in memory, then use an actual WebRTC channel. A remote game would exchange descriptions using its own authenticated service.
 
 ## Reproduce the checks
 
-After building, run an unattended pass through the same actions. The final game log line should include `RELAY COMPLETE 11/11`. A failure requests a nonzero exit. The headless pass skips the visual review.
+After building, run an unattended pass through the same actions. The final game log line should include `RELAY COMPLETE 12/12`. A failure requests a nonzero exit. The headless pass skips the visual review.
 
 ```sh
 python3 relay.py play /path/to/UE_5.9 --smoke

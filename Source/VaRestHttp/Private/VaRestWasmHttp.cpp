@@ -2,6 +2,7 @@
 #if defined(__EMSCRIPTEN__)
 #include "VaRestTransport.h"
 #include "VaRestHttpTransportInternal.h"
+#include "VaRestResponseStream.h"
 #include "Containers/Ticker.h"
 #include "HttpManager.h"
 #include "HttpModule.h"
@@ -17,6 +18,7 @@ class FAttempt final : public IVaRestTransportCall
 	FVaRestTransportComplete Done;
 	FVaRestTransportResult Result;
 	TSharedRef<FVaRestTransportProbe> Probe;
+	TSharedPtr<FResponseStream> Stream;
 
 	void Release()
 	{
@@ -61,13 +63,14 @@ public:
 		if (!Writer->Close()) return Finish(E::Other, TEXT("InvalidHeader"));
 		const auto Millis = [](float Seconds) { return FMath::CeilToInt(FMath::Clamp(Seconds, 0.f, 2147483.f) * 1000.f); };
 		const int32 Limit = int32(FMath::Min<int64>(R.MaxBodyBytes > 0 ? R.MaxBodyBytes : 64 * 1024 * 1024, MAX_int32 - 1));
+		Stream = R.Stream;
 		Id = MAIN_THREAD_EM_ASM_INT({
 			try {
 				return globalThis.VaRestWeb.beginAttempt(UTF8ToString($0), UTF8ToString($1), JSON.parse(UTF8ToString($2)),
-					new Uint8Array(HEAPU8.subarray(Number($3), Number($3) + $4)), $5, $6, $7);
+					new Uint8Array(HEAPU8.subarray(Number($3), Number($3) + $4)), $5, $6, $7, $8);
 			} catch (e) { return 0; }
 		}, TCHAR_TO_UTF8(*R.Url), TCHAR_TO_UTF8(*R.Verb), TCHAR_TO_UTF8(*Headers), R.Body.GetData(), R.Body.Num(),
-			Limit, Millis(R.Timeout), Millis(R.ActivityTimeout));
+			Limit, Millis(R.Timeout), Millis(R.ActivityTimeout), int32(Stream.IsValid()));
 		if (!Id) return Finish(E::Other, TEXT("BodyRejected"));
 		Result.EffectiveUrl = R.Url;
 		Result.BytesUp = R.Body.Num();
@@ -77,10 +80,16 @@ public:
 	bool Poll()
 	{
 		if (!Id) return false;
-		int32 Sizes[2]{};
+		int32 Sizes[3]{};
 		const int32 State = MAIN_THREAD_EM_ASM_INT({
 			const entry = globalThis.VaRestWeb.attempt($0);
 			if (!entry) return -1;
+			if (entry.part) {
+				HEAP32[Number($1)/4] = entry.part.length;
+				HEAP32[Number($1)/4+1] = entry.status;
+				HEAP32[Number($1)/4+2] = entry.sse ? 1 : 0;
+				return -4;
+			}
 			if (entry.state > 0) {
 				HEAP32[Number($1)/4] = entry.data.length;
 				HEAP32[Number($1)/4+1] = entry.meta.length;
@@ -88,6 +97,25 @@ public:
 			return entry.state;
 		}, Id, &Sizes[0]);
 		if (!State) return true;
+		if (State == -4)
+		{
+			if (!Stream || Sizes[0] <= 0 || Sizes[0] > 65536) return Finish(E::Other, TEXT("ResponseBodyRejected"));
+			TArray<uint8> Part;
+			Part.SetNumUninitialized(Sizes[0]);
+			const int32 Copied = MAIN_THREAD_EM_ASM_INT({
+				const part = globalThis.VaRestWeb.takePart($0);
+				if (!part || part.length !== $2) return 0;
+				HEAPU8.set(part, Number($1));
+				return 1;
+			}, Id, Part.GetData(), Sizes[0]);
+			if (!Copied) return Finish(E::Connection);
+			Stream->SetStatus(Sizes[1]);
+			if (Sizes[2]) Stream->SetContentType(TEXTVIEW("text/event-stream"));
+			if (!Stream->Write(Part.GetData(), Part.Num())) return Finish(E::Other, TEXT("ResponseBodyRejected"));
+			Result.BytesDown = Stream->Num();
+			Probe->BytesReceived.store(Result.BytesDown);
+			return true;
+		}
 		if (State == -3) return Finish(E::Other, TEXT("ResponseTooLarge"));
 		if (State == -2) return Finish(E::Timeout);
 		if (State < 0) return Finish(E::Connection);
@@ -111,7 +139,7 @@ public:
 		}
 		Result.ContentType = Result.Headers.Get(TEXT("Content-Type"));
 		Result.Status = State;
-		Result.BytesDown = Sizes[0];
+		Result.BytesDown += Sizes[0];
 		Probe->BytesReceived.store(Result.BytesDown);
 		Probe->DownloadTotal.store(Result.BytesDown);
 		return Finish(E::None);
@@ -121,6 +149,7 @@ public:
 class FTransport final : public IVaRestTransport
 {
 public:
+	bool SupportsStreaming() const override { return true; }
 	bool SendsBodyFor(FStringView Verb) const override { return IsBodyVerb(Verb); }
 	TSharedRef<IVaRestTransportCall> Start(FVaRestTransportRequest&& R, FVaRestTransportComplete&& Callback) override
 	{

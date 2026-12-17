@@ -32,7 +32,8 @@ EVaRestErrorKind VaRest::Http::KindFor(EVaRestTransportFailure Failure, FName De
 		return EVaRestErrorKind::Config;
 	}
 	// What came back could not be kept (M3 decision 20, review M-7)
-	if (IsOneOf(Detail, { TEXT("ResponseFileWriteFailed"), TEXT("ResponseBodyRejected"), TEXT("ResponseTooLarge") }))
+	if (IsOneOf(Detail, { TEXT("ResponseFileWriteFailed"), TEXT("ResponseBodyRejected"), TEXT("ResponseTooLarge"),
+		TEXT("StreamBackpressure"), TEXT("StreamContentType"), TEXT("StreamEventTooLarge"), TEXT("StreamStatusUnavailable") }))
 	{
 		return EVaRestErrorKind::Decode;
 	}

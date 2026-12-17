@@ -54,6 +54,8 @@ Give your coding agent the [integration guide](docs/dev/using-varest.md) and a s
 
 Your agent writes ordinary C++ in your game module. VaRest needs no AI service at runtime. Start with [the complete profile service](docs/dev/using-varest.md#a-game-owned-profile-service) for client lifetime, field validation and error handling.
 
+[Stream an HTTP response](docs/dev/using-varest.md#stream-an-http-response) with `OnChunk` for raw bytes or `OnSseEvent` for Server-Sent Events. Both are available in the source checkout.
+
 ## Debug traffic in Unreal
 
 Open **Tools → VaRest Network Inspector** and press Play. Select an HTTP call to see each attempt, cache hits and timing. For a live connection, follow [WebSocket frames](site/frames.png), [Socket.IO events](site/socketio.png) or [WebRTC traffic](site/channel.png).
@@ -70,7 +72,7 @@ Quick play uses the VaRest browser transport and works without WebGPU. [**Launch
 
 [![Relay shows the route between an Unreal game and a service](docs/release/relay.jpg)](Demo/README.md)
 
-For all **11 experiments**, get **VaRest2-Relay-source.zip** from [GitHub Releases](https://github.com/ufna/VaRest/releases/tag/v2.0.0-preview.2) or follow the [checkout instructions](Demo/README.md#first-launch). The archive includes the desktop project, VaRest and a local Python server. Python is only needed for the demo service and optional MCP tools.
+For **12 experiments** including [live mission orders over SSE](Demo/README.md#experiments), follow the [checkout instructions](Demo/README.md#first-launch). For the 11 experiments in Preview 2, get **VaRest2-Relay-source.zip** from [GitHub Releases](https://github.com/ufna/VaRest/releases/tag/v2.0.0-preview.2). The archive includes the desktop project, VaRest and a local Python server. Python is only needed for the demo service and optional MCP tools.
 
 ## Unreal Engine 6 and Verse
 

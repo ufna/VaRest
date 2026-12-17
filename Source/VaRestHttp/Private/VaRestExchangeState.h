@@ -93,6 +93,7 @@ namespace VaRest::Http
         std::atomic<EQueueAdmission> QueueAdmission{EQueueAdmission::Unused};
 		bool bKeepBody = false;
 		bool bOnHttpThread = false;
+		TSharedPtr<class FResponseStream> Stream;
 		FString SaveTo;
 		TOptional<float> TimeoutOverride;
 		TOptional<float> ActivityTimeoutOverride;
