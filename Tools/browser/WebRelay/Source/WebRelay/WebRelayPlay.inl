@@ -61,12 +61,12 @@ class FWebRelayModule final : public FDefaultGameModuleImpl
 			[SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
 				[SNew(SBox).WidthOverride(980).HeightOverride(580)
 					[SNew(SVerticalBox)
-						+ SVerticalBox::Slot().AutoHeight()[Text(TEXT("VaRest 2    /    UNREAL ENGINE WEB    /    RELAY"), 17, Gold)]
-						+ SVerticalBox::Slot().AutoHeight().Padding(0,13,0,5)[Text(TEXT("Put the connection to the test."), 38, Light)]
-						+ SVerticalBox::Slot().AutoHeight()[Text(TEXT("Disconnect, save a point and reconnect. Watch the queue drain."), 18, Light)]
+						+ SVerticalBox::Slot().AutoHeight()[Text(TEXT("VAREST 2    /    RELAY    /    WEBGPU"), 17, Gold)]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0,13,0,5)[Text(TEXT("Live in Unreal Engine 5.9"), 38, Light)]
+						+ SVerticalBox::Slot().AutoHeight()[Text(TEXT("Disconnect, save a point, then reconnect to send the score."), 18, Light)]
 						+ SVerticalBox::Slot().AutoHeight().Padding(0,32,0,0)
 						[SNew(SHorizontalBox)
-							+ SHorizontalBox::Slot().FillWidth(1)[Node(TEXT("GAME"), [this] { return FString::Printf(TEXT("Score   %d"), Score); })]
+							+ SHorizontalBox::Slot().FillWidth(1)[Node(TEXT("UNREAL GAME"), [this] { return FString::Printf(TEXT("Score   %d"), Score); })]
 							+ SHorizontalBox::Slot().FillWidth(1.25f).Padding(10,0)[Node(TEXT("HTTP   /   SERVICE"), [this] { return Http; })]
 							+ SHorizontalBox::Slot().FillWidth(1)[Node(TEXT("WEBRTC   /   PEER"), [this] { return Peer; })]]
 						+ SVerticalBox::Slot().AutoHeight().Padding(0,10)
@@ -85,8 +85,8 @@ class FWebRelayModule final : public FDefaultGameModuleImpl
 						+ SVerticalBox::Slot().AutoHeight().Padding(0,14,0,25)
 						[SNew(SHorizontalBox)
 							+ SHorizontalBox::Slot().AutoWidth()[Command([this] { return FString(Slow ? TEXT("Normal speed") : TEXT("Add 800 ms")); }, [this] { Slow = !Slow; Read(false); })]
-							+ SHorizontalBox::Slot().VAlign(VAlign_Center).Padding(20,0)[Text(TEXT("Latency and the first 503 are simulated in this tab."), 16, Light)]]
-						+ SVerticalBox::Slot().AutoHeight()[Text(TEXT("Real profile GET and local WebRTC peers. Saves use a browser test service."), 15, Light)]
+							+ SHorizontalBox::Slot().VAlign(VAlign_Center).Padding(20,0)[Text(TEXT("The demo adds delay or returns a 503 on the first attempt."), 16, Light)]]
+						+ SVerticalBox::Slot().AutoHeight()[Text(TEXT("Profiles load over HTTP. Saves and both WebRTC peers stay in this tab."), 15, Light)]
 					]
 				]
 			], 10);

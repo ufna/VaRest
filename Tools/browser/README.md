@@ -55,13 +55,38 @@ python3 -IB Tools/browser/unreal.py check "$RUN/boot"
 
 [Quick play](https://varest.ufna.dev/play/) uses the plugin’s [browser transport](../../Source/VaRestBrowser/Web/varest-browser.js) without starting Unreal. Its offline save uses a separate IndexedDB scope. Reload the page before reconnecting to recover the pending save. A successful PUT removes it. No WebGPU or Wasm download is required.
 
-[Launch the UE 5.9 Shipping build](https://varest.ufna.dev/play/?mode=unreal) for the same four experiments through Unreal. The download is about 41 MB with GitHub Pages compression. The uncompressed cache entries total about 96 MB. The game keeps a fixed render target and scales its frame as the window changes. On narrow screens the large touch controls press the Slate buttons. If the [Slate layout](WebRelay/Source/WebRelay/WebRelayPlay.inl) changes, update the matching canvas coordinates in [play.html](play.html) and run the touch test.
+[Launch the UE 5.9 Shipping build](https://varest.ufna.dev/play/?mode=unreal) for the same four experiments through Unreal. The download is about 41 MB with GitHub Pages compression. The uncompressed cache entries total about 96 MB. The launcher chooses a render target at startup and keeps it stable during rotation and resize. Desktop renders at 1920 to 2880 pixels wide, depending on window size and pixel density. Phones use 1024 × 640. On narrow screens the large touch controls press the Slate buttons. If the [Slate layout](WebRelay/Source/WebRelay/WebRelayPlay.inl) changes, update the matching canvas coordinates in [play.html](play.html) and run the touch test.
 
 Both modes run two WebRTC peers in one browser tab. The profile is a same-origin GET. The service worker for this game handles a synthetic 503, optional extra latency and the simulated score PUT. Nothing is written to a shared leaderboard.
 
-Use the build and cook steps above with `Shipping` instead of `Development` and a fresh archive. Only deploy the checked Wasm stage with the [site packager](../../site/README.md). It excludes debug companions, adds the service worker routes and packages the game in a fixed-size viewport for WebGPU. The plain Development harness connects to local fixtures and must never be published.
+### Package both GPU formats
 
-Serve the unpacked site over localhost or HTTPS. Run `python3 -IB Tools/browser/test-play.py http://127.0.0.1:8000/play/ /tmp/relay-check` with Python Playwright, a graphical session and a WebGPU-capable Chromium. The test checks Quick play at five viewport sizes with WebGPU disabled. It then loads the game in fresh desktop and touch contexts, resizes during play, checks actual HTTP responses and verifies both binary DataChannel deliveries. Use `--quick-only` to skip both WebGPU launches.
+Use a fresh project prepared as above. Build **Shipping** once. Cook the same entry map twice. The desktop cook supplies BC textures, while the ASTC cook covers phones and other adapters without BC. The loader selects one set before downloading game data. Both use the same executable.
+
+```bash
+bash "$UE/Engine/Build/BatchFiles/Linux/Build.sh" WebRelay Wasm Shipping -Project="$project"
+package_webrelay() {
+  bash "$UE/Engine/Build/BatchFiles/RunUAT.sh" -nocompile -nocompileuat BuildCookRun \
+    -project="$project" -platform=Wasm -clientconfig=Shipping -skipbuildeditor -nocompileeditor \
+    -skipbuild -unrealexe="$UE/Engine/Binaries/Linux/UnrealEditor-Cmd" -map=/Engine/Maps/Entry \
+    -stage -pak -iostore -package -unattended -utf8output \
+    -AdditionalCookerOptions="-unattended -nopause -nosplash -nullrhi -NoSound -NoAnalytics" "$@"
+}
+package_webrelay -cook -stagingdirectory="$RUN/Base"
+package_webrelay -cook -cookflavor=ASTC -stagingdirectory="$RUN/Mobile"
+package_webrelay -skipcook -stagingdirectory="$RUN/Base" -WasmAddTextureSet="$RUN/Mobile/Wasm_ASTC"
+mkdir -p "$RUN/Public"
+rsync -a --exclude=wasm-texture-sets.json "$RUN/Base/Wasm" "$RUN/Base/Wasm-Debug" "$RUN/Public/"
+python3 "$tools/deploy/check_stage.py" "$RUN/Public/Wasm"
+```
+
+UE 5.9 writes its build record `wasm-texture-sets.json` outside the runtime manifests. Its stage checker rejects that extra file. Keep the original stage for repackaging. Check and publish a fresh copy without that record. The loader uses the tags in `index.html`, `wasm-manifest.json` and `wasm-cache.json`.
+
+Pass the checked combined stage to the [site packager](../../site/README.md#publishing-the-browser-game). It checks both texture sets in the loader and manifests, excludes debug companions and adds the demo service routes. Never publish the Development harness. It connects to local fixtures.
+
+### Verify the public game
+
+Serve the unpacked site over localhost or HTTPS. Run `python3 -IB Tools/browser/test-play.py http://127.0.0.1:8000/play/ /tmp/relay-check` with Python Playwright, a graphical session and a WebGPU-capable Chromium. The test checks Quick play at five viewport sizes with WebGPU disabled. The desktop test checks render resolution on a 1711 × 1210 viewport. The touch test uses Chromium’s SwiftShader adapter with real ASTC support and masks BC. Both tests inspect package downloads, sample the rendered controls before and after a resize, check HTTP responses and verify both binary DataChannel deliveries. On Linux, run in a separate X display with `xvfb-run -a -s "-screen 0 2048x1450x24"` before the command to keep desktop mouse input out of the test. Use `--quick-only` to skip both WebGPU launches.
 
 ## TURN reliability check
 

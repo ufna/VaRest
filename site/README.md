@@ -29,10 +29,10 @@ For authorized operators on hgdev-www the aggregate query is
 
 ## Publishing the browser game
 
-The production homepage links to `/play/`. Include the [checked WebRelay Shipping build](../Tools/browser/README.md#public-game) on every full Pages deployment.
+The production homepage links to `/play/`. Include the [combined BC and ASTC WebRelay Shipping build](../Tools/browser/README.md#package-both-gpu-formats) on every full Pages deployment.
 
 ```sh
-python3 -IB Tools/package_site.py --play "$RUN/archive/Wasm"
+python3 -IB Tools/package_site.py --play "$RUN/Public/Wasm"
 python3 -IB Tools/check_preview.py
 ```
 

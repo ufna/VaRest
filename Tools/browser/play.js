@@ -19,13 +19,34 @@ async function service() {
   throw Error();
 }
 
-// Keep the fixed WebGPU render target. Resizing the actual UE 5.9 canvas can
-// give one frame mismatched depth and color targets. Scale pointer input with it.
+// Choose render pixels once. Resizing a live UE 5.9 canvas can give one frame
+// mismatched depth and color targets. Keep the 8:5 Slate layout for touch input.
+function fitGame(host, frame) {
+  const narrow = matchMedia('(pointer:coarse)').matches && Math.min(innerWidth, innerHeight) <= 660;
+  const physical = Math.min(host.clientWidth, host.clientHeight * 8 / 5) * devicePixelRatio;
+  const width = narrow ? 1024 : Math.min(2880, Math.max(1920, Math.ceil(physical / 16) * 16));
+  const height = width * 5 / 8;
+  frame.width = width;
+  frame.height = height;
+  function fit() {
+    const scale = Math.min(1, host.clientWidth / width, host.clientHeight / height);
+    frame.style.transform = 'translate(-50%, -50%) scale(' + scale + ')';
+  }
+  fit();
+  new ResizeObserver(fit).observe(host);
+}
+
 async function launchUnreal() {
   byId('unreal').hidden = byId('back').hidden = false;
-  document.querySelector('header span').hidden = true;
+  document.body.classList.add('playing');
+  show('edition', 'Unreal Engine 5.9');
   if (!navigator.gpu) {
     show('boot', 'Unreal Engine needs WebGPU. Choose Quick play above to run all four experiments in this browser.');
+    return;
+  }
+  const adapter = await navigator.gpu.requestAdapter().catch(() => null);
+  if (!adapter || !['bc', 'astc'].some(format => adapter.features.has('texture-compression-' + format))) {
+    show('boot', 'This browser needs a WebGPU adapter with ASTC or BC textures to run Unreal Engine. Quick play works without a GPU.');
     return;
   }
   await service();
@@ -62,13 +83,8 @@ async function launchUnreal() {
     byId('full').onclick = () => byId('unreal').requestFullscreen();
   }
   byId('boot').hidden = true;
-  function fit() {
-    const scale = Math.min(host.clientWidth / 1024, host.clientHeight / 640);
-    frame.style.transform = 'translate(-50%, -50%) scale(' + scale + ')';
-  }
-  fit();
+  fitGame(host, frame);
   host.append(frame);
-  new ResizeObserver(fit).observe(host);
 
   // The narrow-screen controls press the corresponding Slate buttons inside
   // WebRelayPlay.inl. Only the game owns connectivity, queue and peer state.

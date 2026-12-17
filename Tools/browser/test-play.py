@@ -1,7 +1,9 @@
 """Play WebRelay in a fresh Chromium profile against a plain static host."""
 import argparse
 import os
+import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
 
 
@@ -92,24 +94,62 @@ def quick(browser, url, output):
     print('QUICK PASS: five sizes, no WebGPU or game assets, reload, queue drain, retry, latency, WebRTC')
 
 
+def check_render(page, canvas):
+    # A running game can still present a black or blank WebGPU surface. Sample
+    # the gold background at the left of the first Slate button after compositing.
+    box = canvas.bounding_box()
+    patch = page.screenshot(clip={'x':box['x'] + box['width'] * .04, 'y':box['y'] + box['height'] * .68,
+                                  'width':5, 'height':5}, scale='css')
+    color = page.evaluate("""async bytes => {
+        const image = await createImageBitmap(new Blob([new Uint8Array(bytes)], {type:'image/png'}));
+        const ctx = new OffscreenCanvas(1, 1).getContext('2d');
+        ctx.drawImage(image, 0, 0, 1, 1);
+        return Array.from(ctx.getImageData(0, 0, 1, 1).data);
+    }""", list(patch))
+    assert color[0] > 210 and color[1] > 170 and color[2] < 100, ('Missing Slate button', color)
+
+
 def run(browser, url, output, touch=False):
     if touch:
         page = browser.new_page(viewport={'width':360, 'height':740}, has_touch=True, is_mobile=True, device_scale_factor=2)
+        # A phone-sized window alone still exposes the desktop GPU's BC support.
+        # Hide only BC. The adapter must really support and decode ASTC.
+        page.add_init_script("""
+            if (typeof GPUSupportedFeatures !== 'undefined') {
+              const has = GPUSupportedFeatures.prototype.has;
+              GPUSupportedFeatures.prototype.has = function(name) {
+                return !name.startsWith('texture-compression-bc') && has.call(this, name);
+              };
+            }
+        """)
     else:
-        page = browser.new_page(viewport={'width':1093, 'height':741})
+        page = browser.new_page(viewport={'width':1711, 'height':1210})
     errors, requests, delivered = observe(page)
+    traffic = set()
+    page.context.on('request', lambda request: traffic.add(urlsplit(request.url).path))
     page.goto(url + '?mode=unreal', wait_until='commit', timeout=90000)
     for i in range(150):
         page.wait_for_timeout(1000)
-        if requests or errors:
+        if requests or errors or page.locator('#boot').filter(has_text='Quick play').count():
             break
-    page.screenshot(path=output / 'start.png')
     if not requests or requests[0][1:] != (200, 'GET') or not page.evaluate('crossOriginIsolated'):
+        page.screenshot(path=output / 'failed.png')
         raise RuntimeError((page.locator('body').inner_text()[:100], errors[:2], requests))
     frame = page.frame_locator('iframe')
     assert frame.locator('meta[name="ue-orientation"]').get_attribute('content') == 'any'
     frame.locator('#cover').wait_for(state='hidden', timeout=60000)
+    selection = frame.locator('canvas').evaluate('async () => (await window.ueCompat.textureSet()).name')
+    assert selection == ('astc' if touch else 'bc'), selection
+    packs = {path for path in traffic if path.endswith('.pak') and '/Paks/' in path}
+    assert packs and all(('/Paks/ASTC/' in path) == touch for path in packs), packs
+    assert page.locator('#brand').is_visible() and 'Unreal Engine' in page.locator('#edition').inner_text()
+    if not touch:
+        width = frame.locator('canvas').evaluate('canvas => canvas.width')
+        assert width >= 1711, width
+        assert width >= frame.locator('canvas').bounding_box()['width']
     page.wait_for_timeout(700)
+    page.screenshot(path=output / 'start.png')
+    check_render(page, frame.locator('canvas'))
 
     def click(x, y, delay, name):
         if touch:
@@ -122,7 +162,7 @@ def run(browser, url, output, touch=False):
 
     click(135, 440, 400, 'offline')
     click(350, 440, 900, 'queued')
-    assert len(requests) == 1, 'Unexpected traffic before reconnect'
+    assert len(requests) == 1, ('Unexpected traffic before reconnect', requests)
     click(135, 440, 1400, 'online')
     click(610, 440, 1700, 'retry')
     page.set_viewport_size({'width': 857, 'height': 521})
@@ -132,6 +172,7 @@ def run(browser, url, output, touch=False):
         page.wait_for_timeout(500)
     click(870, 440, 2900, 'peer')
     click(85, 510, 1600, 'latency')
+    check_render(page, frame.locator('canvas'))
     if errors:
         raise RuntimeError(errors[:2])
     if [r[1:] for r in requests] != [(200,'GET'), (200,'PUT'), (503,'GET'), (200,'GET'), (200,'GET')]:
@@ -139,7 +180,7 @@ def run(browser, url, output, touch=False):
     assert requests[2][0] == requests[3][0] and 'slow=1' in requests[-1][0]
     assert delivered == [[42, 0, 255, 7]] * 2, delivered
     page.close()
-    print('TOUCH' if touch else 'MOUSE', 'PLAY PASS: isolated, queue, retry, resize, WebRTC echo, latency, no WebGPU errors')
+    print('TOUCH' if touch else 'MOUSE', selection, 'PLAY PASS: isolated, queue, retry, resize, WebRTC echo, latency, no WebGPU errors')
 
 
 if __name__ == '__main__':
@@ -149,12 +190,19 @@ if __name__ == '__main__':
     args.add_argument('--quick-only', action='store_true', help='skip the two WebGPU downloads')
     opt = args.parse_args()
     opt.output.mkdir(parents=True, exist_ok=True)
+    # Keep both the compositor and mouse in the test display under Xvfb.
+    display = ['--ozone-platform=x11'] if sys.platform == 'linux' and os.environ.get('DISPLAY') else []
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get('PROBE_CHROME'), headless=False,
-                                     args=['--enable-features=Vulkan', '--use-angle=vulkan', '--disable-dev-shm-usage'])
+                                     args=display + ['--enable-features=Vulkan', '--use-angle=vulkan', '--disable-dev-shm-usage'])
         quick(browser, opt.url, opt.output)
         if not opt.quick_only:
             run(browser, opt.url, opt.output)
-            (opt.output / 'portrait').mkdir(exist_ok=True)
-            run(browser, opt.url, opt.output / 'portrait', touch=True)
         browser.close()
+        if not opt.quick_only:
+            (opt.output / 'portrait').mkdir(exist_ok=True)
+            # Use Chromium's software Vulkan adapter for the ASTC test on a BC-only PC.
+            with pw.chromium.launch(executable_path=os.environ.get('PROBE_CHROME'), headless=False, args=display + [
+                    '--enable-features=Vulkan', '--use-angle=swiftshader', '--use-vulkan=swiftshader',
+                    '--enable-unsafe-webgpu', '--enable-unsafe-swiftshader', '--disable-dev-shm-usage']) as mobile:
+                run(mobile, opt.url, opt.output / 'portrait', touch=True)

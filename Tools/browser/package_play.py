@@ -2,10 +2,26 @@
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 import zipfile
 
 HERE = Path(__file__).resolve().parent
+
+
+def check_textures(stage, index, cache):
+    """Keep the phone cook in the published site, including after a desktop-only restage."""
+    tag = re.search(r'<meta name="ue-texture-sets" content="([^"]+)">', index)
+    if not tag or set(tag[1].split(';')) != {'bc=texture-compression-bc', 'astc=texture-compression-astc'}:
+        raise ValueError('WebRelay needs both BC and ASTC. Package with -WasmAddTextureSet.')
+    manifest = json.loads((stage / 'wasm-manifest.json').read_text())
+    mounted = {row['url']: row['set'] for row in manifest if row.get('set')}
+    cached = {row['url']: row['set'] for row in cache if row.get('set')}
+    if mounted != cached or set(mounted.values()) != {'bc', 'astc'}:
+        raise ValueError('Texture sets differ between the game and its cache')
+    for key, name in mounted.items():
+        if ('/Paks/ASTC/' in key) != (name == 'astc'):
+            raise ValueError('Wrong texture set for ' + key)
 
 
 def append_play(stage, site):
@@ -24,6 +40,7 @@ def append_play(stage, site):
     wasm = [row['url'] for row in cache if row['url'].endswith('.wasm')]
     if wasm != ['WebRelay/Binaries/Wasm/WebRelay-Wasm-Shipping.wasm']:
         raise ValueError('Expected only the Shipping WebRelay executable')
+    check_textures(stage, index, cache)
     files = {'UECommandLine.txt', 'NOTICES.txt', 'wasm-tiers.json', 'wasm-manifest.json'}
     files.update(p.name for p in stage.glob('wasm-*.js'))
     for entry in cache:
