@@ -303,7 +303,8 @@
         pc.onconnectionstatechange = () => {
           if (pc.connectionState === 'failed') fail(Error('ICE or DTLS failed'));
         };
-        attach(pc.createDataChannel('varest', {negotiated:true, id:0, ordered:true}), 16384);
+        const channel = options.datagrams === true ? {ordered:false, maxRetransmits:0} : {ordered:true};
+        attach(pc.createDataChannel('varest', {negotiated:true, id:0, ...channel}), 16384);
         let state = 'idle';
         session.signal = async (type, sdp) => {
           if (type === 'start' && state === 'idle') {
@@ -445,7 +446,30 @@
   // One attempt for the UE client. Its native stages own retries, cache, deadlines and replay.
   // Never retain heap views across an await (a pthread can grow memory).
   const attempts = new Map();
-  function beginAttempt(target, verb, headers, body, cap, timeout, idle) {
+  // Keep one part outstanding. The Wasm poller copies it before acknowledging, so a stalled
+  // frame cannot accumulate a second copy of the response or retain a view into the Wasm heap.
+  async function streamAttempt(entry, response, activity) {
+    entry.status = response.status;
+    entry.sse = (response.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase() === 'text/event-stream';
+    const reader = response.body?.getReader();
+    if (reader) {
+      try {
+        for (;;) {
+          const {value, done} = await reader.read();
+          if (done) break;
+          for (let offset = 0; offset < value.length; offset += limit) {
+            entry.abort.signal.throwIfAborted();
+            activity();
+            entry.part = value.subarray(offset, offset + limit);
+            await new Promise(resolve => { entry.resume = resolve; });
+          }
+        }
+      } finally { reader.releaseLock(); }
+    }
+    return new Uint8Array();
+  }
+
+  function beginAttempt(target, verb, headers, body, cap, timeout, idle, stream = false) {
     if (attempts.size >= 128 || nextId > 2147483647) return 0;
     const url = new URL(target);
     if ((url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback(url))) ||
@@ -453,6 +477,10 @@
     const id = nextId++;
     const abort = new AbortController();
     const entry = {state:0, abort, data:null, meta:null};
+    if (stream) abort.signal.addEventListener('abort', () => {
+      entry.part = null;
+      entry.resume?.();
+    }, {once:true});
     attempts.set(id, entry);
     let expired = false;
     const expire = () => { expired = true; abort.abort(); };
@@ -470,7 +498,9 @@
         activity();
         const meta = encode.encode(JSON.stringify(Array.from(response.headers)));
         if (meta.length > 65536) throw Error('Response too large');
-        const data = await readAll(response.body, cap, activity);
+        const data = stream && response.ok
+          ? await streamAttempt(entry, response, activity) : await readAll(response.body, cap, activity);
+        if (abort.signal.aborted) throw Error('Canceled');
         entry.data = data;
         entry.meta = meta;
         entry.state = response.status;
@@ -488,6 +518,15 @@
   page.VaRestWeb = Object.freeze({
     beginAttempt,
     attempt(id) { return attempts.get(id); },
+    takePart(id) {
+      const entry = attempts.get(id);
+      if (!entry?.part) return;
+      const bytes = entry.part;
+      entry.part = null;
+      entry.resume();
+      entry.resume = null;
+      return bytes;
+    },
     cancelAttempt(id) {
       const entry = attempts.get(id);
       attempts.delete(id);

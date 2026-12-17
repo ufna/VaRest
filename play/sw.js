@@ -9,7 +9,8 @@
     const {request} = event;
     const url = new URL(request.url);
     if (url.origin !== pilot.origin) return;
-    if (request.mode === "navigate" && url.href === new URL("game.html", self.registration.scope).href) {
+    if (request.mode === "navigate" && ["game.html", "duo/", "duo/index.html"].some(
+        page => url.pathname === new URL(page, self.registration.scope).pathname)) {
       event.stopImmediatePropagation();
       event.respondWith(fetch(request).then(response => {
         const headers = new Headers(response.headers);

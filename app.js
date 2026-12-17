@@ -133,7 +133,7 @@ if (location.origin === 'https://varest.ufna.dev' &&
     const target = event.target.closest('button, a');
     if (!target) return;
     if (target.closest('#inspector')) count('inspector');
-    else if (target.closest('#relay')) count('relay');
+    else if (target.closest('#relay, #duo')) count('relay');
     else if (target.href === 'https://github.com/ufna/VaRest/releases') count('releases');
     else if (target.href === 'https://github.com/ufna/VaRest') count('github');
   });
