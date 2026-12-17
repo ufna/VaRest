@@ -26,7 +26,7 @@
   }
   el(unreal?'unreal':'quick').setAttribute('aria-current','page');
   show('explain',unreal ?
-    'Unreal Engine 5.9 renders the arena and scoreboard with Slate and WebGPU. The second player sends movement targets through a VaRest NetDriver. The listen server moves both ships, awards points and replicates the result. Switching transports restarts both engines and keeps the score.' :
+    'Unreal Engine 5.9 draws the game in Slate on WebGPU. The guest predicts movement locally while a VaRest NetDriver sends the target to the host. The listen server confirms positions and awards points. Switching transports restarts both engines and keeps the score.' :
     'Quick play runs the VaRest browser adapter directly. Each update packs two coordinates, the score and two clocks into 16 bytes. Choose Unreal 5.9 to start a new room with engine replication.');
   let copied;
   el('copy').onclick = async () => {
