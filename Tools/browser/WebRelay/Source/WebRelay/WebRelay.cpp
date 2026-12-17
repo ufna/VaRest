@@ -101,7 +101,7 @@ private:
 								if (Queued.IsEmpty() || Result.QueueId != Queued) return;
 								if (!Result.bSuccess) { bFailed = true; return; }
 								UE_LOG(LogTemp, Display, TEXT("VAREST_WEB_HTTP replay=delivered"));
-								Pin = CachedPin;
+								CheckEvents();
 							});
 							FString Error;
 							if (!Api.ActivateOfflineQueue(Error))
@@ -197,12 +197,75 @@ private:
 		return true;
 	}
 
+	// The server withholds the end of each stream until the game thread sees its prefix.
+	void Acknowledge(const FString& Route)
+	{
+		Api.Get<void>(Route + TEXT("/ack")).Owner(Context.Get())
+			.OnError([this](const FVaRestError&) { bFailed = true; }).Send();
+	}
+
+	void CheckEvents()
+	{
+		const FString Route = TEXT("/web-stream/") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
+		Api.Post<void>(Route + TEXT("/events")).Owner(Context.Get()).Body(FVaRestJson::Object())
+			.OnSseEvent([this, Route](const FVaRestServerEvent& Event)
+			{
+				if (!IsInGameThread() || Event.Type != TEXT("order")) { bFailed = true; return; }
+				if (++Events == 1 && Event.Id == TEXT("1") && Event.Data == TEXT("Café\nDock 7"))
+					Acknowledge(Route);
+				else if (Events != 2 || Event.Id != TEXT("2") || Event.Data != TEXT("Launch"))
+					bFailed = true;
+			})
+			.OnSuccess([this](const FVaRestResponse& Reply)
+			{
+				if (Events != 2 || !Reply.Body.IsEmpty()) { bFailed = true; return; }
+				UE_LOG(LogTemp, Display, TEXT("VAREST_WEB_HTTP sse=early"));
+				CheckBytes();
+			}).OnError([this](const FVaRestError&) { bFailed = true; }).Send();
+	}
+
+	void CheckBytes()
+	{
+		const FString Route = TEXT("/web-stream/") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
+		Api.Get<void>(Route + TEXT("/bytes")).Owner(Context.Get())
+			.OnChunk([this, Route](TConstArrayView<uint8> Part)
+			{
+				if (!IsInGameThread() || Part.IsEmpty()) { bFailed = true; return; }
+				StreamBytes.Append(Part.GetData(), Part.Num());
+				if (StreamBytes.Num() == 2) Acknowledge(Route);
+			})
+			.OnSuccess([this](const FVaRestResponse& Reply)
+			{
+				if (StreamBytes != TArray<uint8>(Packet, sizeof Packet) || !Reply.Body.IsEmpty()) { bFailed = true; return; }
+				UE_LOG(LogTemp, Display, TEXT("VAREST_WEB_HTTP bytes=early"));
+				CheckCancel();
+			}).OnError([this](const FVaRestError&) { bFailed = true; }).Send();
+	}
+
+	void CheckCancel()
+	{
+		StreamCall = Api.Get<void>(TEXT("/web-stream/cancel")).Owner(Context.Get())
+			.OnSseEvent([this](const FVaRestServerEvent& Event)
+			{
+				if (++BeforeCancel != 1 || Event.Data != TEXT("first")) bFailed = true;
+				StreamCall.Cancel();
+			})
+			.OnSuccess([this]() { bFailed = true; })
+			.OnError([this](const FVaRestError& Error)
+			{
+				if (BeforeCancel != 1 || Error.Kind != EVaRestErrorKind::Canceled || !Pin.IsEmpty())
+				{ bFailed = true; return; }
+				UE_LOG(LogTemp, Display, TEXT("VAREST_WEB_HTTP stream=canceled"));
+				Pin = CachedPin;
+			}).Send();
+	}
+
 	bool Finish(bool Ok)
 	{
 		Client.Close();
 		for (auto& Peer : Peers) Peer.Reset();
 		Label->SetText(FText::FromString(Ok
-			? TEXT("HTTP 200      /      WebSocket echo      /      Socket.IO joined\nWebRTC echo      /      WebTransport datagram and stream\n\nAll checks passed")
+			? TEXT("HTTP streaming and SSE      /      WebSocket echo      /      Socket.IO joined\nWebRTC echo      /      WebTransport datagram and stream\n\nAll checks passed")
 			: TEXT("Network check failed. See the browser console.")));
 		UE_LOG(LogTemp, Display, TEXT("VAREST_WEB_RESULT %s step=%d"), Ok ? TEXT("PASS") : TEXT("FAIL"), int32(Step));
 		return false;
@@ -213,6 +276,9 @@ private:
 	double Deadline = 0;
 	TWeakObjectPtr<UGameInstance> Context;
 	FVaRestClient Api;
+	FVaRestRequestHandle StreamCall;
+	TArray<uint8> StreamBytes;
+	int32 Events = 0, BeforeCancel = 0;
 	FVaRestSocket Radio;
 	FVaRestSioSocket Dispatch;
 	TUniquePtr<IVaRestPeer> Peers[2];

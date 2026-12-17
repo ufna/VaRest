@@ -28,6 +28,8 @@ The module embeds the official [Socket.IO 4.8.4 browser distribution](https://so
 
 Run `node Tools/browser/test-stream.cjs` with Node 22 or later. This exercises the page adapter with a controlled Fetch body, including a stalled consumer, cancellation, timeout, HTTP error and the handoff of 64 KiB pieces. The Unreal client parses SSE after copying each piece into Wasm. See [the HTTP guide](../../docs/dev/using-varest.md#stream-an-http-response).
 
+The Development game below also tests the full path from Fetch to C++ callbacks. For both an SSE POST and a binary GET, the loopback server holds the final bytes until the game thread acknowledges the first event or binary prefix in a separate request. A client that buffers until EOF cannot pass. The game checks multiline UTF-8 data, event IDs, binary bytes including NUL, an empty final response body and cancellation from the first of two events.
+
 ## Packaged UE 5.9 game
 
 WebRelay is a Wasm-only C++ game. It runs one sequence on the game thread using the same typed HTTP, WebSocket, Socket.IO and WebRTC API as the desktop game. The last two exchanges use the browser WebTransport adapter. It checks worker dispatch and cross-origin isolation, fetches a profile, grows shared Wasm memory, then checks binary WebSocket echo, a Socket.IO join acknowledgement, a WebRTC round trip, and both WebTransport datagrams and bidirectional streams. The peers exchange SDP in memory. The game prints the outcome in its viewport and the browser console.

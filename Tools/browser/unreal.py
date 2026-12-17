@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -44,16 +45,23 @@ def serve():
 
     seen = set()
 
-    def profile(handler, match):
+    def cors(handler):
         origin = handler.headers.get('Origin', '')
         if not GameEcho.allowed_origin(origin.encode()):
             handler.send_json(403, {})
             return
         headers = [('Access-Control-Allow-Origin', origin), ('Cross-Origin-Resource-Policy', 'cross-origin')]
         if handler.command == 'OPTIONS':
-            handler.send_json(200, {}, headers + [('Access-Control-Allow-Methods', 'GET, PUT'),
+            handler.send_json(200, {}, headers + [('Access-Control-Allow-Methods', 'GET, PUT, POST'),
                 ('Access-Control-Allow-Headers', 'Content-Type, Idempotency-Key, X-VaRest-Version')])
-        elif handler.command == 'PUT':
+            return
+        return headers
+
+    def profile(handler, match):
+        headers = cors(handler)
+        if not headers:
+            return
+        if handler.command == 'PUT':
             ok = json.loads(handler.body) == {'open': True}
             handler.send_json(200 if ok else 422, {'ok': ok}, headers)
         elif match[1] not in seen:
@@ -65,6 +73,60 @@ def serve():
             handler.send_json(200, {'online': True, 'certificateHash': pin},
                               headers + [('Cache-Control', 'public, max-age=60')])
 
+    pending = {}
+    lock = threading.Lock()
+
+    def stream(handler, match):
+        headers = cors(handler)
+        if not headers:
+            return
+        headers.append(('Cache-Control', 'no-store'))
+        if handler.path == '/web-stream/cancel':
+            return handler.send_bytes(200, b'data: first\n\ndata: second\n\n', 'text/event-stream', headers)
+
+        key, kind = match.groups()
+        if kind == 'ack':
+            with lock:
+                ack = pending.get(key)
+                if ack:
+                    ack.set()
+            return handler.send_json(200 if ack else 404, {}, headers)
+
+        if kind == 'events':
+            if handler.command != 'POST' or handler.headers.get('Accept') != 'text/event-stream':
+                return handler.send_json(400, {}, headers)
+            mime = 'text/event-stream; charset=utf-8'
+            prefix = (b'id: 1\r\nevent: order\r\ndata: Caf\xc3', b'\xa9\r\ndata: Dock 7\r', b'\n\r\n')
+            tail = b'id: 2\nevent: order\ndata: Launch\n\n'
+        else:
+            mime, prefix, tail = 'application/octet-stream', (b'\x2a\x00',), b'\xff\x07'
+
+        # A buffered implementation cannot acknowledge the prefix. Never send
+        # the tail on timeout, so even a client ignoring truncation fails.
+        with lock:
+            if key in pending or len(pending) >= 32:
+                return handler.send_json(409, {}, headers)
+            pending[key] = ack = threading.Event()
+        try:
+            handler.send_response(200)
+            for name, value in headers:
+                handler.send_header(name, value)
+            handler.send_header('Content-Type', mime)
+            handler.send_header('Content-Length', str(sum(map(len, prefix)) + len(tail)))
+            handler.end_headers()
+            for part in prefix:
+                handler.wfile.write(part)
+                handler.wfile.flush()
+            if ack.wait(8):
+                handler.wfile.write(tail)
+            else:
+                handler.close_connection = True
+        finally:
+            with lock:
+                del pending[key]
+
+    peer.server.register_route(('GET', 'OPTIONS'), r'/web-stream/cancel', stream)
+    peer.server.register_route(('GET', 'POST', 'OPTIONS'), r'/web-stream/([a-fA-F0-9]{32})/(events|bytes|ack)', stream)
     peer.server.register_route(('GET', 'OPTIONS'), r'/web-profile/([a-fA-F0-9]{32})', profile)
     peer.server.register_route(('PUT', 'OPTIONS'), r'/web-presence', profile)
     try:
@@ -83,9 +145,10 @@ def check(directory):
     if outcomes != ['PASS']:
         raise SystemExit(f'Expected one successful WebRelay run, observed {outcomes}')
     for marker in ('HTTP retry=2', 'HTTP cache=hit', 'HTTP offline=queued', 'HTTP replay=delivered',
-                   'WORKER isolated=1 grew=1', 'SOCKET echo'):
-        if 'VAREST_WEB_' + marker not in console:
-            raise SystemExit('Missing WebRelay check: ' + marker)
+                   'HTTP sse=early', 'HTTP bytes=early', 'HTTP stream=canceled',
+                   'WORKER isolated=1 grew=1', 'SOCKET echo', 'SIO joined'):
+        if console.count('VAREST_WEB_' + marker) != 1:
+            raise SystemExit('Expected one WebRelay check: ' + marker)
     print('WebRelay PASS', result['tier']['ran'], result['markers_s']['ready'], 's to READY,',
           result['bytes']['before_ready'], 'bytes before READY')
 
