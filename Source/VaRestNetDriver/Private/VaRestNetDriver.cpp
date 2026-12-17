@@ -291,8 +291,14 @@ TSharedPtr<VaRest::Net::IListener> UVaRestNetDriver::CreateListener(int32 Port, 
 {
 #if VAREST_NET_LISTEN
 	auto Result = VaRest::Net::Listen(Port, Path, AllowedOrigins, Limit);
-	if (Result) UE_LOG(LogVaRestNet, Display, TEXT("Listening on 127.0.0.1:%d%s"), Port, *Path);
-	else Error = TEXT("VaRest could not listen on the requested loopback port");
+	if (Result)
+	{
+		UE_LOG(LogVaRestNet, Display, TEXT("Listening on 127.0.0.1:%d%s"), Port, *Path);
+	}
+	else
+	{
+		Error = TEXT("VaRest could not listen on the requested loopback port");
+	}
 	return Result;
 #else
 	Error = TEXT("VaRest listeners require a desktop game or server target");
