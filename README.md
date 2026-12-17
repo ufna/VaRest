@@ -67,7 +67,7 @@ Use **Network** to inject latency, an offline period or a 503. In **AI**, compar
 
 ## Play Signal Chase
 
-[**Race a friend**](https://varest.ufna.dev/play/duo/) or open a second tab. Collect five sparks and switch between WebSocket and WebRTC mid-match. Watch the route, ping and traffic change as both players move.
+[**Start a room**](https://varest.ufna.dev/play/duo/), choose WebSocket or WebRTC and use **Copy link** to invite a friend on another device. Race to five sparks. Switch transports mid-match to compare the route, ping and traffic.
 
 [![Two players racing for a spark with live VaRest network statistics](site/duo.jpg)](https://varest.ufna.dev/play/duo/?engine=ue)
 

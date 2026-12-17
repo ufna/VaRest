@@ -12,9 +12,9 @@
 <meta property="og:image" content="https://varest.ufna.dev/duo.jpg">
 <link rel="icon" href="../../favicon.svg">
 <link rel="stylesheet" href="../../fonts/type.css">
-<link rel="stylesheet" href="duo.css?v=3">
+<link rel="stylesheet" href="duo.css?v=4">
 <script src="../varest-browser.js" defer></script>
-<script src="duo.js?v=3" defer></script>
+<script src="duo.js?v=4" defer></script>
 </head>
 <body>
 <svg width="0" height="0" class="defs" aria-hidden="true"><defs>
@@ -36,8 +36,16 @@
   <section class="intro">
     <div><h1>Signal <em>Chase</em></h1>
     <p>Race a friend to collect <strong>5 sparks</strong>. Switch transports to compare live ping.</p></div>
-    <div class="invite" id="invite"><a id="new" class="primary" target="_blank" rel="noopener noreferrer"><svg><use href="#add"/></svg>Open second tab</a>
-    <button id="copy"><svg><use href="#link"/></svg><span>Copy invite</span></button></div>
+    <div class="invite" id="invite" hidden>
+      <div class="invite-label">
+        <label for="room-link">Invite a friend</label>
+        <a id="new" target="_blank" rel="noopener noreferrer"><svg><use href="#add"/></svg>Open second tab</a>
+      </div>
+      <div class="invite-link">
+        <input id="room-link" readonly autocomplete="off" spellcheck="false" aria-label="Room link to share with another device">
+        <button id="copy" class="primary"><svg><use href="#link"/></svg><span aria-live="polite">Copy link</span></button>
+      </div>
+    </div>
     <div id="match" hidden><span>Two players</span><button id="leave"><svg><use href="#exit"/></svg>Leave room</button></div>
   </section>
   <div class="layout">
@@ -54,8 +62,17 @@
           <strong>Unreal Engine 5.9</strong>
           <span id="phase">Loading the Unreal game…</span>
           <progress id="progress" max="100" aria-label="Unreal Engine loading"></progress>
+          <small>First download about 41 MB</small>
         </div>
         <div id="toast" role="status" hidden></div>
+        <div id="consent" hidden>
+          <strong>Play directly over WebRTC?</strong>
+          <p>Players can see each other’s IP address. Only connect to someone you trust.</p>
+          <div>
+            <button id="accept" class="primary">Allow WebRTC</button>
+            <button id="fallback">Use WebSocket</button>
+          </div>
+        </div>
       </div>
       <div class="controls">
         <span id="build" role="status" hidden>
@@ -80,7 +97,6 @@
         <div class="rates"><div><label><svg><use href="#up"/></svg>Sent</label><strong id="tx">—</strong> <span id="txu">B/s</span></div>
         <div><label><svg><use href="#down"/></svg>Received</label><strong id="rx">—</strong> <span id="rxu">B/s</span></div></div>
       </div>
-      <button id="accept" hidden>Allow WebRTC</button>
       <button id="retry" hidden>Reconnect</button>
     </aside>
   </div>

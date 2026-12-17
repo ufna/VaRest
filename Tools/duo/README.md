@@ -2,7 +2,11 @@
 
 [Quick play](https://varest.ufna.dev/play/duo/) | [Unreal Engine 5.9](https://varest.ufna.dev/play/duo/?engine=ue) | [NetDriver setup](../../docs/dev/replication.md)
 
-Collect five sparks before the other pilot. Click, drag or use WASD or the arrow keys. The triangle marks your cat. Open a second tab or send **Copy invite** to someone you trust. Keep both windows visible to compare latency. Background tabs can pause the game loop.
+Choose **WebSocket** or **WebRTC** under **Network**. Click **Copy link** and send it to a friend on another device. The link opens the same game and room. You can change the transport before the guest arrives without sending another link. For a local test, use **Open second window** in Unreal or **Open second tab** in Quick play.
+
+A guest on another device can choose **Allow WebRTC** for a direct connection or **Use WebSocket** to play through the server. Share the link only with someone you trust. Anyone holding it can take a free seat.
+
+Collect five sparks before the other pilot. Click, drag or use WASD or the arrow keys. The triangle marks your cat. Keep both windows visible to compare latency. Background tabs can pause the game loop.
 
 [![Two pilots, a shared score and live traffic](../../site/duo.jpg)](https://varest.ufna.dev/play/duo/?engine=ue)
 
@@ -23,7 +27,7 @@ A switch starts a new connection for both players. The host retains the board in
 
 ## How the Unreal version works
 
-Each window needs WebGPU with BC or ASTC textures and browser storage. Both load the same Shipping build as [WebRelay](../browser/README.md). The room waits for both engines before starting Unreal admission. Each game window contains a live Unreal viewport.
+Each window needs WebGPU with BC or ASTC textures and browser storage. Both load the same Shipping build as [WebRelay](../browser/README.md). The room waits for both engines before starting Unreal admission. Each game window contains a live Unreal viewport. The arena uses a 3:2 aspect ratio to match the movement and collision calculations. A single scale fits the entire viewport to the available width without resizing live WebGPU targets.
 
 - [DuoView.cpp](../browser/WebRelay/Source/WebRelay/DuoView.cpp) draws the ships, sky, effects and scoreboard with Slate on WebGPU. The widget handles keyboard, mouse and touch input.
 - [DuoArena.cpp](../browser/WebRelay/Source/WebRelay/DuoArena.cpp) holds the round in the game instance. The listen server bounds movement, checks collisions, awards points and resets the round after five sparks.
@@ -57,4 +61,4 @@ xvfb-run -a -s "-screen 0 2048x1450x24" python3 -IB Tools/duo/test_duo.py \
   http://127.0.0.1:8123/play/duo/ "$REPORT_DIR"
 ```
 
-The test fails if Unreal mode requests the Quick play renderer and samples the actual game pixels. It drives both players, checks synchronized points before and after each switch, checks that a WebRTC score changes without a binary WebSocket frame, plays through a round reset and tests touch input in both modes. It checks WebRTC consent across separate browser contexts in Quick play. The test captures `duo.jpg` from the Unreal match for the site preview.
+The test fails if Unreal mode requests the Quick play renderer and samples the actual game pixels. It drives both players, checks synchronized points before and after each switch, checks that a WebRTC score changes without a binary WebSocket frame, plays through a round reset and tests touch input in both modes. It checks the copied link, transport selection before a guest joins, explicit WebRTC consent, the WebSocket fallback and viewport proportions on resize and rotation. The test captures `duo.jpg` from the Unreal match for the site preview.

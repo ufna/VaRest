@@ -6,6 +6,27 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 
+def check_shape(page):
+    # The iframe and its native viewport must both fill the same 3:2 area.
+    # The old two-axis scale filled the box but stretched the game inside it.
+    page.wait_for_function("""() => {
+        const bounds=document.querySelector('#field').getBoundingClientRect();
+        const surface=document.querySelector('#field iframe, #field canvas');
+        const view=surface.getBoundingClientRect();
+        const pixels=surface.contentDocument?.querySelector('canvas') || surface;
+        return Math.abs(bounds.width - bounds.height * 1.5) < 0.1
+            && ['top','bottom','left','right'].every(edge=>Math.abs(bounds[edge]-view[edge])<0.1)
+            && Math.abs(pixels.width / pixels.height - 1.5) < 0.01;
+    }""", timeout=5000)
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+
+
+def choose(page, transport):
+    page.locator('#'+transport).click()
+    page.locator('#'+transport+'[aria-pressed=true]').wait_for()
+    assert page.locator('#live').inner_text().lower() == 'waiting'
+
+
 def connected(page, transport):
     page.wait_for_function("""mode =>
         document.getElementById(mode).getAttribute('aria-pressed') === 'true'
@@ -13,7 +34,7 @@ def connected(page, transport):
         && Number(document.querySelector('#ping').textContent)>0
         && Number(document.querySelector('#rx').textContent)>0
         && Number(document.querySelector('#tx').textContent)>0""", arg=transport, timeout=100000)
-    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    check_shape(page)
     if page.locator('#unreal').get_attribute('aria-current') == 'page':
         assert page.locator('#build').is_visible()
         assert page.locator('#runtime').inner_text().lower() in ('listen server', 'game client')
@@ -24,6 +45,7 @@ def connected(page, transport):
 
 def catch(page, x, y):
     page.bring_to_front()
+    page.locator('#field').scroll_into_view_if_needed()
     field = page.locator('#field').bounding_box()
     px = field['x'] + field['width'] * x
     py = field['y'] + field['height'] * y
@@ -42,7 +64,7 @@ def score(pages, left, right):
         }""",arg=[left,right],timeout=15000)
 
 
-def check_slate(page, ship=(92,137)):
+def check_slate(page, ship=(104,165)):
     # The only arena in Unreal mode must be the visible WebGPU surface.
     frame = page.frames[1]
     assert not page.locator('#field canvas, #field .hud').count()
@@ -50,14 +72,15 @@ def check_slate(page, ship=(92,137)):
     canvas.wait_for(state='visible')
     assert frame.evaluate("crossOriginIsolated && !!navigator.gpu")
     assert page.locator('#field iframe').evaluate("f=>getComputedStyle(f).opacity==='1'")
+    check_shape(page)
     # Check the composited ship and spark independently of the stats bridge.
     # This canvas lives only inside the test and never paints into the game.
     shot = page.locator('#field').screenshot(scale='css')
     pixels = page.evaluate("""async ([bytes,ship])=>{
       const image=await createImageBitmap(new Blob([new Uint8Array(bytes)],{type:'image/png'}));
-      const ctx=new OffscreenCanvas(400,250).getContext('2d',{willReadFrequently:true});
-      ctx.drawImage(image,0,0,400,250);
-      return [ship,[200,128]].map(([x,y])=>{
+      const ctx=new OffscreenCanvas(450,300).getContext('2d',{willReadFrequently:true});
+      ctx.drawImage(image,0,0,450,300);
+      return [ship,[225,153]].map(([x,y])=>{
         const rgba=ctx.getImageData(x-26,y-26,52,52).data;
         let gold=0;
         for(let i=0;i<rgba.length;i+=4) if(rgba[i]>205&&rgba[i+1]>125&&rgba[i+2]<130) gold++;
@@ -69,7 +92,7 @@ def check_slate(page, ship=(92,137)):
 
 def match(browser, url, ue, folder, guest_browser=None):
     name = 'unreal' if ue else 'quick'
-    ctx = browser.new_context(viewport={'width': 1320, 'height': 850})
+    ctx = browser.new_context(viewport={'width': 1320, 'height': 900})
     guest = guest_browser.new_context(viewport={'width':790,'height':840}) if guest_browser else ctx
     errors, frames = [], []
     # Observe passively. Routing disables Chromium's HTTP cache during
@@ -113,17 +136,31 @@ def match(browser, url, ue, folder, guest_browser=None):
         check_slate(a)
     else:
         assert len(a.frames) == 1 and a.locator('#build').is_hidden()
+    # Copy before choosing the transport. The room must apply the latest
+    # selection even if the invitation has already been sent to another device.
+    ctx.grant_permissions(['clipboard-read','clipboard-write'])
+    a.bring_to_front()
+    a.locator('#copy').click()
+    a.wait_for_function("document.querySelector('#copy span').textContent==='Copied!'")
+    link = a.evaluate('navigator.clipboard.readText()')
+    assert link == a.url == a.locator('#room-link').input_value()
+    choose(a,'rtc')
+    assert a.locator('#route.direct').count()
     if guest_browser:
         b = guest.new_page()
-        b.goto(a.url)
+        b.goto(link)
+        b.locator('#accept').wait_for()
+        assert not frames and b.locator('#rtc').get_attribute('aria-pressed') == 'true'
+        b.locator('#accept').click()
     else:
+        choose(a,'ws')
         with ctx.expect_page() as popup:
             a.locator('#new').click()
         b = popup.value
     pair = [a,b]
     try:
         for p in pair:
-            connected(p, 'ws')
+            connected(p, 'rtc' if guest_browser else 'ws')
             assert len(p.frames) == (2 if ue else 1)
             if ue:
                 assert p.frames[1].evaluate("crossOriginIsolated && !!document.querySelector('canvas')")
@@ -134,6 +171,11 @@ def match(browser, url, ue, folder, guest_browser=None):
         assert frames and (max(frames)>20 if ue else set(frames)=={20})
         catch(a,.50,.51)
         score(pair,1,0)
+        if guest_browser:
+            b.locator('#ws').click()
+            for p in pair:
+                connected(p,'ws')
+            score(pair,1,0)
         frames.clear()
         b.bring_to_front()
         b.locator('#rtc').click()
@@ -142,6 +184,8 @@ def match(browser, url, ue, folder, guest_browser=None):
         for p in pair:
             connected(p, 'rtc')
         score(pair,1,0)
+        b.set_viewport_size({'width':852,'height':840})
+        check_shape(b)
         catch(b,.72,.31)
         score(pair,1,1)
         # One SDP offer and one answer. A point scored after signaling must
@@ -151,13 +195,14 @@ def match(browser, url, ue, folder, guest_browser=None):
         catch(a,.34,.73)
         score(pair,2,1)
         assert len(frames)==before
+        b.screenshot(path=folder / (name+'-guest.png'))
         a.bring_to_front()
         a.mouse.move(4,4)
         if ue:
             # Keep the homepage preview reproducible from a real match.
             box = a.locator('.layout').bounding_box()
             a.screenshot(path=folder / 'duo.jpg',quality=93,clip={
-                'x':round(box['x'])-30,'y':round(box['y'])-140,'width':1230,'height':696})
+                'x':round(box['x'])-30,'y':round(box['y'])-140,'width':1230,'height':756})
         a.screenshot(path=folder / (name+'-direct.png'))
         a.locator('#ws').click()
         for p in pair:
@@ -175,6 +220,7 @@ def match(browser, url, ue, folder, guest_browser=None):
         b.close()
         a.wait_for_function("document.querySelector('#live').textContent==='Waiting'")
         assert a.locator('#ping').inner_text()=='—'
+        assert a.locator('#room-link').input_value()==link and a.locator('#ws').is_enabled()
         if ue:
             a.locator('#build').wait_for(timeout=95000)
             assert a.locator('#runtime').text_content() == 'Slate / WebGPU'
@@ -198,12 +244,16 @@ def touch_slate(browser, url, folder):
     try:
         page.goto(url+'?engine=ue')
         page.locator('#build').wait_for(timeout=95000)
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         check_slate(page)
+        world=page.frames[1]
+        for width,height in [(844,390),(320,670),(390,844)]:
+            page.set_viewport_size(dict(width=width,height=height))
+            check_shape(page)
+            assert page.frames[1]==world
         catch(page,.72,.36)
         # Free flight has no peer or score to poll. Allow the ship to travel.
         page.wait_for_timeout(1200)
-        check_slate(page,ship=(288,90))
+        check_slate(page,ship=(324,108))
         page.screenshot(path=folder/'touch-unreal.png',full_page=True)
     finally:
         page.close()
@@ -213,8 +263,10 @@ def phone(browser, url, folder):
     a=browser.new_page(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True, device_scale_factor=2)
     a.goto(url)
     a.wait_for_function("document.querySelector('#live').textContent==='Waiting'")
+    choose(a,'rtc')
     b=browser.new_page()
-    b.goto(a.url)
+    b.goto(a.locator('#room-link').input_value())
+    b.locator('#fallback').click()
     connected(a,'ws')
     catch(a,.5,.51)
     score([a,b],1,0)
@@ -226,7 +278,7 @@ def phone(browser, url, folder):
         connected(p,'rtc')
     for width,height in [(320,670),(390,844),(844,390)]:
         a.set_viewport_size(dict(width=width,height=height))
-        assert a.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        check_shape(a)
         a.screenshot(path=folder / f'touch-{width}.png',full_page=True)
     b.close()
     a.close()
