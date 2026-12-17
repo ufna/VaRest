@@ -24,7 +24,17 @@ p,details,footer,.controls{color:var(--muted)}
 strong{color:#fff;font-weight:700}
 #match{display:flex;align-items:center;gap:14px;color:var(--muted);font:var(--mono);align-self:end}
 #leave{height:44px;font:650 15px Archivo,sans-serif;color:white}
-.invite{gap:10px;align-self:end}
+.intro>div:first-child{flex:1 1 270px;min-width:0}
+.invite{width:min(46%,445px);flex-direction:column;align-items:stretch;gap:8px;align-self:end}
+.invite-label,.invite-link,#consent div{display:flex;align-items:center;gap:10px}
+.invite-label{justify-content:space-between}
+.invite-label label{margin:0;font-size:15px;font-weight:700}
+#new{font-size:13px;color:var(--muted);gap:4px}
+#new svg{width:15px;height:15px}
+#new:hover{color:var(--aqua)}
+#room-link{width:0;flex:1;font:var(--mono);color:#dae5ff;background:#0b1425;border:1px solid #354560;border-radius:12px;padding:0 12px;height:46px;text-overflow:ellipsis}
+#room-link:focus{outline:2px solid var(--aqua)}
+#copy{height:46px;min-width:125px;padding:0 14px}
 button,.primary{background:var(--panel);border:1px solid #3b4962;height:48px;padding:0 18px;font-size:15px;font-weight:730;border-radius:12px}
 .primary,.primary:hover{color:#14100a;background:var(--gold);border-color:transparent}
 .primary:hover{background:#ffeb75}
@@ -32,8 +42,10 @@ button:hover:enabled,.modes a:hover{color:white;background:#2c3952}
 button:disabled{cursor:default}
 .layout{display:grid;grid-template-columns: minmax(0,2.1fr) minmax(320px,1fr);gap:20px}
 .game,aside{border-radius:22px;border:1px solid var(--line);background:var(--panel);overflow:hidden}
-.game{display:flex;flex-direction:column;min-width:0}
-#field{position:relative;flex:1;min-height:clamp(385px,36vw,470px);isolation:isolate}
+.game{min-width:0;display:flex;flex-direction:column}
+/* The simulation measures X in units of 1.5 Y. Keep the network panel
+   and controls from changing the shape of the playable area. */
+#field{position:relative;width:100%;aspect-ratio:3/2;flex:none;isolation:isolate;overflow:hidden}
 #field canvas{width:100%;height:100%;position:absolute;inset:0;touch-action:none;cursor:crosshair}
 #field canvas:focus-visible{outline:2px solid var(--gold);outline-offset:-3px}
 .hud,#toast{position:absolute;pointer-events:none}
@@ -45,7 +57,10 @@ button:disabled{cursor:default}
 #round,#seats,#live{font:var(--mono);letter-spacing:.03em;text-transform:uppercase}
 #round{color:#d5dcfc}
 #toast{bottom:6%;left:50%;transform:translateX(-50%);border-radius:12px;padding:10px 16px;text-align:center;background:#080e20e8;border:1px solid #394663;max-width:90%;width:max-content;font-weight:650;font-size:15px}
-.controls{padding:16px 21px;font-size:14px;border-top:1px solid var(--line)}
+#consent:not([hidden]){position:absolute;inset:0;display:grid;align-content:center;justify-items:center;gap:14px;padding:14px;text-align:center;background:radial-gradient(ellipse at 50% 45%,#152944fa,#060d20fc)}
+#consent strong{font-size:clamp(17px,2.1vw,25px)}
+#consent p{max-width:38ch;font-size:15px}
+.controls{flex:1;padding:16px 21px;font-size:14px;border-top:1px solid var(--line)}
 .controls div{gap:4px}
 kbd{font:var(--mono);border:1px solid #3c465c;padding:2px 6px;border-radius:5px}
 .controls div span{margin-left:5px}
@@ -71,8 +86,9 @@ h2 svg{width:24px;height:24px}
 .metrics{border-top:1px solid var(--line);font:var(--mono);color:var(--muted)}
 .metrics strong{font:700 23px Archivo,sans-serif;font-variant-numeric:tabular-nums}
 .latency{padding:17px 0;border-bottom:1px solid var(--line)}
+.latency div{white-space:nowrap}
 .latency strong{font-size:35px}
-#chart{width:59%;height:52px}
+#chart{width:59%;min-width:0;height:52px}
 .rates{padding-top:17px}
 .rates div{flex:1}
 .rates div+div{border-left:1px solid var(--line);padding-left:6%}
@@ -88,14 +104,29 @@ footer a:last-child{margin-left:auto}
 #field iframe{display:block;position:absolute;inset:0;border:none;transform-origin:top left;touch-action:none}
 #field output{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 [hidden],#match[hidden]{display:none}
-@media(max-width:980px){
+@media(max-width:1080px){
   .intro{margin:22px auto}
-  .layout{gap:12px}
-  aside{padding:17px}
+  .layout{gap:12px;grid-template-columns:minmax(0,1fr) clamp(270px,32vw,320px)}
+  aside{padding:15px;gap:9px}
+  #route svg{width:39px;height:39px;padding:8px}
+  #note{font-size:13px}
+  .latency{padding:9px 0}
+  .rates{padding-top:10px}
+  .switch button{padding:0 8px;height:35px;font-size:14px}
+  .controls{padding:12px 14px}
 }
 @media(pointer:coarse),(max-width:960px){
   .touch{display:block}
   .controls div{display:none}
+}
+@media(min-width:781px) and (max-width:930px){
+  aside{gap:7px;padding:13px}
+  .metrics strong{font-size:20px}
+  .latency strong{font-size:25px}
+  #chart{height:42px}
+  #route{margin:0}
+  #route div{gap:2px}
+  #route svg{width:36px;height:36px}
 }
 @media(max-width:780px){
   .layout{grid-template-columns:1fr}
@@ -107,9 +138,10 @@ footer a:last-child{margin-left:auto}
   .intro{gap:14px;margin:17px auto}
   .intro p{font-size:14px;margin-top:6px}
   #match{justify-content:space-between;width:100%}
-  .invite{width:100%;gap:7px}
-  .invite>*{flex:1 0 auto;padding:0 8px;height:42px;font-size:14px}
-  #field{min-height:clamp(250px,68vw,385px)}
+  .intro>div:first-child,.invite{flex-basis:100%}
+  .invite-link{gap:7px}
+  #room-link,#copy{height:42px}
+  #copy{min-width:108px;padding:0 10px;font-size:14px;gap:6px}
   .hud{padding:9px 14px}
   .hud div{gap:7px;font-size:13px}
   .hud .pip{width:9px;height:9px;border-radius:3px}
@@ -133,12 +165,19 @@ footer a:last-child{margin-left:auto}
   #chart{display:none}
   footer{gap:12px;font-size:12px}
 }
+@media(max-width:540px){
+  #consent{gap:9px;padding:10px}
+  #consent p{font-size:13px}
+  #consent button{height:40px;padding:0 9px;font-size:13px}
+}
 @media(max-width:370px){
   .brand img{display:none}
   .invite svg{display:none}
   h1{font-size:45px}
   .metrics strong{font-size:16px}
   #round{font-size:10px}
+  .invite-label label,#new{font-size:12px}
+  footer{gap:9px;font-size:11px}
 }
 @media(prefers-reduced-motion:reduce){.active #route i{animation:none}}
 #boot:not([hidden]){position:absolute;inset:0;display:grid;align-content:center;justify-items:center;gap:8px;background:radial-gradient(ellipse at 50% 45%,#132544,#060d20 76%);pointer-events:none;text-align:center}
@@ -146,6 +185,7 @@ footer a:last-child{margin-left:auto}
 #boot strong{font-size:clamp(22px,3vw,30px);letter-spacing:-.03em}
 #boot span,#runtime{font:var(--mono)}
 #boot span{color:var(--muted)}
+#boot small{font-size:12px;color:var(--muted)}
 #progress{width:190px;height:6px;margin-top:9px;accent-color:var(--gold)}
 #boot:not([hidden])+#toast{display:none}
 .game:has(#boot:not([hidden])) .controls{min-height:74px}

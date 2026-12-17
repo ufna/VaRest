@@ -8,8 +8,10 @@
   const endpoint = location.hostname === '127.0.0.1' ? 'ws://127.0.0.1:18789/_va/duo' : 'wss://ufna.dev/_va/duo';
   const key = /^[a-f0-9]{32}$/.test(location.hash.slice(1)) ? location.hash.slice(1) :
     Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2,'0')).join('');
-  history.replaceState(null,'','#'+key);
-  const invite = location.href;
+  const invite=location.origin+location.pathname+(unreal?'?engine=ue':'')+'#'+key;
+  history.replaceState(null,'',invite);
+  el('room-link').value=invite;
+  el('room-link').onclick=()=>el('room-link').select();
   el('new').href = invite;
   if(unreal) {
     el('source').href='https://github.com/ufna/VaRest/tree/develop/Tools/browser/WebRelay/Source/WebRelay';
@@ -26,11 +28,13 @@
   show('explain',unreal ?
     'Unreal Engine 5.9 renders the arena and scoreboard with Slate and WebGPU. The second player sends movement targets through a VaRest NetDriver. The listen server moves both ships, awards points and replicates the result. Switching transports restarts both engines and keeps the score.' :
     'Quick play runs the VaRest browser adapter directly. Each update packs two coordinates, the score and two clocks into 16 bytes. Choose Unreal 5.9 to start a new room with engine replication.');
+  let copied;
   el('copy').onclick = async () => {
     try {
       await navigator.clipboard.writeText(invite);
       el('copy').querySelector('span').textContent='Copied!';
-      setTimeout(()=> { el('copy').querySelector('span').textContent='Copy invite'; },1800);
+      clearTimeout(copied);
+      copied=setTimeout(()=> { el('copy').querySelector('span').textContent='Copy link'; },1800);
     } catch { window.prompt('Copy this private invite',invite); }
   };
   function message(text) {
@@ -108,9 +112,9 @@
         el('boot').hidden=true;
         show('runtime','Slate / WebGPU');
         el('build').hidden=false;
-        if(!room.paired) show('note','Unreal draws this arena in Slate. Invite a player to start replication. Keep both windows visible.');
+        if(!room.paired) waitingNote();
       }
-      if(!room.paired) return false;
+      if(!room.paired || (room.rtc && !allowed)) return false;
       if(!room.loaded) {
         message('Your engine is ready. Waiting for the other player…');
         room.loaded=web.sendText(socket,JSON.stringify({loaded:true,epoch:room.epoch}));
@@ -160,15 +164,14 @@
     engine=document.createElement('iframe');
     engine.title='Signal Chase in Unreal Engine 5.9. Click, drag or use the arrow keys to steer.';
     const field=el('field');
-    // Keep the Wasm render targets stable even if the outer layout changes size.
-    const narrow=field.clientWidth<540;
-    engine.width=narrow?1024:1600;
-    engine.height=narrow?768:1000;
-    function fit() {
-      if(engine) engine.style.transform='scale('+field.clientWidth/engine.width+','+field.clientHeight/engine.height+')';
-    }
-    fit();
-    resizeEngine=new ResizeObserver(fit);
+    // Keep live WebGPU targets stable and aligned to eight pixels. The
+    // complete 3:2 arena uses one scale for both axes, including touch input.
+    const frame=engine;
+    frame.width=field.clientWidth<540 ? 1056 : 1536;
+    frame.height=frame.width*2/3;
+    const fit=width=>{frame.style.transform='scale('+width/frame.width+')';};
+    fit(field.getBoundingClientRect().width);
+    resizeEngine=new ResizeObserver(([entry])=>fit(entry.contentRect.width));
     resizeEngine.observe(field);
     engine.allow='cross-origin-isolated; fullscreen; autoplay';
     engine.src='../game.html';
@@ -197,7 +200,7 @@
       show('score','Gold 0, cyan 0');
     }
     arena?.reset(room.host,room.paired);
-    el('accept').hidden=true;
+    el('consent').hidden=true;
   }
   function stop(reason) {
     if(socket) web.close(socket);
@@ -208,7 +211,7 @@
     show('live','Offline'); show('seats','Disconnected');
     show('note',reason);
     el('retry').hidden=false;
-    el('ws').disabled=el('rtc').disabled=true;
+    lockSwitch(true);
     message(reason);
   }
   function stalled() {
@@ -229,61 +232,66 @@
     if(rtc) allowed=true;
     web.sendText(socket,JSON.stringify({rtc,epoch:room.epoch}));
   }
-  el('ws').onclick=()=>change(false);
-  el('rtc').onclick=()=>{ if(!el('accept').hidden) accept(); else change(true); };
+  el('fallback').onclick=el('ws').onclick=()=>change(false);
+  el('rtc').onclick=()=>{ if(!el('consent').hidden) accept(); else change(true); };
   // An invite alone may not opt a stranger into a direct connection.
   let allowed=false;
   // The other tab on the same device can share a click without storing room keys.
   const tabs=globalThis.BroadcastChannel && new BroadcastChannel('duo.'+key);
   if(tabs) tabs.onmessage=({data})=>{
     if(data==='check' && allowed) tabs.postMessage('allow');
-    if(data==='allow' && !el('accept').hidden) accept();
+    if(data==='allow' && !el('consent').hidden) accept();
   };
 
   function accept() {
     allowed=true;
-    el('accept').hidden=true;
+    el('consent').hidden=true;
     begin();
   }
   el('accept').onclick=accept;
+  function waitingNote() {
+    show('note',room.rtc ?
+      'Share the link with someone you trust. WebRTC connects directly and can reveal your IP address.' :
+      'Send the room link to another device. WebSocket routes game packets through the server.');
+  }
+  function lockSwitch(locked) {
+    el('fallback').disabled=el('ws').disabled=el('rtc').disabled=locked;
+  }
   function sync(state) {
-    // The waiting world has no NetDriver yet. Reuse it for the first
-    // connection, even if the second player joins partway through startup.
-    const keepEngine=unreal && !room.paired && state.paired && !state.rtc;
+    // The waiting world has no NetDriver yet. Both route selection and
+    // admission can reuse it without disturbing free flight.
+    const keepEngine=unreal && !room.paired;
     Object.assign(room,state);
     reset(keepEngine);
     const {host,paired,rtc}=room;
     el('invite').hidden=paired;
     el('match').hidden=!paired;
-    if(!paired) allowed=false;
+    if(!rtc) allowed=false;
     el('ws').setAttribute('aria-pressed',String(!rtc));
     el('rtc').setAttribute('aria-pressed',String(rtc));
     el('route').classList.toggle('direct',rtc);
     el('retry').hidden=true;
-    el('ws').disabled=el('rtc').disabled=true;
+    lockSwitch(paired);
     show('seats',paired ? '2 / 2 players' : '1 / 2 players');
-    show('note',unreal ?
+    show('live',paired?'Linking':'Waiting');
+    if(!paired) {
+      waitingNote();
+      if(unreal) startEngine();
+      message('');
+      return;
+    }
+    if(rtc && !allowed) {
+      started=0;
+      message('');
+      show('note','Your peer chose WebRTC. You can also use WebSocket to play through the server.');
+      el('consent').hidden=false;
+      tabs?.postMessage('check');
+      return;
+    }
+    if(!rtc) show('note',unreal ?
       (host?'Your Unreal server replicates both ships and the score over WebSocket.':
         'Your Unreal client sends movement targets to the host over WebSocket.') :
       'Both players send game packets through the WebSocket server.');
-    if(unreal && !paired) show('note','Keep this window visible as Unreal loads. The first download is about 41 MB with WebGPU.');
-    show('live',paired?'Linking':'Waiting');
-    if(!paired) {
-      if(unreal) startEngine();
-      message(unreal?'Open a second window or invite a friend':'Open a second tab or invite a friend to race');
-      return;
-    }
-    if(rtc) {
-
-      if(!allowed) {
-        started=0;
-        message('Your peer wants a direct connection');
-        show('note','WebRTC can reveal your network address to this player. Only accept if you trust them.');
-        el('accept').hidden=false;
-        tabs?.postMessage('check');
-        return;
-      }
-    }
     begin();
   }
   function begin() {
@@ -347,8 +355,8 @@
     }
     if(!socket || !room.paired) return;
     const now=performance.now();
-    if(el('ws').disabled && now-sampled>=510) el('ws').disabled=el('rtc').disabled=false;
-    if(!el('accept').hidden) return;
+    if(el('ws').disabled && now-sampled>=510) lockSwitch(false);
+    if(!el('consent').hidden) return;
     while(peer && (e=web.poll(peer))) {
       if(e.type==='offer'||e.type==='answer') room.write(e.data);
       else if(e.type==='message') receive(e.data);
@@ -398,7 +406,7 @@
     if(!socket) throw Error();
     setInterval(pump,10);
   }
-  el('ws').disabled=el('rtc').disabled=true;
+  lockSwitch(true);
   addEventListener('pagehide',()=>{ tabs?.close(); if(socket) web.close(socket); if(peer) web.close(peer); });
   addEventListener('pageshow',event=>{ if(event.persisted) location.reload(); });
   connect().catch(()=>stop('Could not start. Reload or choose Quick play.'));
