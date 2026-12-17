@@ -14,6 +14,12 @@ def connected(page, transport):
         && Number(document.querySelector('#rx').textContent)>0
         && Number(document.querySelector('#tx').textContent)>0""", arg=transport, timeout=100000)
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    if page.locator('#unreal').get_attribute('aria-current') == 'page':
+        assert page.locator('#build').is_visible()
+        assert page.locator('#runtime').inner_text().lower() in ('listen server', 'game client')
+        assert page.locator('#boot').is_hidden()
+    else:
+        assert page.locator('#build').is_hidden() and page.locator('#boot').is_hidden()
 
 
 def catch(page, x, y):
@@ -50,6 +56,18 @@ def match(browser, url, ue, folder):
         ctx.add_init_script("Object.defineProperty(navigator,'gpu',{value:undefined})")
     a.goto(url + ('?engine=ue' if ue else ''))
     a.wait_for_function("document.querySelector('#live').textContent==='Waiting'")
+    if ue:
+        a.locator('#boot').wait_for()
+        assert a.locator('#build').is_hidden()
+        a.screenshot(path=folder / 'unreal-start.png')
+        a.locator('#build').wait_for(timeout=95000)
+        assert a.locator('#runtime').text_content() == 'Build running'
+        assert a.locator('#build svg').evaluate('svg => svg.getBBox().width > 0')
+        assert a.locator('#ping').inner_text() == '—' and not frames
+        waiting_world = a.frames[1]
+        a.screenshot(path=folder / 'unreal-waiting.png')
+    else:
+        assert len(a.frames) == 1 and a.locator('#build').is_hidden()
     with ctx.expect_page() as popup:
         a.locator('#new').click()
     b = popup.value
@@ -60,6 +78,9 @@ def match(browser, url, ue, folder):
             assert len(p.frames) == (2 if ue else 1)
             if ue:
                 assert p.frames[1].evaluate("crossOriginIsolated && !!document.querySelector('canvas')")
+        if ue:
+            assert a.frames[1] == waiting_world
+            assert [p.locator('#runtime').text_content() for p in pair] == ['Listen server','Game client']
         assert frames and (max(frames)>20 if ue else set(frames)=={20})
         catch(a,.50,.51)
         score(pair,1,0)
@@ -99,7 +120,12 @@ def match(browser, url, ue, folder):
             score(pair,0,0)
         b.close()
         a.wait_for_function("document.querySelector('#live').textContent==='Waiting'")
-        assert a.locator('#ping').inner_text()=='—' and len(a.frames)==1
+        assert a.locator('#ping').inner_text()=='—'
+        if ue:
+            a.locator('#build').wait_for(timeout=95000)
+            assert a.locator('#runtime').text_content() == 'Build running'
+        else:
+            assert len(a.frames)==1
         assert not errors, errors
     except Exception:
         for i,p in enumerate(pair):

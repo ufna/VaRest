@@ -23,6 +23,8 @@ A switch starts a new connection for both players. The host retains the board in
 
 Each window needs WebGPU with BC or ASTC textures and browser storage. Both load the same Shipping build as [WebRelay](../browser/README.md). The room waits for both engines before starting Unreal admission. The browser draws the field and the HUD. Unreal runs the multiplayer session.
 
+The first player starts Unreal on entering the room. The logo switches from a loading screen to **Build running** when the C++ game reports a world and local controller. The first connection reuses that world. The badge shows **Listen server** or **Game client** once the first replicated update arrives. Quick play skips the engine download.
+
 The [demo drivers](../browser/WebRelay/Source/WebRelay/DuoFlight.cpp) override `CreateWire` and `CreateListener`. Both peers can dial out, so the browser host never binds a TCP port. Unreal uses a local travel address to select the game driver. The room wire forwards packets on the existing secure outbound connection. WebRTC uses this wire for SDP, then VaRest switches the game path to its WebRTC peer. The default desktop listener and client endpoints remain unchanged.
 
 ## Local verification

@@ -12,10 +12,10 @@
 <meta property="og:image" content="https://varest.ufna.dev/duo.jpg">
 <link rel="icon" href="../../favicon.svg">
 <link rel="stylesheet" href="../../fonts/type.css">
-<link rel="stylesheet" href="duo.css">
+<link rel="stylesheet" href="duo.css?v=2">
 <script src="../varest-browser.js" defer></script>
 <script src="arena.js" defer></script>
-<script src="duo.js" defer></script>
+<script src="duo.js?v=2" defer></script>
 </head>
 <body>
 <svg width="0" height="0" class="defs" aria-hidden="true"><defs>
@@ -27,10 +27,11 @@
 <symbol id="relay" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h1m-1 11h1"/></symbol>
 <symbol id="up" viewBox="0 0 24 24"><path d="M12 21V4m-7 7 7-7 7 7"/></symbol>
 <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v17m-7-7 7 7 7-7"/></symbol>
+<symbol id="ue-mark" viewBox="0 0 24 24"><path fill="currentColor" d="M12 0a12 12 0 1012 12A12 12 0 0012 0zm0 23.52A11.52 11.52 0 1123.52 12 11.52 11.52 0 0112 23.52zm7.13-9.791c-.206.997-1.126 3.557-4.06 4.942l-1.179-1.325-1.988 2a7.338 7.338 0 01-5.804-2.978 2.859 2.859 0 00.65.123c.326.006.678-.114.678-.66v-5.394a.89.89 0 00-1.116-.89c-.92.212-1.656 2.509-1.656 2.509a7.304 7.304 0 012.528-5.597 7.408 7.408 0 013.73-1.721c-1.006.573-1.57 1.507-1.57 2.29 0 1.262.76 1.109.984.923v7.28a1.157 1.157 0 00.148.256 1.075 1.075 0 00.88.445c.76 0 1.747-.868 1.747-.868V9.172c0-.6-.452-1.324-.905-1.572 0 0 .838-.149 1.484.346a5.537 5.537 0 01.387-.425c1.508-1.48 2.929-1.902 4.112-2.112 0 0-2.151 1.69-2.151 3.96 0 1.687.043 5.801.043 5.801.799.771 1.986-.342 3.059-1.441Z"/></symbol>
 </defs></svg>
 <header class="wrap">
   <a class="brand" href="../../"><img src="../../cat.svg" alt="" width="50" height="44">VaRest <b>2</b></a>
-  <div class="modes" aria-label="Game engine"><a id="quick" href="./">Quick play</a><a id="unreal" href="?engine=ue" title="Start the Unreal Engine 5.9 Shipping build"><svg aria-hidden="true" id="i-unreal" viewBox="0 0 24 24"><path fill="currentColor" d="M12 0a12 12 0 1012 12A12 12 0 0012 0zm0 23.52A11.52 11.52 0 1123.52 12 11.52 11.52 0 0112 23.52zm7.13-9.791c-.206.997-1.126 3.557-4.06 4.942l-1.179-1.325-1.988 2a7.338 7.338 0 01-5.804-2.978 2.859 2.859 0 00.65.123c.326.006.678-.114.678-.66v-5.394a.89.89 0 00-1.116-.89c-.92.212-1.656 2.509-1.656 2.509a7.304 7.304 0 012.528-5.597 7.408 7.408 0 013.73-1.721c-1.006.573-1.57 1.507-1.57 2.29 0 1.262.76 1.109.984.923v7.28a1.157 1.157 0 00.148.256 1.075 1.075 0 00.88.445c.76 0 1.747-.868 1.747-.868V9.172c0-.6-.452-1.324-.905-1.572 0 0 .838-.149 1.484.346a5.537 5.537 0 01.387-.425c1.508-1.48 2.929-1.902 4.112-2.112 0 0-2.151 1.69-2.151 3.96 0 1.687.043 5.801.043 5.801.799.771 1.986-.342 3.059-1.441Z"/></svg>Unreal 5.9</a></div>
+  <div class="modes" aria-label="Game engine"><a id="quick" href="./">Quick play</a><a id="unreal" href="?engine=ue" title="Start the Unreal Engine 5.9 Shipping build"><svg aria-hidden="true" id="i-unreal" viewBox="0 0 24 24"><use href="#ue-mark"/></svg>Unreal 5.9</a></div>
 </header>
 <main class="wrap">
   <section class="intro">
@@ -47,9 +48,19 @@
         <div class="hud"><div><span class="pip"></span><b id="p1">You</b><span id="s1">0</span></div>
         <div class="sky"><span id="round">Free flight</span></div>
         <div><span id="s2">0</span><b id="p2">Player 2</b><span class="pip"></span></div></div>
+        <div id="boot" hidden>
+          <svg aria-hidden="true"><use href="#ue-mark"/></svg>
+          <strong>Unreal Engine 5.9</strong>
+          <span>Starting WebAssembly build…</span>
+        </div>
         <div id="toast" role="status" hidden></div>
       </div>
-      <div class="controls"><div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span>or click to steer</span></div>
+      <div class="controls">
+        <span id="build" role="status" hidden>
+          <svg aria-hidden="true"><use href="#ue-mark"/></svg>
+          <span><strong>Unreal Engine 5.9</strong><small id="runtime"></small></span>
+        </span>
+        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span>or click to steer</span></div>
         <span class="touch">Drag to steer</span><span id="seats">Joining room</span>
       </div>
     </section>

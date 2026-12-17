@@ -140,3 +140,29 @@ iframe{position:fixed;inset:0;width:512px;height:320px;opacity:.001;pointer-even
   #round{font-size:10px}
 }
 @media(prefers-reduced-motion:reduce){.active #route i{animation:none}}
+#boot:not([hidden]){position:absolute;inset:0;display:grid;align-content:center;justify-items:center;gap:8px;background:#060d20df}
+#boot svg,#build svg{stroke:none;color:white;width:74px;height:74px}
+#boot strong{font-size:clamp(22px,3vw,30px);letter-spacing:-.03em}
+#boot span,#runtime{font:var(--mono)}
+#boot span{color:var(--muted)}
+#boot::after{content:"";width:164px;height:3px;margin-top:12px;background:linear-gradient(90deg,#2c3952 15%,var(--gold) 50%,#2c3952 85%) 0 0 / 200% 100%;animation:loading 1.6s ease-in-out infinite alternate}
+@keyframes loading{to{background-position:100% 0}}
+#boot:not([hidden])+#toast{display:none}
+.game:has(#boot:not([hidden])) .controls{min-height:74px}
+#build:not([hidden]){display:flex;align-items:center;gap:11px}
+#build svg{width:39px;height:39px}
+#build strong{display:block;letter-spacing:-.02em;font-size:16px}
+#runtime{display:block;margin-top:2px;color:var(--aqua);text-transform:uppercase;letter-spacing:.04em;font-size:11px}
+#runtime::before{content:"✓ ";font-weight:bold}
+@media(max-width:780px){
+  .game:has(#boot:not([hidden])) .controls{min-height:57px}
+  #boot svg{width:58px;height:58px}
+  #build svg{width:32px;height:32px}
+  #build strong{font-size:14px}
+  #runtime{font-size:10px}
+}
+@media(max-width:600px){
+  .controls:has(#build:not([hidden])){display:grid;grid-template-columns:1fr auto;justify-items:end}
+  #build:not([hidden]){grid-row:1/3;justify-self:start;gap:7px}
+}
+@media(prefers-reduced-motion:reduce){#boot::after{animation:none}}
