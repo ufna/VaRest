@@ -35,7 +35,7 @@
 <main class="wrap">
   <section class="intro">
     <div><h1>Signal <em>Chase</em></h1>
-    <p>Race a friend to collect <strong>5 sparks</strong>. Switch transports to compare live ping.</p></div>
+    <p>Race a friend to collect <strong>5 sparks</strong>. Switch transports to compare game latency.</p></div>
     <div class="invite" id="invite" hidden>
       <div class="invite-label">
         <label for="room-link">Invite a friend</label>
@@ -93,7 +93,7 @@
       </div>
       <p id="note">Connecting to the room service…</p>
       <div class="metrics">
-        <div class="latency"><div><label>Ping</label><strong id="ping">—</strong> ms</div><canvas id="chart" aria-label="Peer round-trip time history"></canvas></div>
+        <div class="latency" title="Time for a game update to reach the other player and come back, including game ticks"><div><label>Game RTT</label><strong id="ping">—</strong> ms</div><canvas id="chart" aria-label="Game round-trip time history"></canvas></div>
         <div class="rates"><div><label><svg><use href="#up"/></svg>Sent</label><strong id="tx">—</strong> <span id="txu">B/s</span></div>
         <div><label><svg><use href="#down"/></svg>Received</label><strong id="rx">—</strong> <span id="rxu">B/s</span></div></div>
       </div>
@@ -103,7 +103,7 @@
   <details><summary>How does this work?</summary>
     <p id="explain"></p>
     <p>WebSocket sends each update through the room server. WebRTC uses the server to exchange connection details, then sends game data over a direct DataChannel. Players can see each other's network addresses. If your networks block direct connections, choose WebSocket.</p>
-    <p>Ping measures a game update and its acknowledgement, including time spent waiting for the next update. Background tabs can slow down. Use two windows side by side for a fair comparison. Rates count game data and exclude signaling. Anyone with this link can take the free seat. Close both tabs to end the room.</p>
+    <p>Game RTT includes the trip to the other player and back plus the wait for each game to process the update. At 20 updates per second, one tick takes 50 ms. Keep both windows visible for a fair comparison. Rates exclude signaling. Anyone with this link can take the free seat. Close both tabs to end the room.</p>
   </details>
   <footer><a href="../">Relay playground</a><a id="source" href="https://github.com/ufna/VaRest/tree/develop/Tools/duo">Source <svg><use href="#exit"/></svg></a><a href="https://ufna.dev/" rel="author"><img src="../../ufna.svg" width="22" height="22" alt="">ufna.dev</a></footer>
 </main>

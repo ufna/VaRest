@@ -19,7 +19,7 @@ Collect five sparks before the other pilot. Click, drag or use WASD or the arrow
 
 Quick play uses a [JavaScript arena](web/arena.js) with local motion and host scoring. Unreal mode loads its own WebAssembly game instead. Both modes show a peer only after receiving game data.
 
-Ping times a local timestamp echoed by the other player. It includes game ticks and browser scheduling. Rates exclude room signaling. They use decimal kB and measure data at different layers in the two modes.
+**Game RTT** measures the time from sending a game timestamp to processing its echo from the other player. Both ends run game updates at up to 20 Hz. Waiting for the next update can add tens of milliseconds even on a local WebRTC connection. WebSocket goes through the room service on both legs. Neither measurement times the local prediction of your own ship. Rates exclude room signaling. They use decimal kB and measure data at different layers in the two modes.
 
 **WebSocket** forwards each packet through the [room service](server/README.md). **WebRTC** uses the service to exchange an offer and answer, then uses a direct, unordered DataChannel with zero retransmissions. The WebSocket stays connected for room membership and transport changes. Direct connections may reveal network addresses. Another device must accept the request. This demo has no TURN relay. If your networks block direct traffic, select WebSocket.
 
