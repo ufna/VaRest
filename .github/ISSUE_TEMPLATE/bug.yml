@@ -1,6 +1,6 @@
 name: VaRest 2 bug
 description: Report a reproducible problem with the plugin, Inspector or demo.
-labels: ["version: 2.x", "bug"]
+labels: ["bug"]
 body:
   - type: markdown
     attributes:

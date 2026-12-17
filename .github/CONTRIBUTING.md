@@ -16,11 +16,10 @@ Branch from `develop` and open your pull request against it. Explain what change
 
 ## How we label issues and pull requests
 
-Maintainers use the same three labels on an issue and its related pull request. The forms supply the version and kind where possible.
+Use one kind and one main area on an issue and its related pull request. The forms supply the kind where possible. Current work needs no version label. Reserve [`version: 1.x`](https://github.com/ufna/VaRest/issues?q=is%3Aclosed+label%3A%22version%3A%201.x%22) for the original plugin.
 
 | Label | Choose one |
 | --- | --- |
-| Version | `version: 2.x` for current work or [`version: 1.x`](https://github.com/ufna/VaRest/issues?q=is%3Aclosed+label%3A%22version%3A%201.x%22) for the original plugin |
 | Kind | `bug`, `enhancement`, `documentation` or `question` |
 | Main area | `area: http`, `area: json`, `area: realtime`, `area: inspector`, `area: web`, `area: platforms`, `area: integration` or legacy `area: blueprints` |
 

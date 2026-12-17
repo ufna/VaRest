@@ -1,6 +1,6 @@
 name: VaRest 2 documentation
 description: Flag a missing step, broken link or outdated example.
-labels: ["version: 2.x", "documentation"]
+labels: ["documentation"]
 body:
   - type: input
     id: page
