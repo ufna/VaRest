@@ -90,18 +90,50 @@ static float ArenaDistance(FVector2f D)
 	return FVector2f(1.5f * D.X, D.Y).Size();
 }
 
-void UDuoArena::Advance(float Seconds, FVector2f GuestTarget)
+static FVector2f FlyTowards(FVector2f From, FVector2f Target, float Seconds)
 {
-	// Only the listen server advances both ships. During free flight only the
-	// local ship moves. Input is a destination, never a claimed hit or score.
 	const float Step = 1.55f * FMath::Clamp(Seconds, 0.f, .08f);
-	for (int32 I = 0; I < 2; ++I)
-	{
-		if (!bLive && I != Local) continue;
-		const FVector2f Delta = (I == Local ? Aim : GuestTarget) - Ships[I];
-		Ships[I] += Delta * FMath::Min(1.f, Step / FMath::Max(.001f, ArenaDistance(Delta)));
-	}
-	if (!bLive) return;
+	const FVector2f Delta = Target - From;
+	return From + Delta * FMath::Min(1.f, Step / FMath::Max(.001f, ArenaDistance(Delta)));
+}
+
+FVector2f UDuoArena::AdvanceLocal(float Seconds)
+{
+	// Slate samples input every frame, independently of the 20 Hz actor tick.
+	Ships[Local] = FlyTowards(Ships[Local], Aim, Seconds);
+	if (!bLive) return Ships[Local];
+
+	// Keep just the recent frames. An ack older than this window is ignored.
+	constexpr int32 MaxFrames = 256;
+	if (Pending.Num() >= MaxFrames) Pending.RemoveAt(0, MaxFrames / 2, EAllowShrinking::No);
+	Pending.Add(FLocalMove{Aim, Seconds, LastSent});
+	Correction *= FMath::Exp(-18.f * Seconds);
+	return Ships[Local] + Correction;
+}
+
+void UDuoArena::ReconcileGuest(FVector2f Position, int32 Acknowledged, int32 Sent)
+{
+	LastSent = Sent;
+	if (Acknowledged <= LastAck) return;
+	LastAck = Acknowledged;
+	if (!Pending.IsEmpty() && Acknowledged < Pending[0].AfterSend) return;
+
+	// The server already applied the target sent with this stamp. Replay all
+	// input sampled since that send, including frames before the next RPC.
+	Pending.RemoveAll([Acknowledged](const FLocalMove& Move) { return Move.AfterSend < Acknowledged; });
+	for (const FLocalMove& Move : Pending)
+		Position = FlyTowards(Position, Move.Target, Move.Seconds);
+
+	// Correct the simulation now. Ease only the visual error, never new input.
+	Correction += Ships[1] - Position;
+	Ships[1] = Position;
+}
+
+void UDuoArena::AdvanceServer(float Seconds, FVector2f GuestTarget)
+{
+	// Only the listen server tests collisions, awards points and resets rounds.
+	Ships[0] = FlyTowards(Ships[0], Aim, Seconds);
+	Ships[1] = FlyTowards(Ships[1], GuestTarget, Seconds);
 	const int32 Next = (Round + 256) & 0xff00;
 	if (Winner())
 	{

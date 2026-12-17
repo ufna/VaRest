@@ -300,9 +300,13 @@ public:
 				Down(EKeys::S,EKeys::Down)-Down(EKeys::W,EKeys::Up));
 			Game->AimAt(Game->Aim + Dir.GetSafeNormal() * P(1,1.5f) * FMath::Min(Delta,.08f));
 		}
-		if (!Game->bLive) Game->Advance(Delta,Game->Aim);
 		for (int32 I=0; I<2; ++I)
-			Shown[I] += (Game->Ships[I]-Shown[I])*FMath::Min(1.f,Delta*27.f);
+		{
+			if (I == Game->Local && (!Game->bLive || I == 1))
+				Shown[I] = Game->AdvanceLocal(Delta);
+			else
+				Shown[I] += (Game->Ships[I]-Shown[I])*FMath::Min(1.f,Delta*27.f);
+		}
 	}
 
 	int32 OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& Out,

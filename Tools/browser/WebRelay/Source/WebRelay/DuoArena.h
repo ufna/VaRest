@@ -17,7 +17,9 @@ public:
 	void WaitForPeer(bool bWaiting);
 	void Deinitialize() override;
 	void SetRound(int32 Value);
-	void Advance(float Seconds, FVector2f GuestTarget);
+	void AdvanceServer(float Seconds, FVector2f GuestTarget);
+	FVector2f AdvanceLocal(float Seconds);
+	void ReconcileGuest(FVector2f Position, int32 Acknowledged, int32 Sent);
 	void AimAt(FVector2f Target);
 	FVector2f Spark() const;
 	int32 Score(int32 Index) const { return (Round >> (Index * 4)) & 15; }
@@ -32,6 +34,17 @@ public:
 	bool bLive = false;
 	bool bPainted = false;
 private:
+	struct FLocalMove
+	{
+		FVector2f Target;
+		float Seconds;
+		int32 AfterSend;
+	};
+	TArray<FLocalMove> Pending;
+	int32 LastSent = 0;
+	int32 LastAck = 0;
+	FVector2f Correction = FVector2f::ZeroVector;
+
 	TSharedPtr<SWidget> View;
 	TWeakObjectPtr<APlayerController> Controller;
 	bool bWasWorldRenderingDisabled = false;

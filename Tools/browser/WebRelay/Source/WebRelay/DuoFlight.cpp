@@ -163,7 +163,7 @@ void ADuoFlight::Tick(float DeltaSeconds)
 	if (HasAuthority())
 	{
 		Game->bLive = GuestStamp != 0;
-		if (Game->bLive) Game->Advance(DeltaSeconds, UnpackDuoPoint(GuestTarget));
+		if (Game->bLive) Game->AdvanceServer(DeltaSeconds, UnpackDuoPoint(GuestTarget));
 		GuestLocation = PackDuoPoint(Game->Ships[1]);
 	}
 	else
@@ -174,7 +174,6 @@ void ADuoFlight::Tick(float DeltaSeconds)
 		if (Game->bLive)
 		{
 			Game->Ships[0] = UnpackDuoPoint(Snapshot.X);
-			if (GuestLocation) Game->Ships[1] = UnpackDuoPoint(GuestLocation);
 			Game->SetRound(Snapshot.Y);
 		}
 	}
@@ -187,5 +186,10 @@ void ADuoFlight::Tick(float DeltaSeconds)
 		HasAuthority() ? GuestStamp : Snapshot.Z, Game->Score(0), Game->Score(1));
 	if (HasAuthority())
 		Snapshot = FIntVector4(PackDuoPoint(Game->Ships[0]), Game->Round, Stamp, GuestStamp);
-	else ServerFly(PackDuoPoint(Game->Aim), Stamp, Snapshot.Z);
+	else
+	{
+		ServerFly(PackDuoPoint(Game->Aim), Stamp, Snapshot.Z);
+		if (Game->bLive && GuestLocation)
+			Game->ReconcileGuest(UnpackDuoPoint(GuestLocation), Snapshot.W, Stamp);
+	}
 }

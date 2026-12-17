@@ -1,5 +1,6 @@
 """Exercise a real room from two Chromium tabs with both VaRest transports."""
 import argparse
+import base64
 import os
 import sys
 from pathlib import Path
@@ -64,6 +65,26 @@ def score(pages, left, right):
         }""",arg=[left,right],timeout=15000)
 
 
+def sample_slate(page, points, cyan=False):
+    # Sample actual WebGPU pixels, independently of the stats bridge.
+    shot = page.locator('#field').screenshot(scale='css')
+    return page.evaluate("""async ([data,points,cyan])=>{
+      const bytes=Uint8Array.from(atob(data), c=>c.charCodeAt(0));
+      const image=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+      const ctx=new OffscreenCanvas(450,300).getContext('2d',{willReadFrequently:true});
+      ctx.drawImage(image,0,0,450,300);
+      return points.map(([x,y])=>{
+        const rgba=ctx.getImageData(x-26,y-26,52,52).data;
+        let count=0;
+        for(let i=0;i<rgba.length;i+=4) {
+          if(cyan ? rgba[i]<135&&rgba[i+1]>195&&rgba[i+2]>180
+                  : rgba[i]>205&&rgba[i+1]>125&&rgba[i+2]<130) count++;
+        }
+        return count;
+      });
+    }""",[base64.b64encode(shot).decode(),points,cyan])
+
+
 def check_slate(page, ship=(104,165)):
     # The only arena in Unreal mode must be the visible WebGPU surface.
     frame = page.frames[1]
@@ -73,21 +94,33 @@ def check_slate(page, ship=(104,165)):
     assert frame.evaluate("crossOriginIsolated && !!navigator.gpu")
     assert page.locator('#field iframe').evaluate("f=>getComputedStyle(f).opacity==='1'")
     check_shape(page)
-    # Check the composited ship and spark independently of the stats bridge.
-    # This canvas lives only inside the test and never paints into the game.
-    shot = page.locator('#field').screenshot(scale='css')
-    pixels = page.evaluate("""async ([bytes,ship])=>{
-      const image=await createImageBitmap(new Blob([new Uint8Array(bytes)],{type:'image/png'}));
-      const ctx=new OffscreenCanvas(450,300).getContext('2d',{willReadFrequently:true});
-      ctx.drawImage(image,0,0,450,300);
-      return [ship,[225,153]].map(([x,y])=>{
-        const rgba=ctx.getImageData(x-26,y-26,52,52).data;
-        let gold=0;
-        for(let i=0;i<rgba.length;i+=4) if(rgba[i]>205&&rgba[i+1]>125&&rgba[i+2]<130) gold++;
-        return gold;
-      });
-    }""",[list(shot),ship])
+    pixels = sample_slate(page,[ship,(225,153)])
     assert min(pixels)>10, ('Unreal missing gold ship or spark',pixels)
+
+
+def predict_catch(host, guest):
+    # Hold outgoing WebSocket packets. Older server positions still arrive.
+    # The cyan ship must reach the spark before the host can award the point.
+    guest.evaluate("""() => {
+        const room=duoFlight(document.querySelector('#field iframe').contentWindow);
+        const pending=[], write=room.write;
+        room.write=bytes=>{ pending.push(bytes); return true; };
+        window.releaseFlight=()=>{
+            delete window.releaseFlight;
+            room.write=write;
+            return pending.length>0 && pending.every(bytes=>room.write(bytes));
+        };
+    }""")
+    try:
+        catch(guest,.21,.36)
+        guest.wait_for_timeout(900)
+        counts=sample_slate(guest,[(95,108),(347,165)],cyan=True)
+        assert counts[0]>10 and counts[1]<10, ('guest waited for movement RPC',counts)
+        for p in (host,guest):
+            assert p.locator('#score').text_content()=='Gold 2, cyan 1'
+    finally:
+        released=guest.evaluate('releaseFlight()')
+    assert released, 'Expected buffered Unreal packets'
 
 
 def match(browser, url, ue, folder, guest_browser=None):
@@ -208,7 +241,10 @@ def match(browser, url, ue, folder, guest_browser=None):
         for p in pair:
             connected(p,'ws')
         score(pair,2,1)
-        catch(b,.21,.36)
+        if ue:
+            predict_catch(a,b)
+        else:
+            catch(b,.21,.36)
         score(pair,2,2)
         assert len(frames)>before
         for p in pair:
