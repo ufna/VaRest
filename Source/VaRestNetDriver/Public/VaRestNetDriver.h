@@ -5,6 +5,7 @@
 #include "Engine/NetConnection.h"
 #include "Engine/NetDriver.h"
 #include "VaRestPeer.h"
+#include "VaRestNetWire.h"
 #include "VaRestNetDriver.generated.h"
 
 class FVaRestNetState;
@@ -49,6 +50,11 @@ public:
 
 	/** Override to supply short-lived TURN credentials. Both endpoints must use UnreliableUnordered. */
 	virtual TUniquePtr<IVaRestPeer> CreateReplicationPeer();
+
+protected:
+	/** Replace the default dialer and listener for an authenticated room or a custom signaling service. */
+	virtual TSharedPtr<VaRest::Net::IWire> CreateWire(const FString& Endpoint, int32 Limit);
+	virtual TSharedPtr<VaRest::Net::IListener> CreateListener(int32 Port, const FString& Path, int32 Limit, FString& Error);
 
 private:
 	friend class UVaRestNetConnection;

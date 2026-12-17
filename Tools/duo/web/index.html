@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#090e19">
+<meta name="referrer" content="no-referrer">
+<title>Signal Chase / VaRest 2 multiplayer</title>
+<meta name="description" content="Race two space cats across a shared arena. Switch between WebSocket and WebRTC, compare live latency and try Unreal Engine replication.">
+<meta property="og:title" content="Signal Chase / VaRest 2">
+<meta property="og:description" content="Two players, two transports. Race a friend to collect five sparks.">
+<meta property="og:image" content="https://varest.ufna.dev/duo.jpg">
+<link rel="icon" href="../../favicon.svg">
+<link rel="stylesheet" href="../../fonts/type.css">
+<link rel="stylesheet" href="duo.css">
+<script src="../varest-browser.js" defer></script>
+<script src="arena.js" defer></script>
+<script src="duo.js" defer></script>
+</head>
+<body>
+<svg width="0" height="0" class="defs" aria-hidden="true"><defs>
+<symbol id="add" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="link" viewBox="0 0 24 24"><path d="M10 14l4-4m-5 0 5-5a4 4 0 0 1 6 6l-3 3m-2 0-5 5a4 4 0 0 1-6-6l3-3"/></symbol>
+<symbol id="exit" viewBox="0 0 24 24"><path d="M19 5 5 19M5 5h14v14"/></symbol>
+<symbol id="pulse" viewBox="0 0 24 24"><path d="M2 12h5l4-9 4 18 3-9h4"/></symbol>
+<symbol id="monitor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M9 21h6m-3 0v-4"/></symbol>
+<symbol id="relay" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h1m-1 11h1"/></symbol>
+<symbol id="up" viewBox="0 0 24 24"><path d="M12 21V4m-7 7 7-7 7 7"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="M12 3v17m-7-7 7 7 7-7"/></symbol>
+</defs></svg>
+<header class="wrap">
+  <a class="brand" href="../../"><img src="../../cat.svg" alt="" width="50" height="44">VaRest <b>2</b></a>
+  <div class="modes" aria-label="Game engine"><a id="quick" href="./">Quick play</a><a id="unreal" href="?engine=ue" title="Start the Unreal Engine 5.9 Shipping build"><svg aria-hidden="true" id="i-unreal" viewBox="0 0 24 24"><path fill="currentColor" d="M12 0a12 12 0 1012 12A12 12 0 0012 0zm0 23.52A11.52 11.52 0 1123.52 12 11.52 11.52 0 0112 23.52zm7.13-9.791c-.206.997-1.126 3.557-4.06 4.942l-1.179-1.325-1.988 2a7.338 7.338 0 01-5.804-2.978 2.859 2.859 0 00.65.123c.326.006.678-.114.678-.66v-5.394a.89.89 0 00-1.116-.89c-.92.212-1.656 2.509-1.656 2.509a7.304 7.304 0 012.528-5.597 7.408 7.408 0 013.73-1.721c-1.006.573-1.57 1.507-1.57 2.29 0 1.262.76 1.109.984.923v7.28a1.157 1.157 0 00.148.256 1.075 1.075 0 00.88.445c.76 0 1.747-.868 1.747-.868V9.172c0-.6-.452-1.324-.905-1.572 0 0 .838-.149 1.484.346a5.537 5.537 0 01.387-.425c1.508-1.48 2.929-1.902 4.112-2.112 0 0-2.151 1.69-2.151 3.96 0 1.687.043 5.801.043 5.801.799.771 1.986-.342 3.059-1.441Z"/></svg>Unreal 5.9</a></div>
+</header>
+<main class="wrap">
+  <section class="intro">
+    <div><h1>Signal <em>Chase</em></h1>
+    <p>Race a friend to collect <strong>5 sparks</strong>. Switch transports to compare live ping.</p></div>
+    <div class="invite" id="invite"><a id="new" class="primary" target="_blank" rel="noopener noreferrer"><svg><use href="#add"/></svg>Open second tab</a>
+    <button id="copy"><svg><use href="#link"/></svg><span>Copy invite</span></button></div>
+    <div id="match" hidden><span>Two players</span><button id="leave"><svg><use href="#exit"/></svg>Leave room</button></div>
+  </section>
+  <div class="layout">
+    <section class="game">
+      <div id="field">
+        <canvas tabindex="0" aria-label="Signal Chase arena. Steer with the arrow keys, WASD, or by clicking or dragging."></canvas>
+        <div class="hud"><div><span class="pip"></span><b id="p1">You</b><span id="s1">0</span></div>
+        <div class="sky"><span id="round">Free flight</span></div>
+        <div><span id="s2">0</span><b id="p2">Player 2</b><span class="pip"></span></div></div>
+        <div id="toast" role="status" hidden></div>
+      </div>
+      <div class="controls"><div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span>or click to steer</span></div>
+        <span class="touch">Drag to steer</span><span id="seats">Joining room</span>
+      </div>
+    </section>
+    <aside>
+      <div class="topline"><h2><svg><use href="#pulse"/></svg>Network</h2><span id="live">Connecting</span></div>
+      <div class="switch" aria-label="Transport"><button id="ws" aria-pressed="true">WebSocket</button><button id="rtc" title="Connect directly. Only use WebRTC with someone you trust." aria-pressed="false">WebRTC</button></div>
+      <div id="route">
+        <div><svg><use href="#monitor"/></svg><span>You</span></div><i></i>
+        <div class="hub"><svg><use href="#relay"/></svg><span>Server</span></div><i class="hub"></i>
+        <div><svg><use href="#monitor"/></svg><span>Peer</span></div>
+      </div>
+      <p id="note">Connecting to the room service…</p>
+      <div class="metrics">
+        <div class="latency"><div><label>Ping</label><strong id="ping">—</strong> ms</div><canvas id="chart" aria-label="Peer round-trip time history"></canvas></div>
+        <div class="rates"><div><label><svg><use href="#up"/></svg>Sent</label><strong id="tx">—</strong> <span id="txu">B/s</span></div>
+        <div><label><svg><use href="#down"/></svg>Received</label><strong id="rx">—</strong> <span id="rxu">B/s</span></div></div>
+      </div>
+      <button id="accept" hidden>Allow WebRTC</button>
+      <button id="retry" hidden>Reconnect</button>
+    </aside>
+  </div>
+  <details><summary>How does this work?</summary>
+    <p id="explain"></p>
+    <p>WebSocket sends each update through the room server. WebRTC uses the server to exchange connection details, then sends game data over a direct DataChannel. Players can see each other's network addresses. If your networks block direct connections, choose WebSocket.</p>
+    <p>Ping measures a game update and its acknowledgement, including time spent waiting for the next update. Background tabs can slow down. Use two windows side by side for a fair comparison. Rates count game data and exclude signaling. Anyone with this link can take the free seat. Close both tabs to end the room.</p>
+  </details>
+  <footer><a href="../">Relay playground</a><a href="https://github.com/ufna/VaRest/tree/develop/Tools/duo">Source <svg><use href="#exit"/></svg></a><a href="https://ufna.dev">ufna.dev</a></footer>
+</main>
+</body></html>

@@ -1,5 +1,5 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
-// Public Shipping build. Only same-origin profile reads and a local service worker fixture.
+// Public Shipping build. Standalone Relay uses same-origin fixtures. Duo supplies its paired transport.
 // The Development harness, local ports and certificate bootstrap are excluded.
 #include "GameFramework/PlayerController.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
@@ -181,7 +181,10 @@ class FWebRelayModule final : public FDefaultGameModuleImpl
 			auto* PC = Owner->GetFirstLocalPlayerController();
 			auto* Hub = UVaRestHub::Get(Owner.Get());
 			if (!PC || !Hub) return true;
+			const auto Startup = ADuoFlight::Activate(Owner->GetWorld());
+			if (Startup == ADuoFlight::EStartup::Waiting) return true;
 			Started = true;
+			if (Startup == ADuoFlight::EStartup::Playing) return false;
 			PC->SetShowMouseCursor(true);
 			PC->SetInputMode(FInputModeUIOnly());
 			Mount();

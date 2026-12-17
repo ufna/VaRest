@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://varest.ufna.dev/</loc></url>
+  <url><loc>https://varest.ufna.dev/play/</loc></url>
+  <url><loc>https://varest.ufna.dev/play/duo/</loc></url>
 </urlset>

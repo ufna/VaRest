@@ -7,6 +7,8 @@ Experimental on `develop` after preview.2. Both drivers carry Unreal packets. Ac
 | `VaRestWebRTCNetDriver` | One Unreal packet per unordered binary DataChannel message, with zero SCTP retransmissions | Movement and other frequent state updates need to arrive without waiting for older packets |
 | `VaRestWebSocketNetDriver` | One Unreal packet per binary WebSocket message, in order over TCP | A game can tolerate stalls during packet loss or requires a WebSocket proxy |
 
+[Play Signal Chase in two WebGPU windows](https://varest.ufna.dev/play/duo/?engine=ue) to see both drivers in a live UE 5.9 match. The [browser sample](../../Tools/duo/README.md) supplies a room connection through the protected `CreateWire` and `CreateListener` hooks. An `IWire` preserves complete binary messages on the game thread. An `IListener` returns at most the requested number of new wires. Both use the same admission and replication code as the default transports.
+
 ## Start a session
 
 Use the full source plugin from `develop` or include `--netdriver` when assembling a source bundle. Include `--browser` for Wasm. Enabling the plugin alone leaves your project's existing driver in place.

@@ -69,6 +69,8 @@ def append_play(stage, site):
         for name in ('play.css', 'play.js'):
             archive.write(HERE / name, 'play/' + name)
         archive.write(HERE.parents[1] / 'Source/VaRestBrowser/Web/varest-browser.js', 'play/varest-browser.js')
+        for name in ('index.html', 'duo.css', 'arena.js', 'duo.js'):
+            archive.write(HERE.parent / 'duo/web' / name, 'play/duo/' + name)
         archive.writestr('play/game.html', index)
         archive.writestr('play/sw.js', worker)
         archive.writestr('play/wasm-cache.json', json.dumps(cache))

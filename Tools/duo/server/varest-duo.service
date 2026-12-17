@@ -1,0 +1,29 @@
+[Unit]
+Description=VaRest two-player room service
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/opt/varest-duo
+ExecStart=/usr/bin/node --max-old-space-size=64 rooms.js
+Restart=on-failure
+RestartSec=4
+CPUQuota=30%
+MemoryMax=160M
+TasksMax=24
+LimitNOFILE=512
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target

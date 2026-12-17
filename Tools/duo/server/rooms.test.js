@@ -1,0 +1,67 @@
+import { test } from 'node:test';
+import { strict as assert } from 'node:assert';
+import { once } from 'node:events';
+import { spawn } from 'node:child_process';
+import { WebSocket } from 'ws';
+import { setTimeout as wait } from 'node:timers/promises';
+
+test('room isolation, admission, switching and seat reuse', {timeout:8000}, async t => {
+  const origin = 'http://127.0.0.1:8123';
+  const child = spawn(process.execPath, ['rooms.js'], {env:{...process.env, DUO_PORT:'0', DUO_ORIGIN:origin}});
+  t.after(() => child.kill());
+  const [line] = await once(child.stdout, 'data');
+  const url = 'ws://127.0.0.1:' + Number(line.toString().trim().split(' ').pop()) + '/_va/duo';
+  const bad = new WebSocket(url, {origin:'https://example.org'});
+  assert.match((await once(bad, 'error'))[0].message, /403/);
+  const state = async p => JSON.parse((await once(p, 'message'))[0]);
+  async function join(room = 'a', ue = false) {
+    const p = new WebSocket(url, {origin});
+    p.on('error', () => {});
+    t.after(() => p.terminate());
+    await once(p, 'open');
+    p.send(JSON.stringify({join:room.repeat(32), rtc:false, ue}));
+    return [p, await state(p)];
+  }
+  const [a, alone] = await join();
+  assert.ok(alone.host && !alone.paired);
+  const [c] = await join('b');
+  let leaked = false;
+  c.on('message', () => { leaked = true; });
+  assert.equal((await join('a', true))[1].error, 'mode');
+  const paired = state(a);
+  const [b, guest] = await join();
+  assert.equal((await paired).epoch, guest.epoch);
+  assert.ok(!guest.host && guest.paired);
+  assert.equal((await join())[1].error, 'full');
+  const bytes = Buffer.from([0,0,0,guest.epoch,42,255]);
+  a.send(bytes);
+  assert.deepEqual((await once(b, 'message'))[0], bytes);
+  await wait(550);
+  b.send(JSON.stringify({rtc:true, epoch:guest.epoch}));
+  const [x,y] = await Promise.all([state(a),state(b)]);
+  assert.ok(x.rtc && y.rtc && x.epoch === y.epoch && x.epoch !== guest.epoch);
+  a.send(bytes);
+  const offer = Buffer.concat([Buffer.from([0,0,0,x.epoch]), Buffer.from('v=0\r\n')]);
+  a.send(offer);
+  assert.deepEqual((await once(b, 'message'))[0], offer);
+  a.close();
+  const survivor = await state(b);
+  assert.ok(survivor.host && !survivor.paired);
+  const [, next] = await join();
+  assert.ok(next.paired && !next.rtc);
+
+  const [host] = await join('c',true);
+  const updated = state(host);
+  const [client,{epoch}] = await join('c',true);
+  await updated;
+  const start = Promise.all([state(host),state(client)]);
+  host.send(JSON.stringify({loaded:true,epoch}));
+  host.send(bytes);
+  client.send(JSON.stringify({loaded:true,epoch:epoch-1}));
+  client.send(bytes);
+  client.send(JSON.stringify({loaded:true,epoch}));
+  assert.deepEqual(await start,[{start:epoch},{start:epoch}]);
+  host.send(bytes);
+  assert.deepEqual((await once(client,'message'))[0],bytes);
+  assert.equal(leaked, false);
+});

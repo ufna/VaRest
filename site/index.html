@@ -77,7 +77,7 @@
     <nav id="links" aria-label="Main">
       <a href="#agent">Built for AI</a>
       <a href="#inspector">Inspector</a>
-      <a href="#relay">Demo</a>
+      <a href="#duo">Demos</a>
       <a href="#platforms">Platforms</a>
       <a href="#install">Setup</a>
     </nav>
@@ -100,7 +100,7 @@
         <p>Build with your <strong>AI agent</strong> in <strong>UE 5.9</strong> today. Call HTTP APIs, run live lobbies with WebSocket or Socket.IO and connect players with WebRTC.</p>
         <div class="actions">
           <a class="btn" href="#install">Get started <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
-          <a class="btn ghost" href="#relay"><svg class="icon" aria-hidden="true"><use href="#i-gamepad"/></svg> <span><span class="long">Play the </span>demo</span></a>
+          <a class="btn ghost" href="#duo"><svg class="icon" aria-hidden="true"><use href="#i-gamepad"/></svg> <span><span class="long">Play the </span>demos</span></a>
         </div>
         <div class="history">
           <a href="https://github.com/ufna/VaRest/commit/3eeb49abe5d3b9cdbd33142638653a2ae5d17c5e">Since 2014</a>
@@ -251,6 +251,26 @@
     </section>
   </div>
 
+  <section class="wrap block showcase" id="duo">
+    <div>
+      <p class="label"><svg class="icon" aria-hidden="true"><use href="#i-gamepad"/></svg> Signal Chase / Multiplayer</p>
+      <h2>Two players. <em>Two routes.</em></h2>
+      <p>Race a friend to collect five sparks. Switch from <strong>WebSocket</strong> to <strong>WebRTC</strong> and watch the server drop out of the game path. Compare ping and traffic as you fly.</p>
+      <p>Open two tabs for Quick play. Choose Unreal 5.9 to run a listen server in one browser window and a client in another, with VaRest replicating the match.</p>
+      <div class="actions">
+        <a class="btn" href="https://varest.ufna.dev/play/duo/"><svg class="icon" aria-hidden="true"><use href="#i-gamepad"/></svg> Quick play</a>
+        <a class="btn ghost" href="https://varest.ufna.dev/play/duo/?engine=ue"><svg class="icon" aria-hidden="true"><use href="#i-unreal"/></svg> Unreal 5.9</a>
+      </div>
+      <p class="fine">Unreal mode requires WebGPU. Direct connections work best on the same network.</p>
+    </div>
+    <figure>
+      <button class="capture" data-image aria-label="Enlarge the two-player match">
+        <img src="duo.jpg" alt="Two cats chasing a spark in Signal Chase with a live network diagram and packet rates" width="1230" height="696" loading="lazy">
+        <svg class="icon" aria-hidden="true"><use href="#i-expand"/></svg>
+      </button>
+    </figure>
+  </section>
+
   <section class="wrap block showcase" id="relay">
     <div>
       <p class="label"><svg class="icon" aria-hidden="true"><use href="#i-gamepad"/></svg> Relay for Unreal Engine</p>
@@ -262,7 +282,7 @@
         <a class="btn ghost" href="https://github.com/ufna/VaRest/releases"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg> Get Relay</a>
       </div>
       <p class="fine">Quick play works in portrait and landscape. Launch the full Unreal Engine game inside Relay with WebGPU.</p>
-      <p class="fine">For all 11 experiments, download <strong>VaRest2-Relay-source.zip</strong>. It includes the UE 5.9 project, VaRest and a local Python server.</p>
+      <p class="fine">The <a href="https://github.com/ufna/VaRest/tree/develop/Demo">UE 5.9 sample</a> includes 12 experiments with a local Python server. Preview 2 ships 11 in <strong>VaRest2-Relay-source.zip</strong>.</p>
     </div>
     <figure>
       <button class="capture" data-image aria-label="Enlarge the Relay game">

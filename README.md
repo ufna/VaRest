@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://varest.ufna.dev/play/"><strong>Play the demo</strong></a> &nbsp;|&nbsp;
+  <a href="https://varest.ufna.dev/play/duo/"><strong>Play multiplayer</strong></a> &nbsp;|&nbsp;
   <a href="#enable-varest-in-unreal-editor">Get started</a> &nbsp;|&nbsp;
   <a href="docs/dev/using-varest.md">Agent guide</a> &nbsp;|&nbsp;
   <a href="#debug-traffic-in-unreal">Inspector</a> &nbsp;|&nbsp;
@@ -64,6 +64,14 @@ Open **Tools → VaRest Network Inspector** and press Play. Select an HTTP call 
 [![VaRest Network Inspector showing captured traffic inside Unreal Editor](site/inspector.png)](docs/dev/inspector.md)
 
 Use **Network** to inject latency, an offline period or a 503. In **AI**, compare against a successful baseline. [Enable local MCP](docs/dev/ai-inspector.md#connect-a-local-coding-agent) to let your agent inspect sanitized reports and replay a recorded HTTP sequence locally without contacting the backend.
+
+## Play Signal Chase
+
+[**Race a friend**](https://varest.ufna.dev/play/duo/) or open a second tab. Collect five sparks and switch between WebSocket and WebRTC mid-match. Watch the route, ping and traffic change as both players move.
+
+[![Two players racing for a spark with live VaRest network statistics](site/duo.jpg)](https://varest.ufna.dev/play/duo/)
+
+Quick play uses the browser adapter. [**Try Unreal replication**](https://varest.ufna.dev/play/duo/?engine=ue) with two WebGPU windows. One runs an Unreal 5.9 listen server, the other sends movement RPCs. The browser draws the arena in both modes. See the [game, room server and tests](Tools/duo/README.md).
 
 ## Play Relay
 

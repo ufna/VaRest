@@ -21,8 +21,7 @@ def prepare(output, replication=False):
         'Intermediate', 'Saved', 'Binaries', 'DerivedDataCache', 'Plugins'))
     (output / 'Content').mkdir(exist_ok=True)
     subprocess.run([sys.executable, '-IB', ROOT / 'Tools/package_source.py',
-                    output / 'Plugins', '--browser', '--socketio', '--webrtc', '--inspector',
-                    *(['--netdriver'] if replication else [])], check=True)
+                    output / 'Plugins', '--browser', '--socketio', '--webrtc', '--inspector', '--netdriver'], check=True)
     if replication:
         shutil.copytree(ROOT / 'Tools/replication/NetProbe', output / 'Plugins/NetProbe',
                         ignore=shutil.ignore_patterns('Binaries', 'Intermediate'))

@@ -22,6 +22,7 @@
 #include "Widgets/Text/STextBlock.h"
 
 #if UE_BUILD_SHIPPING
+#include "DuoFlight.h"
 #include "WebRelayPlay.inl"
 #else
 class FWebRelayModule final : public FDefaultGameModuleImpl

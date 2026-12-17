@@ -2,6 +2,8 @@
 
 The homepage presents the Unreal networking workflow. The [WebRelay playground](https://varest.ufna.dev/play/) starts with the VaRest browser transport. Only the explicit Launch Unreal link downloads the separate Unreal Engine Shipping build. Both layouts support portrait and landscape.
 
+[Signal Chase](https://varest.ufna.dev/play/duo/) adds two-player WebSocket and WebRTC play. The packaged site includes the [game](../Tools/duo/README.md) when built with `--play`. Keep the [room service](../Tools/duo/server/README.md) running separately on ufna.dev. The two games share a single Shipping executable. Preserve both when publishing homepage changes. Homepage demo clicks share the existing Relay counter. The game pages do not load analytics.
+
 ## Release packaging
 
 Run `python3 -I Tools/package_site.py` from the repository root before distributing the preview. The static site zip, standalone HTML, two source archives and brand kit are separate files under Artifacts. Extract only the site archive at the web root. The three release links point to [GitHub Releases](https://github.com/ufna/VaRest/releases). Attach VaRest2-plugin-source.zip and VaRest2-Relay-source.zip to the corresponding 2.x release. The packaging command performs no upload.

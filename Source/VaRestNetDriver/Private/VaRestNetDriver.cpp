@@ -266,7 +266,14 @@ bool UVaRestNetDriver::InitConnect(FNetworkNotify* InNotify, const FURL& Target,
 	LocalAddr = Address(0, true);
 	const bool bLocal = Host == TEXT("127.0.0.1") || Host == TEXT("localhost");
 	const FString Endpoint = FString::Printf(TEXT("%s://%s:%d%s"), bLocal ? TEXT("ws") : TEXT("wss"), *Host, Target.Port, *State->Path());
-	auto Link = MakeShared<FLink>(Target.Port, MakeShared<FClientWire>(Endpoint, State->Limit()));
+	auto Wire = CreateWire(Endpoint, State->Limit());
+	if (!Wire)
+	{
+		State.Reset();
+		Error = TEXT("VaRest could not open the game transport");
+		return false;
+	}
+	auto Link = MakeShared<FLink>(Target.Port, MoveTemp(Wire));
 	State->Links.Add(Target.Port, Link);
 	ServerConnection = NewObject<UNetConnection>(GetTransientPackage(), NetConnectionClass);
 	ServerConnection->InitLocalConnection(this, nullptr, Target, USOCK_Pending);
@@ -275,29 +282,41 @@ bool UVaRestNetDriver::InitConnect(FNetworkNotify* InNotify, const FURL& Target,
 	return true;
 }
 
-bool UVaRestNetDriver::InitListen(FNetworkNotify* InNotify, FURL& Target, bool bReuse, FString& Error)
+TSharedPtr<VaRest::Net::IWire> UVaRestNetDriver::CreateWire(const FString& Endpoint, int32 Limit)
+{
+	return MakeShared<VaRest::Net::FClientWire>(Endpoint, Limit);
+}
+
+TSharedPtr<VaRest::Net::IListener> UVaRestNetDriver::CreateListener(int32 Port, const FString& Path, int32 Limit, FString& Error)
 {
 #if VAREST_NET_LISTEN
+	auto Result = VaRest::Net::Listen(Port, Path, AllowedOrigins, Limit);
+	if (Result) UE_LOG(LogVaRestNet, Display, TEXT("Listening on 127.0.0.1:%d%s"), Port, *Path);
+	else Error = TEXT("VaRest could not listen on the requested loopback port");
+	return Result;
+#else
+	Error = TEXT("VaRest listeners require a desktop game or server target");
+	return nullptr;
+#endif
+}
+
+bool UVaRestNetDriver::InitListen(FNetworkNotify* InNotify, FURL& Target, bool bReuse, FString& Error)
+{
 	NetConnectionClass = UVaRestNetConnection::StaticClass();
 	if (!ValidateTransport(*this, Error) || !InitBase(false, InNotify, Target, bReuse, Error)) return false;
 	InitConnectionlessHandler();
 	State = MakeShared<FVaRestNetState>();
 	State->bRtc = IsA<UVaRestWebRTCNetDriver>();
 	if (Target.Port > 0 && Target.Port <= 65535)
-		State->Listener = VaRest::Net::Listen(Target.Port, State->Path(), AllowedOrigins, State->Limit());
+		State->Listener = CreateListener(Target.Port, State->Path(), State->Limit(), Error);
+	else Error = TEXT("VaRest requires a valid game port");
 	if (!State->Listener)
 	{
 		State.Reset();
-		Error = TEXT("VaRest could not listen on the requested loopback port");
 		return false;
 	}
 	LocalAddr = VaRest::Net::Address(Target.Port, true);
-	UE_LOG(LogVaRestNet, Display, TEXT("Listening on 127.0.0.1:%d%s"), Target.Port, *State->Path());
 	return true;
-#else
-	Error = TEXT("VaRest listeners require a desktop game or server target");
-	return false;
-#endif
 }
 
 void UVaRestNetDriver::Transmit(const FInternetAddr& Addr, const uint8* Data, int32 Size)
