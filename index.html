@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#070f1c">
   <title>VaRest 2 — Networking for Unreal Engine</title>
-  <meta name="description" content="AI-friendly networking for Unreal Engine since 2014. Designed for Unreal Engine 6 and Verse. Try the UE 5.9 C++ preview in your browser.">
-  <script data-release="4ad9570f2b64583af5ce">// Inlined before the entry scripts and styles so even a missing entry can recover.
+  <meta name="description" content="AI-friendly networking for Unreal Engine since 2014. Designed for Unreal Engine 6 and Verse. Try the UE 5.9 C++ plugin in your browser.">
+  <script data-release="c7bd5ed194dddaf6172c">// Inlined before the entry scripts and styles so even a missing entry can recover.
 (() => {
   if (!/^https?:$/.test(location.protocol)) return;
   const release = document.currentScript.dataset.release;
@@ -77,7 +77,7 @@
   <meta property="og:site_name" content="VaRest">
   <meta property="og:url" content="https://varest.ufna.dev/">
   <meta property="og:title" content="VaRest 2 — Networking for Unreal Engine">
-  <meta property="og:description" content="Designed for Unreal Engine 6 and Verse. Try the UE 5.9 preview with HTTP, WebSocket, Socket.IO, WebRTC and an in-editor Network Inspector.">
+  <meta property="og:description" content="Designed for Unreal Engine 6 and Verse. Try the UE 5.9 plugin with HTTP, WebSocket, Socket.IO, WebRTC and an in-editor Network Inspector.">
   <meta property="og:image" content="https://varest.ufna.dev/preview.png">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1280">
@@ -90,7 +90,7 @@
   <meta name="twitter:image:alt" content="VaRest 2 network diagram with an Unreal game, cache, API server and WebRTC peer.">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <script type="application/ld+json">
-    {"@context":"https://schema.org","@type":"SoftwareApplication","name":"VaRest 2","applicationCategory":"DeveloperApplication","operatingSystem":"Windows, macOS, Linux","url":"https://varest.ufna.dev/","image":"https://varest.ufna.dev/preview.png","author":{"@type":"Person","name":"Vladimir Alyamkin","url":"https://ufna.dev/"}}
+    {"@context":"https://schema.org","@type":"SoftwareApplication","name":"VaRest 2","softwareVersion":"2.0.0","applicationCategory":"DeveloperApplication","operatingSystem":"Windows, macOS, Linux","url":"https://varest.ufna.dev/","image":"https://varest.ufna.dev/preview.png","author":{"@type":"Person","name":"Vladimir Alyamkin","url":"https://ufna.dev/"}}
   </script>
   <link rel="icon" href="favicon.svg?v=01042292d70ae4b94887" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.png?v=5489dae4a7fa1daaaf6e">
@@ -254,7 +254,7 @@
   </div>
   <div class="ribbon">
     <div class="wrap targets">
-      <span class="version"><i></i> UE 5.9 <small>VaRest 2 Preview</small></span>
+      <span class="version"><i></i> UE 5.9 <small>VaRest 2.0.0</small></span>
       <div class="systems"><span><svg class="icon" aria-hidden="true"><use href="#i-windows"/></svg> Windows</span>
         <span><svg class="icon" aria-hidden="true"><use href="#i-apple"/></svg> macOS</span>
         <span><svg class="icon" aria-hidden="true"><use href="#i-linux"/></svg> Linux</span>
@@ -349,7 +349,7 @@
         <a class="btn ghost" href="https://github.com/ufna/VaRest/releases"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg> Get Relay</a>
       </div>
       <p class="fine">Quick play works in portrait and landscape. Launch the full Unreal Engine game inside Relay with WebGPU.</p>
-      <p class="fine">The <a href="https://github.com/ufna/VaRest/tree/develop/Demo">UE 5.9 sample</a> includes 12 experiments with a local Python server. Preview 2 ships 11 in <strong>VaRest2-Relay-source.zip</strong>.</p>
+      <p class="fine">Download <strong>VaRest2-Relay-source.zip</strong> for <a href="https://github.com/ufna/VaRest/tree/v2.0.0/Demo">12 UE 5.9 experiments</a> with a local Python server, including live orders over SSE.</p>
     </div>
     <figure>
       <button class="capture" data-image aria-label="Enlarge the Relay game">
@@ -360,7 +360,7 @@
   </section>
 
   <section class="wrap block" id="install" data-gallery>
-    <p class="label">VaRest 2 developer preview</p>
+    <p class="label">VaRest 2.0.0 for Unreal Engine</p>
     <h2>Enable it. <em>Make it yours.</em></h2>
     <div class="showcase setup">
       <div>
@@ -391,7 +391,7 @@
       <svg class="icon" aria-hidden="true"><use href="#i-verse"/></svg>
       <div>
         <h3 id="verse-heading">Unreal Engine 6 &amp; Verse <small>Experimental</small></h3>
-        <p>In our UE6 game test, C++ fetches a player profile and Verse checks the result after a map change. Verse can read the response, but public plugins can’t yet expose a native request function. The downloadable C++ preview targets UE 5.9.</p>
+        <p>In our UE6 game test, C++ fetches a player profile and Verse checks the result after a map change. Verse can read the response, but public plugins can’t yet expose a native request function. The C++ release targets UE 5.9.</p>
         <a href="https://github.com/ufna/VaRest#unreal-engine-6-and-verse">See the experiment and limits <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
       </div>
     </aside>
