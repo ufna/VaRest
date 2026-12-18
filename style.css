@@ -24,7 +24,7 @@ header{background:#070e1a;border-bottom:1px solid var(--line);position:sticky;to
 .brand{font-size:29px;font-weight:840;letter-spacing:-.05em;gap:6px;margin-right:auto;font-stretch:110%;white-space:nowrap;line-height:1}
 .brand img{margin-right:4px}
 .brand b,.label,em,.routes b{color:var(--gold)}
-nav{gap:clamp(15px,2.1vw,32px);font-size:15px;font-weight:620;color:#d4deed;height:100%}
+nav{gap:clamp(15px,1.8vw,32px);white-space:nowrap;font-size:15px;font-weight:620;color:#d4deed;height:100%}
 nav a{height:100%;display:flex;align-items:center;position:relative}
 nav a:hover,nav a[aria-current],.github:hover,.targets a:hover,footer a:hover,#copy:hover{color:var(--gold)}
 nav a[aria-current]::after{content:'';position:absolute;bottom:-1px;left:0;right:0;height:3px;background:var(--gold)}
@@ -61,8 +61,8 @@ p{margin:0 0 22px;color:var(--copy);text-wrap:pretty}
 p strong{color:var(--white);font-weight:680}
 .intro p,.lead{font-size:clamp(18px,1.43vw,22px);line-height:1.51;color:#d1dff2;max-width:25em}
 .intro p{margin-bottom:29px;width:95%}
-.intro p a,.lead a,.model-link,.guide{color:var(--gold);font-weight:720}
-.intro p a:hover,.lead a:hover,.model-link:hover,.guide:hover{text-decoration:underline;text-underline-offset:4px}
+.intro p a,.capture-test a,.lead a,.model-link,.guide{color:var(--gold);font-weight:720}
+.intro p a:hover,.capture-test a:hover,.lead a:hover,.model-link:hover,.guide:hover{text-decoration:underline;text-underline-offset:4px}
 .actions{gap:14px;flex-wrap:wrap}
 .history{gap:14px;color:#c2d1e4;font-size:15px;margin-top:27px}
 .history a{font-size:13px;font-weight:600;letter-spacing:.055em;color:var(--gold);white-space:nowrap;line-height:1.2}
@@ -94,7 +94,7 @@ p strong{color:var(--white);font-weight:680}
 .block{padding-block:clamp(80px,8.1vw,126px)}
 .label{font-size:13px;gap:11px;margin:0 0 19px}
 .label .icon{width:29px;height:29px}
-#agent,#psdata{border-bottom:1px solid var(--line)}
+#agent,#psdata,#graphql{border-bottom:1px solid var(--line)}
 #agent,.feature{padding-block:clamp(62px,6.1vw,96px)}
 .feature{display:grid;grid-template-columns:42% 52%;gap:6%;align-items:center}
 .feature h2{font-size:clamp(40px,4.55vw,66px)}
@@ -118,7 +118,41 @@ p strong{color:var(--white);font-weight:680}
 .model-report p{margin:10px 0 0;padding-bottom:24px;font-size:15px}
 .model-controls:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:0 5% 5%}
 .model-controls .btn{min-height:46px;padding:12px 8px}
-.model-demo,.trace{border:1px solid #344964;border-radius:12px;background:linear-gradient(116deg,#102439,#0d182a 90%);box-shadow:0 18px 48px #02050840}
+.model-demo,.trace,.bench{border:1px solid #344964;border-radius:12px;background:linear-gradient(116deg,#102439,#0d182a 90%);box-shadow:0 18px 48px #02050840}
+#performance-title em{display:block}
+#performance:has(.bench[hidden]){display:block}
+.bench{padding:26px 5%}
+.bench figcaption,.metric h3{display:flex;justify-content:space-between;align-items:center;margin:0}
+.bench figcaption{font:var(--mono);letter-spacing:.07em;color:#bfd0e6;text-transform:uppercase}
+#bench-count{letter-spacing:0;color:var(--gold)}
+.bench fieldset{margin:14px 0 0;padding:0;border:0;min-width:0;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.bench label{position:relative;cursor:pointer}
+.bench input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;margin:0}
+.bench label span{display:block;text-align:center;padding:11px 0;border:1px solid #435877;border-radius:6px;font-size:15px;font-weight:650;line-height:1.4}
+.bench label:hover span{border-color:#95abc4}
+.bench input:checked+span{color:var(--night);background:var(--gold);border-color:var(--gold)}
+.bench input:focus-visible+span{outline:2px solid var(--white);outline-offset:3px}
+.metric{margin-top:22px;border-top:1px solid var(--line);padding-top:18px}
+.metric h3{font-size:18px;line-height:1.4;margin-bottom:12px}
+.metric h3 strong{white-space:nowrap;font:var(--mono);font-size:14px;color:#78f3cd}
+.metric div{display:grid;align-items:center;grid-template-columns:4em 1fr 6em;gap:14px;font-size:15px;color:#b8d7ff;margin-top:8px}
+.metric div:last-child{color:var(--gold)}
+.metric b{font:var(--mono);font-size:14px;text-align:right;white-space:nowrap}
+.metric i{height:10px;border-radius:3px;overflow:hidden;background:#ffffff0d}
+.metric i::before{content:'';display:block;height:100%;background:currentColor;transform:scaleX(var(--share));transform-origin:left}
+.bench p{font-size:14px;color:var(--muted);margin:22px 0 0}
+.capture-test{margin:26px 0 0;max-width:90ch}
+@media(max-width:620px){
+  .bench{padding-block:20px}
+  .bench figcaption{font-size:11px;letter-spacing:0}
+  .bench fieldset{gap:5px}
+  .bench label span{font-size:clamp(12px,3.55vw,15px);padding-block:13px}
+  .metric h3{font-size:16px}
+  .metric h3 strong,.metric b{font-size:12px}
+  .metric div{font-size:14px;grid-template-columns:3.7em 1fr 5.2em;gap:9px}
+  .bench p{font-size:13px}
+  .capture-test{font-size:16px}
+}
 .trace figcaption,.trace button{display:flex;align-items:center}
 .trace figcaption{justify-content:space-between;margin:0;padding:10px 5%;font:var(--mono);letter-spacing:.07em;color:#bfd0e6;text-transform:uppercase;min-height:54px}
 .trace button{color:var(--gold);gap:7px;min-height:34px;padding:4px 8px;margin-right:-8px;border-radius:5px}
@@ -285,7 +319,7 @@ html:has(dialog[open]){overflow:hidden}
   .hero{padding-block:34px}.ribbon .targets{padding-block:20px}
   h1{font-size:min(8vw,112px)}.scene{width:101%;margin:0}
 }
-@media(max-width:949px){
+@media(max-width:1049px){
   :root{--nav:70px}
   .mast{gap:21px}
   nav{display:none;position:absolute;inset:100% 0 auto;background:var(--night);height:auto;border-block:1px solid var(--line);padding:12px 5.5%;box-shadow:0 14px 24px #02071060}
@@ -293,6 +327,8 @@ html:has(dialog[open]){overflow:hidden}
   nav a{padding:12px 0;height:auto}
   nav a[aria-current]::after{display:none}
   .menu{display:flex;padding:7px 0 7px 7px;margin-left:-7px}
+}
+@media(max-width:949px){
   .hero{grid-template-columns:100%;padding:55px 0 29px;text-align:center}
   .engine,.actions,.history{justify-content:center}
   .engine{margin-inline:auto}
@@ -366,14 +402,17 @@ html:has(dialog[open]){overflow:hidden}
   .mast{gap:7px}.mast .btn.small{font-size:12px}.github{padding:6px;margin-inline:-4px}
   .actions .btn.ghost>span{text-transform:capitalize}
 }
-@media(min-width:950px) and (max-width:1120px){
+@media(min-width:1050px) and (max-width:1230px){
+  nav{font-size:14px;gap:16px}
   .mast{gap:17px}.brand{font-size:25px}.mast .btn.small{padding-inline:13px}
+}
+@media(min-width:950px) and (max-width:1120px){
   .targets .systems{gap:12px;font-size:14px}
   .systems span .icon{width:18px;height:18px}
-  nav{font-size:14px;gap:16px}
 }
 @media(prefers-reduced-motion:no-preference){
   :root{scroll-behavior:smooth}
+  .metric i::before{transition:transform .28s ease-out}
   .engine,h1>*{animation:launch .68s cubic-bezier(.16,.76,.22,1) backwards}
   h1 span{animation-delay:.08s}h1 em{animation-delay:.19s}
   .intro p,.actions,.history,.scene{animation:lift .62s cubic-bezier(.2,.8,.2,1) backwards}
