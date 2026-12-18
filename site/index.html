@@ -4,27 +4,27 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#070f1c">
-  <title>VaRest 2.1 — GraphQL and networking for Unreal Engine</title>
-  <meta name="description" content="AI-friendly networking for Unreal Engine. Use GraphQL, HTTP, WebSocket and WebRTC in UE 5.9 C++. Preview PsData support. Designed for Unreal Engine 6 and Verse.">
+  <title>VaRest 2.1 — AI-first networking for Unreal Engine</title>
+  <meta name="description" content="AI-first networking for Unreal Engine. Use GraphQL, HTTP, WebSocket and WebRTC in UE 5.9 C++. Preview PsData support. Designed for Unreal Engine 6 and Verse.">
   <link rel="canonical" href="https://varest.ufna.dev/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="VaRest">
   <meta property="og:url" content="https://varest.ufna.dev/">
-  <meta property="og:title" content="VaRest 2.1 — GraphQL and networking for Unreal Engine">
-  <meta property="og:description" content="Stream live scores with GraphQL in VaRest 2.1. Preview the PsData adapter for 2.2 and see a server update reach your Unreal HUD.">
-  <meta property="og:image" content="https://varest.ufna.dev/preview.png?v=2.1.0">
+  <meta property="og:title" content="VaRest 2.1 — AI-first networking for Unreal Engine">
+  <meta property="og:description" content="Give your coding agent a gameplay task. See the result in Unreal Editor, trace HTTP and GraphQL calls, and try the PsData preview.">
+  <meta property="og:image" content="https://varest.ufna.dev/preview.png?v=2.1.0-ai">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="640">
-  <meta property="og:image:alt" content="VaRest 2.1 for Unreal Engine connects the game to a GraphQL API, cache and remote peer.">
+  <meta property="og:image:alt" content="VaRest 2.1 — AI-first networking for Unreal Engine. A game connects to a GraphQL API, a cache and a peer.">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="VaRest 2.1 — GraphQL and networking for Unreal Engine">
-  <meta name="twitter:description" content="GraphQL and real-time networking in UE 5.9 C++. Try the PsData preview for VaRest 2.2 and watch a player level change from server to HUD.">
-  <meta name="twitter:image" content="https://varest.ufna.dev/preview.png?v=2.1.0">
-  <meta name="twitter:image:alt" content="VaRest 2.1 network diagram with an Unreal game, cache, GraphQL API and WebRTC peer.">
+  <meta name="twitter:title" content="VaRest 2.1 — AI-first networking for Unreal Engine">
+  <meta name="twitter:description" content="Give your coding agent a gameplay task. See the result in Unreal Editor, trace HTTP and GraphQL calls, and try the PsData preview.">
+  <meta name="twitter:image" content="https://varest.ufna.dev/preview.png?v=2.1.0-ai">
+  <meta name="twitter:image:alt" content="VaRest 2.1 — AI-first networking for Unreal Engine. A game connects to a GraphQL API, a cache and a peer.">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <script type="application/ld+json">
-    {"@context":"https://schema.org","@type":"SoftwareApplication","name":"VaRest 2","softwareVersion":"2.1.0","releaseNotes":"https://github.com/ufna/VaRest/releases/tag/v2.1.0","featureList":["GraphQL queries, mutations and subscriptions","HTTP and server-sent events","WebSocket, Socket.IO and WebRTC","Unreal Editor Network Inspector"],"applicationCategory":"DeveloperApplication","operatingSystem":"Windows, macOS, Linux","url":"https://varest.ufna.dev/","image":"https://varest.ufna.dev/preview.png?v=2.1.0","author":{"@type":"Person","name":"Vladimir Alyamkin","url":"https://ufna.dev/"}}
+    {"@context":"https://schema.org","@type":"SoftwareApplication","name":"VaRest 2","softwareVersion":"2.1.0","releaseNotes":"https://github.com/ufna/VaRest/releases/tag/v2.1.0","featureList":["GraphQL queries, mutations and subscriptions","HTTP and server-sent events","WebSocket, Socket.IO and WebRTC","Unreal Editor Network Inspector"],"applicationCategory":"DeveloperApplication","operatingSystem":"Windows, macOS, Linux","url":"https://varest.ufna.dev/","image":"https://varest.ufna.dev/preview.png?v=2.1.0-ai","author":{"@type":"Person","name":"Vladimir Alyamkin","url":"https://ufna.dev/"}}
   </script>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.png">
@@ -75,9 +75,9 @@
   <div class="wrap mast">
     <a class="brand" href="#top"><img src="cat.svg" width="56" height="49" alt="">VaRest <b>2</b></a>
     <nav id="links" aria-label="Main">
+      <a href="#agent">AI-first</a>
       <a href="#psdata">PsData</a>
       <a href="#graphql">GraphQL</a>
-      <a href="#agent">Built for AI</a>
       <a href="#inspector">Inspector</a>
       <a href="#duo">Demos</a>
       <a href="#platforms">Platforms</a>
@@ -98,8 +98,8 @@
           <i>&amp;</i>
           <strong><svg class="icon" aria-hidden="true"><use href="#i-verse"/></svg> Verse</strong>
         </a>
-        <h1 id="headline"><span>Networking</span> <em>for Unreal</em></h1>
-        <p>Build with your <strong>AI agent</strong> in <strong>UE 5.9</strong>. Call HTTP and <a href="#graphql">GraphQL</a> APIs, run lobbies over WebSocket or Socket.IO and connect players with WebRTC.</p>
+        <h1 id="headline"><span>AI-first</span> <em>networking</em></h1>
+        <p>Ask your <a href="#agent">coding agent</a> to build a lobby in <strong>Unreal Engine 5.9</strong>. VaRest handles HTTP, <a href="#graphql">GraphQL</a>, WebSocket, Socket.IO and WebRTC in C++.</p>
         <div class="actions">
           <a class="btn" href="#install">Get started <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
           <a class="btn ghost" href="#duo"><svg class="icon" aria-hidden="true"><use href="#i-gamepad"/></svg> <span><span class="long">Play the </span>demos</span></a>
@@ -203,6 +203,34 @@
     </div>
   </div>
 
+  <section class="wrap block" id="agent" aria-labelledby="agent-title">
+    <p class="label">AI-first workflow</p>
+    <h2 id="agent-title">Tell your agent <em>what you need.</em></h2>
+    <p class="lead">Pick a task and copy the prompt. Give your coding agent the <a href="https://github.com/ufna/VaRest/blob/v2.1.0/docs/dev/using-varest.md">VaRest guide</a> and your API details. It writes the Unreal C++ code. Your game runs without an AI service.</p>
+    <div class="showcase" data-gallery>
+      <div class="explain">
+        <div class="switch" role="group" aria-label="Choose a gameplay task">
+          <button aria-pressed="true" data-view="retry">Retry</button>
+          <button aria-pressed="false" data-view="queue">Offline save</button>
+          <button aria-pressed="false" data-view="reconnect">Reconnect</button>
+          <button aria-pressed="false" data-view="peer">WebRTC</button>
+        </div>
+        <div class="brief">
+          <div class="promptHead"><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg> <span>Ask your agent</span><button id="copy"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg> <span>Copy prompt</span></button></div>
+          <blockquote id="prompt">Use VaRest to check server status before joining a match. If the server is busy, try again. Give up after five seconds.</blockquote>
+        </div>
+        <p class="result" id="result" aria-live="polite">The sample game gets a 503 on its first attempt. VaRest retries and the server responds with 200.</p>
+      </div>
+      <figure>
+        <button class="capture" data-image aria-label="Enlarge the selected Unreal experiment">
+          <img src="retry.jpg" width="1700" height="1000" alt="Retry policy verified in Unreal Editor" decoding="async">
+          <svg class="icon" aria-hidden="true"><use href="#i-expand"/></svg>
+        </button>
+        <figcaption>Unreal Editor / <a href="#relay">Explore the Relay demo ↓</a></figcaption>
+      </figure>
+    </div>
+  </section>
+
   <section class="wrap block feature" id="psdata" aria-labelledby="psdata-title">
     <div>
       <p class="label">VaRest 2.2 preview / develop</p>
@@ -261,34 +289,6 @@
         <div><b>10</b> → <b>20</b> → <b>30</b><small>3 updates <i>/</i> stream complete</small></div>
       </div>
     </figure>
-  </section>
-
-  <section class="wrap block" id="agent">
-    <p class="label">AI-first workflow</p>
-    <h2>Tell your agent <em>what you need.</em></h2>
-    <p class="lead">Give your coding agent a goal and your API details. It writes the Unreal integration in your project. VaRest runs it in the game without an AI service.</p>
-    <div class="showcase" data-gallery>
-      <div class="explain">
-        <div class="switch" role="group" aria-label="Choose a gameplay task">
-          <button aria-pressed="true" data-view="retry">Retry</button>
-          <button aria-pressed="false" data-view="queue">Offline save</button>
-          <button aria-pressed="false" data-view="reconnect">Reconnect</button>
-          <button aria-pressed="false" data-view="peer">WebRTC</button>
-        </div>
-        <div class="brief">
-          <div class="promptHead"><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg> <span>Ask your agent</span><button id="copy"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg> <span>Copy prompt</span></button></div>
-          <blockquote id="prompt">Use VaRest to check server status before joining a match. If the server is busy, try again. Give up after five seconds.</blockquote>
-        </div>
-        <p class="result" id="result" aria-live="polite">The sample game gets a 503 on its first attempt. VaRest retries and the server responds with 200.</p>
-      </div>
-      <figure>
-        <button class="capture" data-image aria-label="Enlarge the selected Unreal experiment">
-          <img src="retry.jpg" width="1700" height="1000" alt="Retry policy verified in Unreal Editor" decoding="async">
-          <svg class="icon" aria-hidden="true"><use href="#i-expand"/></svg>
-        </button>
-        <figcaption>Unreal Editor / <a href="#relay">Explore the Relay demo ↓</a></figcaption>
-      </figure>
-    </div>
   </section>
 
   <div class="band">

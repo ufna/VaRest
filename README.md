@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://varest.ufna.dev/"><img src="docs/release/varest2.png" alt="VaRest 2.1 — GraphQL and networking for Unreal Engine. Designed for Unreal Engine 6 and Verse. C++ plugin for UE 5.9." width="100%" /></a>
+  <a href="https://varest.ufna.dev/"><img src="docs/release/varest2.png" alt="VaRest 2.1 — AI-first networking for Unreal Engine. Designed for Unreal Engine 6 and Verse. C++ plugin for UE 5.9." width="100%" /></a>
 </p>
 
 <p align="center">
