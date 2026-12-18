@@ -1,21 +1,22 @@
 <p align="center">
-  <a href="https://varest.ufna.dev/"><img src="docs/release/varest2.png" alt="VaRest 2 — Networking for Unreal Engine. Designed for Unreal Engine 6 and Verse. C++ plugin for UE 5.9." width="100%" /></a>
+  <a href="https://varest.ufna.dev/"><img src="docs/release/varest2.png" alt="VaRest 2.1 — GraphQL and networking for Unreal Engine. Designed for Unreal Engine 6 and Verse. C++ plugin for UE 5.9." width="100%" /></a>
 </p>
 
 <p align="center">
-  <strong>VaRest 2 connects Unreal games to APIs, live services and other players.</strong><br />
+  <strong>VaRest 2.1 connects Unreal games to HTTP and GraphQL APIs, live services and other players.</strong><br />
   Build your integration with an AI coding agent. Trace every request and connection in Unreal Editor.
 </p>
 
 <p align="center">
   <a href="https://varest.ufna.dev/play/duo/"><strong>Play multiplayer</strong></a> &nbsp;|&nbsp;
   <a href="#enable-varest-in-unreal-editor">Get started</a> &nbsp;|&nbsp;
+  <a href="#graphql-in-unreal">GraphQL</a> &nbsp;|&nbsp;
   <a href="docs/dev/using-varest.md">Agent guide</a> &nbsp;|&nbsp;
   <a href="#debug-traffic-in-unreal">Inspector</a> &nbsp;|&nbsp;
   <a href="#unreal-engine-6-and-verse">UE6 &amp; Verse</a> &nbsp;|&nbsp;
   <a href="https://github.com/ufna/VaRest/discussions">Discussions</a> &nbsp;|&nbsp;
   <a href="https://varest.ufna.dev/">Website</a> &nbsp;|&nbsp;
-  <a href="https://github.com/ufna/VaRest/releases/tag/v2.0.0"><strong>Download</strong></a>
+  <a href="https://github.com/ufna/VaRest/releases/tag/v2.1.0"><strong>Download</strong></a>
 </p>
 
 <p align="center">
@@ -35,7 +36,7 @@ VaRest has connected Unreal games to the web [since June 2014](https://github.co
 | In your game | What VaRest handles |
 | --- | --- |
 | Load a player profile | [Typed JSON over HTTP](docs/dev/first-look.md), token refresh, cancellation and bounded retries |
-| Read a GraphQL API | [Queries, mutations and subscriptions](docs/dev/graphql.md) in the 2.1 development branch, including partial results and the Inspector |
+| Follow a live scoreboard | [Typed GraphQL queries, mutations and subscriptions](docs/dev/graphql.md) over HTTP, WebSocket and SSE |
 | Keep playing through a disconnect | [Memory and disk caching](docs/dev/cache-offline.md), offline writes and replay on reconnect |
 | Run a live lobby | [WebSocket and Socket.IO](docs/dev/realtime.md) connections, reconnects and acknowledgements |
 | Connect two players | [WebRTC data channels](docs/dev/realtime.md) for ordered binary or text messages |
@@ -44,9 +45,21 @@ VaRest has connected Unreal games to the web [since June 2014](https://github.co
 
 ## Enable VaRest in Unreal Editor
 
-1. Download **VaRest2-plugin-source.zip** from [VaRest 2.0.0](https://github.com/ufna/VaRest/releases/tag/v2.0.0). Extract the **VaRest** folder into your project’s **Plugins** directory. This source release requires the **Unreal Engine 5.9 C++ toolchain**.
+1. Download **VaRest2-plugin-source.zip** from [VaRest 2.1.0](https://github.com/ufna/VaRest/releases/tag/v2.1.0). Extract the **VaRest** folder into your project’s **Plugins** directory. This source release requires the **Unreal Engine 5.9 C++ toolchain**.
 2. Open **Edit → Plugins**, enable **VaRest** and let Unreal build the modules and restart.
 3. In **Edit → Project Settings → Plugins**, configure [HTTP](site/settings/http.png), [WebSocket](site/settings/websocket.png), [Socket.IO](site/settings/socketio.png), [WebRTC](site/settings/webrtc.png) and the [Inspector](site/settings/inspector.png).
+
+## GraphQL in Unreal
+
+**New in 2.1.** A player’s profile can load even when the inventory service fails. VaRest returns the usable data and the field errors together. Open **Tools → VaRest Network Inspector → GraphQL** to see which field failed, even on HTTP 200.
+
+| In [desktop Relay](Demo/README.md#experiments) | What to try |
+| --- | --- |
+| 13 / Query | Read a pilot into a `USTRUCT` and display the profile while inventory is unavailable. Opt into caching for complete queries. |
+| 14 / Mutation | Lose the first response and retry with the same key. Two attempts grant one reward. Offline replay also requires server-side deduplication. |
+| 15–16 / Subscription | Watch the same three scores arrive over SSE and WebSocket. Share one socket across subscriptions and cancel each independently. |
+
+Give your agent the [GraphQL guide](docs/dev/graphql.md) and a sample response. The `VaRestGraphQL` module uses your existing HTTP client. Your game owns the documents and result types. No schema generator or additional GraphQL SDK is required.
 
 ## First request
 
@@ -63,6 +76,8 @@ Your agent writes ordinary C++ in your game module. VaRest needs no AI service a
 Open **Tools → VaRest Network Inspector** and press Play. Select an HTTP call to see each attempt, cache hits and timing. For a live connection, follow [WebSocket frames](site/frames.png), [Socket.IO events](site/socketio.png) or [WebRTC traffic](site/channel.png).
 
 [![VaRest Network Inspector showing captured traffic inside Unreal Editor](site/inspector.png)](docs/dev/inspector.md)
+
+For GraphQL, ask your agent to run `varest_recent` with `protocol: GraphQL` and diagnose the operation by ID. Reports include error paths and reconnect counts. Documents, variable values and response bodies stay out of MCP reports.
 
 Use **Network** to inject latency, an offline period or a 503. In **AI**, compare against a successful baseline. [Enable local MCP](docs/dev/ai-inspector.md#connect-a-local-coding-agent) to let your agent inspect sanitized reports and replay a recorded HTTP sequence locally without contacting the backend.
 
@@ -82,9 +97,7 @@ Quick play uses the VaRest browser transport and works without WebGPU. [**Launch
 
 [![Relay shows the route between an Unreal game and a service](docs/release/relay.jpg)](Demo/README.md)
 
-The **2.1 development branch** adds four GraphQL lessons to [desktop Relay](Demo/README.md#experiments). Fetch a partial pilot profile, retry a reward after a lost acknowledgement and compare live scores over SSE and WebSocket. Use the plugin and demo from the same checkout.
-
-Download **VaRest2-Relay-source.zip** from [VaRest 2.0.0](https://github.com/ufna/VaRest/releases/tag/v2.0.0) and [start the desktop project](Demo/README.md#first-launch). It includes VaRest, a local Python server and **12 experiments**, including [live mission orders over SSE](Demo/README.md#experiments). Python is only needed for the demo service and optional MCP tools.
+Download **VaRest2-Relay-source.zip** from [VaRest 2.1.0](https://github.com/ufna/VaRest/releases/tag/v2.1.0) and [start the desktop project](Demo/README.md#first-launch). It includes VaRest, a local Python server and **[16 experiments](Demo/README.md#experiments)**, including the four GraphQL lessons and live mission orders over SSE. Python is only needed for the demo service and optional MCP tools.
 
 ## Unreal Engine 6 and Verse
 
@@ -101,7 +114,7 @@ Keep HTTP requests, retries and cancellation in C++ and pass completed results t
 
 - **Windows, macOS and Linux** share the desktop C++ API, project settings and Network Inspector.
 - **Android and iOS** use the native runtime modules.
-- **Web** uses the experimental Wasm module with Fetch, WebSocket, Socket.IO, WebRTC and WebTransport. The common API supports typed responses, cache and offline replay. Persistence depends on [browser storage](Tools/browser/README.md).
+- **Web** uses the experimental Wasm module with Fetch, WebSocket, Socket.IO, WebRTC and WebTransport. The common API supports GraphQL, typed responses, cache and offline replay. Persistence depends on [browser storage](Tools/browser/README.md).
 - **PlayStation, Xbox and Nintendo Switch** are available on request. Storage and real-time transports depend on the target SDK.
 
 See [platform coverage](https://varest.ufna.dev/#platforms) and [what we tested](docs/release/validation.md). Validation covers Linux and Chromium. Other native toolchains require separate qualification.

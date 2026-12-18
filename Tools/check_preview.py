@@ -40,6 +40,8 @@ def check(name, base, web=True):
             require(expected <= present, os + ' ' + str(expected - present))
         for f in ['Resources/Icon128.png', 'Content/Python/varest_mcp.py', 'LICENSE', 'AI-Inspector.md', 'GraphQL.md', 'Replication.md']:
             require(f in plugin, f)
+        bridge = archive.read(base + 'Content/Python/varest_mcp.py').decode()
+        require(f"'version': '{VERSION}'" in bridge, 'MCP version')
         if web:
             require('Web.md' in plugin, 'Browser guide')
         for doc in ['README.md', 'Replication.md', 'GraphQL.md'] + (['Web.md'] if web else []):
@@ -58,6 +60,13 @@ def check(name, base, web=True):
 
 def check_site():
     with zipfile.ZipFile(OUT / 'VaRest2-site.zip') as archive:
+        homepage = archive.read('index.html').decode()
+        if not VERSION.endswith('-dev'):
+            require(f'"softwareVersion":"{VERSION}"' in homepage, 'Site version')
+            require(f'/blob/v{VERSION}/docs/dev/graphql.md' in homepage, 'GraphQL guide tag')
+            require(f'/releases/tag/v{VERSION}' in homepage, 'Site download tag')
+            require(f'VaRest {VERSION}' in homepage, 'Visible release version')
+        require(archive.read('preview.png') == (ROOT / 'docs/release/varest2.png').read_bytes(), 'Social cover')
         pages = {'': 'app.js'}
         if 'play/game.html' in archive.namelist():
             pages.update({'play/': 'play.js', 'play/duo/': 'duo.js'})

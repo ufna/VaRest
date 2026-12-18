@@ -10,11 +10,15 @@ Run `python3 -I Tools/package_site.py` from the repository root before publishin
 
 A player or developer installing the full plugin can skip release packaging. Extract the VaRest directory into the project's Plugins directory and follow the editor steps on the site. The Python server belongs to the optional sample.
 
-To prepare a custom module set for distribution, use Tools/package_source.py with an unused destination. HTTP and JSON are included by default. The options are --websocket, --socketio (includes WebSocket), --webrtc, --browser and --inspector.
+To prepare a custom module set for distribution, use Tools/package_source.py with an unused destination. HTTP and JSON are included by default. Use `--graphql` for queries, mutations and subscriptions. It includes WebSocket. The other options are `--websocket`, `--socketio`, `--webrtc`, `--netdriver`, `--browser` and `--inspector`.
 
 ## Artwork
 
 Brand and platform glyphs for Unreal Engine, GitHub, Windows, Apple, Linux and Android use [Simple Icons](https://simpleicons.org/) paths from VaCuus (CC0). PlayStation, Xbox and Nintendo Switch glyphs come from [Simple Icons 11.15.0](https://www.npmjs.com/package/simple-icons/v/11.15.0). Trademarks belong to their owners. The Verse mark is drawn inline as a simple angular V, alongside the Unreal Engine glyph. The phone, globe and interface symbols are drawn inline. The gold symbol is in docs/brand. fonts/type.css contains self-hosted Latin font subsets and their notices are in fonts/. Keep the hero history tied to VaRest since 2014. The UE6 and Verse lockup describes the design target. Show the UE 5.9 release version and keep the Verse status linked from the hero. Use the same 1280 × 640 capture for preview.png and docs/release/varest2.png. Platform status and test boundaries are in docs/release/validation.md.
+
+To refresh both covers after updating the plugin and homepage versions, install the pinned browser tooling with `npm ci --prefix Tools/testserver/graphql --ignore-scripts`. Run `CHROME="$(command -v google-chrome)" node Tools/browser/capture-cover.cjs` from the repository root. Check the image at 1280 × 640 before packaging.
+
+The GraphQL section replays the outcomes of desktop Relay experiments 13–16 in the page. It makes no requests to a GraphQL service. The guide and desktop project links refer to the release tag.
 
 ## Production
 

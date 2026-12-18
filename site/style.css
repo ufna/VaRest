@@ -61,6 +61,8 @@ p{margin:0 0 22px;color:var(--copy);text-wrap:pretty}
 p strong{color:var(--white);font-weight:680}
 .intro p,.lead{font-size:clamp(18px,1.43vw,22px);line-height:1.51;color:#d1dff2;max-width:25em}
 .intro p{margin-bottom:29px;width:95%}
+.intro p a,.guide{color:var(--gold);font-weight:720}
+.intro p a:hover,.guide:hover{text-decoration:underline;text-underline-offset:4px}
 .actions{gap:14px;flex-wrap:wrap}
 .history{gap:14px;color:#c2d1e4;font-size:15px;margin-top:27px}
 .history a{font-size:13px;font-weight:600;letter-spacing:.055em;color:var(--gold);white-space:nowrap;line-height:1.2}
@@ -92,6 +94,41 @@ p strong{color:var(--white);font-weight:680}
 .block{padding-block:clamp(80px,8.1vw,126px)}
 .label{font-size:13px;gap:11px;margin:0 0 19px}
 .label .icon{width:29px;height:29px}
+#graphql{display:grid;grid-template-columns:42% 52%;gap:6%;align-items:center;border-bottom:1px solid var(--line);padding-block:clamp(62px,6.1vw,96px)}
+#graphql h2{font-size:clamp(40px,4.55vw,66px)}
+#graphql p:not(.label){max-width:49ch;font-size:clamp(17px,1.35vw,20px)}
+.guide{display:inline-flex;gap:10px;align-items:center}
+.guide svg,.trace .icon{width:17px;height:17px}
+.trace{border:1px solid #344964;border-radius:12px;background:linear-gradient(116deg,#102439,#0d182a 90%);box-shadow:0 18px 48px #02050840}
+.trace figcaption,.trace button{display:flex;align-items:center}
+.trace figcaption{justify-content:space-between;margin:0;padding:10px 5%;font:var(--mono);letter-spacing:.07em;color:#bfd0e6;text-transform:uppercase;min-height:54px}
+.trace button{color:var(--gold);gap:7px;min-height:34px;padding:4px 8px;margin-right:-8px;border-radius:5px}
+.trace button[hidden]{display:none}
+.trace button:hover{background:#ffda2310}
+.operation{border-top:1px solid #ffffff1a;display:grid;grid-template-columns:35% 65%;align-items:center;padding:17px 5%;font-size:19px;font-weight:650}
+.operation span{font:var(--mono);color:#89cffb}
+.operation:nth-of-type(2) span{color:#ffd26e}
+.operation:last-child span{color:#c6adff}
+.operation strong,.operation small{display:block;color:var(--white);font:700 19px/1.5 Archivo,sans-serif}
+.operation b{color:#82efdc;font:600 17px/1.5 Plex,monospace}
+.operation small{color:#b4c6de;font-size:14px;font-weight:500}
+.operation i{font-style:normal;color:#758cac;margin:0 4px}
+@media(max-width:949px){
+  #graphql{grid-template-columns:1fr;gap:30px}
+  #graphql p:not(.label){max-width:65ch}
+}
+@media(max-width:620px){
+  #graphql h2{font-size:clamp(33px,10.1vw,52px)}
+  .operation{grid-template-columns:34% 66%;padding:14px 4%;font-size:16px}
+  .operation strong,.operation b{font-size:16px}
+  .operation small{font-size:13px}
+  .operation span,.trace figcaption{font-size:11px}
+}
+@media(max-width:385px){
+  .trace figcaption{letter-spacing:0;font-size:10px}
+  .operation{grid-template-columns:1fr;gap:4px}
+  .operation span{display:flex;align-items:baseline;gap:8px}
+}
 .lead{max-width:65ch;color:var(--copy);margin-bottom:43px}
 .showcase,.inspection{display:grid;align-items:center;grid-template-columns:36% 58%;gap:6%}
 .showcase>*{min-width:0}
@@ -313,11 +350,11 @@ html:has(dialog[open]){overflow:hidden}
   .cat{animation:breathe 3s ease-in-out infinite}
   .sleep{animation:drift 3.8s ease-in-out infinite}
   .peerLine{stroke-dasharray:8 4;animation:flow 1.8s linear infinite}
-  .routes span{animation:packet 16s linear infinite;opacity:0}
-  .routes span:nth-child(2){animation-delay:4s}.routes span:nth-child(3){animation-delay:8s}.routes span:nth-child(4){animation-delay:12s}
+  .routes span{animation:packet 20s linear infinite;opacity:0}
+  .routes span:nth-child(2){animation-delay:4s}.routes span:nth-child(3){animation-delay:8s}.routes span:nth-child(4){animation-delay:12s}.routes span:nth-child(5){animation-delay:16s}
   @keyframes launch{from{opacity:0;transform:translateX(-1.9rem) skewX(-5deg);clip-path:inset(0 100% 0 -12%)}to{opacity:1;transform:none;clip-path:inset(0 -10% 0 -12%)}}
   @keyframes lift{from{opacity:0;transform:translateY(17px)}to{opacity:1;transform:none}}
-  @keyframes packet{0%{opacity:0;transform:translateY(7px)}2%,22%{opacity:1;transform:none}25%,100%{opacity:0;transform:translateY(-7px)}}
+  @keyframes packet{0%{opacity:0;transform:translateY(7px)}2%,18%{opacity:1;transform:none}20%,100%{opacity:0;transform:translateY(-7px)}}
   @keyframes breathe{50%{transform:scaleY(1.038)}}
   @keyframes drift{0%,100%{opacity:.52;transform:translateY(6px)}55%{opacity:1;transform:translateY(-8px)}}
   @keyframes flow{to{stroke-dashoffset:-48}}

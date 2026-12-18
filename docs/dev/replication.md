@@ -1,6 +1,6 @@
 # Unreal replication over WebSocket and WebRTC
 
-**Experimental in VaRest 2.0.** Both drivers carry Unreal packets. Actors, replicated properties, RPCs, connection challenges and reliable bunches use the game's Unreal networking code. Both ends need the same driver, project and compatible network versions. A regular UDP game server, a Socket.IO endpoint or a generic WebSocket echo server cannot join this session.
+**Experimental in VaRest 2.1.** Both drivers carry Unreal packets. Actors, replicated properties, RPCs, connection challenges and reliable bunches use the game's Unreal networking code. Both ends need the same driver, project and compatible network versions. A regular UDP game server, a Socket.IO endpoint or a generic WebSocket echo server cannot join this session.
 
 | Choose | Game traffic | Useful when |
 | --- | --- | --- |

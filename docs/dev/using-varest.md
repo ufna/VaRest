@@ -118,7 +118,9 @@ Acquire the subsystem from your game instance. Call `Fetch` on the game thread, 
 
 ## GraphQL
 
-With the optional `VaRestGraphQL` module, bind an existing HTTP client to one GraphQL endpoint. Choose queries or mutations explicitly. Check both the transport result and the GraphQL errors. Use the WebSocket Hub for shared subscriptions or opt into one HTTP event stream per subscription. The full source bundle includes GraphQL.md with typed examples and offline delivery rules.
+Add `VaRestGraphQL` to your game module and include `VaRestGraphQL.h`. Bind an existing HTTP client to the service with `FVaRestGraphQL Graph(Api, TEXT("/graphql"))`. Use `Query<T>` for a read, `Mutation<T>` for a write and `Subscribe<T>` for live updates over WebSocket or SSE.
+
+A GraphQL response can include both data and errors. Check `Reply.Value` and `Reply.Errors` even on HTTP 200. Only enable retries or offline replay for writes when your server deduplicates them by key. See the [GraphQL guide](https://github.com/ufna/VaRest/blob/develop/docs/dev/graphql.md) for typed examples and the four desktop Relay lessons. The full source bundle includes the guide as `GraphQL.md`.
 
 ## Stream an HTTP response
 

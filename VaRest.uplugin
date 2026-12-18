@@ -2,7 +2,7 @@
 	"FileVersion": 3,
 	"FriendlyName": "VaRest",
 	"Version": 203,
-	"VersionName": "2.1.0-dev",
+	"VersionName": "2.1.0",
 	"EnabledByDefault": false,
 	"CreatedBy": "Vladimir Alyamkin",
 	"CreatedByURL": "https://ufna.dev",

@@ -147,7 +147,7 @@ def dispatch(message, folder, ready):
         ready.add('started')
         return {'result': {'protocolVersion': requested if requested in VERSIONS else VERSIONS[0],
                            'capabilities': {'tools': {}},
-                           'serverInfo': {'name': 'varest-inspector', 'version': '2.1.0-dev'}}}
+                           'serverInfo': {'name': 'varest-inspector', 'version': '2.1.0'}}}
     if method == 'ping':
         return {'result': {}}
     if method == 'notifications/initialized' and 'started' in ready:

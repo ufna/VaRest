@@ -31,7 +31,23 @@ highlightSection();
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const graph = document.querySelector('.scene > svg');
+// Replay the outcomes from Relay lessons 13–16 locally, without a backend.
+const trace = document.querySelector('#graphql .trace');
+const replay = trace.querySelector('#replay');
+replay.onclick = () => {
+  trace.getAnimations({subtree:true}).forEach(animation => animation.cancel());
+  trace.querySelectorAll('.operation').forEach((row, i) => {
+    const delay = i * 1200;
+    row.animate([{backgroundColor:'#75edff20'}, {backgroundColor:'transparent'}], {delay, duration:1100});
+    row.querySelector('div').animate([{opacity:0}, {opacity:1}], {delay, duration:280, fill:'backwards'});
+    row.querySelectorAll('b').forEach((value, j) => {
+      value.animate([{opacity:0}, {opacity:1}], {delay:delay + 250 + j * 420, duration:220, fill:'backwards'});
+    });
+  });
+};
 function syncMotion() {
+  replay.hidden = reduced.matches || !trace.animate || !trace.getAnimations;
+  if (reduced.matches) trace.getAnimations?.({subtree:true}).forEach(animation => animation.cancel());
   if (document.hidden || reduced.matches) graph.pauseAnimations();
   else graph.unpauseAnimations();
 }
@@ -138,7 +154,7 @@ if (location.origin === 'https://varest.ufna.dev' &&
     if (!target) return;
     if (target.closest('#inspector')) count('inspector');
     else if (target.closest('#relay, #duo')) count('relay');
-    else if (target.href === 'https://github.com/ufna/VaRest/releases') count('releases');
+    else if (target.hasAttribute('data-release-link')) count('releases');
     else if (target.href === 'https://github.com/ufna/VaRest') count('github');
 
     // Keep the historical Relay aggregate above. Only an explicit play link
@@ -150,7 +166,7 @@ if (location.origin === 'https://varest.ufna.dev' &&
       track('demo_click', { demo: 'signal_chase', runtime: 'browser' });
     } else if (target.href === 'https://varest.ufna.dev/play/') {
       track('demo_click', { demo: 'web_relay', runtime: 'browser' });
-    } else if (target.href === 'https://github.com/ufna/VaRest/releases') {
+    } else if (target.hasAttribute('data-release-link')) {
       track('download_click', { item: target.closest('#relay') ? 'relay' : 'plugin' });
     } else if (target.href === 'https://github.com/ufna/VaRest') track('github_click');
     else if (target.getAttribute('href') === '#install') track('setup_click');

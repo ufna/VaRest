@@ -2,7 +2,7 @@
 
 Trace a request from your game to a local service. Pick any of sixteen experiments, run the action and watch the result. The graph shows the active route, connection state and total operation time, including manual pauses. The moving pulses illustrate traffic at a readable speed. Actual checks come from VaRest callbacks or peer events.
 
-The 2.1 development build includes four GraphQL lessons. The published v2.0.0 archive contains the original twelve. Instructions below refer to this checkout.
+New in VaRest 2.1, [experiments 13–16](#experiments) cover GraphQL. Load a partial profile, retry a reward without granting it twice and follow a score over SSE or WebSocket. The [desktop source download](https://github.com/ufna/VaRest/releases/tag/v2.1.0) includes the plugin and local service.
 
 ## First launch
 
