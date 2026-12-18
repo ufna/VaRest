@@ -82,7 +82,7 @@ namespace VaRest::Http
 		if (Line.Num() == Skip)
 		{
 			Line.Reset();
-			if (!EventData.IsEmpty())
+			if (!EventData.IsEmpty() || (!EmptyType.IsEmpty() && EventType.Equals(EmptyType, ESearchCase::CaseSensitive)))
 			{
 				const int32 Size = (EventType.Len() + LastId.Len() + EventData.Len()) * sizeof(TCHAR);
 				if (Pending.Events.Num() >= MaxMessages || Size > MaxPending - PendingBytes)
@@ -91,7 +91,7 @@ namespace VaRest::Http
 					return;
 				}
 				PendingBytes += Size;
-				EventData.LeftChopInline(1, EAllowShrinking::No);
+				if (!EventData.IsEmpty()) EventData.LeftChopInline(1, EAllowShrinking::No);
 				Pending.Events.Add(FVaRestServerEvent{EventType.IsEmpty() ? FString(TEXT("message")) : MoveTemp(EventType),
 					LastId, MoveTemp(EventData)});
 			}

@@ -41,6 +41,7 @@ def main():
     parser.add_argument("--websocket", action="store_true")
     parser.add_argument("--socketio", action="store_true", help="includes WebSocket")
     parser.add_argument("--inspector", action="store_true", help="includes the developer UI")
+    parser.add_argument("--graphql", action="store_true", help="GraphQL over HTTP, SSE and WebSocket")
     parser.add_argument("--webrtc", action="store_true", help="native peer data channels")
     parser.add_argument("--netdriver", action="store_true", help="Unreal replication over WebSocket and WebRTC")
     parser.add_argument("--browser", action="store_true", help="Wasm page adapter and browser networking script")
@@ -50,7 +51,9 @@ def main():
         parser.error(f"choose a new destination outside Source, refusing {output}")
 
     modules = {"VaRestJson", "VaRestHttp"}
-    if args.websocket or args.socketio:
+    if args.graphql:
+        modules.add("VaRestGraphQL")
+    if args.websocket or args.socketio or args.graphql:
         modules.update(("VaRestWebSocket", "VaRestNativeOwner"))
     if args.socketio:
         modules.add("VaRestSocketIO")
@@ -86,7 +89,8 @@ def main():
     # Packaged guides live outside the repository. Keep examples on the matching tag.
     def guide(name):
         text = (ROOT / "docs/dev" / name).read_text(encoding="utf-8")
-        tag = "v" + descriptor["VersionName"]
+        version = descriptor["VersionName"]
+        tag = "develop" if version.endswith("-dev") else "v" + version
         return (text.replace("../../Tools/", "https://github.com/ufna/VaRest/blob/develop/Tools/")
                     .replace("https://github.com/ufna/VaRest/tree/develop/", f"https://github.com/ufna/VaRest/tree/{tag}/")
                     .replace("https://github.com/ufna/VaRest/blob/develop/", f"https://github.com/ufna/VaRest/blob/{tag}/"))
@@ -94,6 +98,8 @@ def main():
     if args.browser:
         web = guide("realtime.md").split("## Wasm in UE 5.9", 1)[1]
         (output / "Web.md").write_text("# Wasm in UE 5.9" + web, encoding="utf-8")
+    if args.graphql:
+        (output / "GraphQL.md").write_text(guide("graphql.md"), encoding="utf-8")
     if args.netdriver:
         (output / "Replication.md").write_text(guide("replication.md"), encoding="utf-8")
     if args.inspector:

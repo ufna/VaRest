@@ -1,0 +1,15 @@
+{
+  "name": "varest-graphql-interop",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Local GraphQL reference service for VaRest transport checks",
+  "dependencies": {
+    "graphql": "16.15.0",
+    "graphql-sse": "2.6.4",
+    "graphql-ws": "6.5.0",
+    "ws": "8.23.3"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.1"
+  }
+}

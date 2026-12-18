@@ -44,6 +44,7 @@
 #include "Widgets/Views/SHeaderRow.h"
 #include "Widgets/Views/STreeView.h"
 #include "Widgets/Views/SExpanderArrow.h"
+#include "SVaRestGraphQLView.h"
 #if WITH_EDITOR
 #include "Editor.h"
 #include "ISettingsModule.h"
@@ -246,12 +247,28 @@ namespace
 					+ SHorizontalBox::Slot().AutoWidth()[KindButton(TEXT("WebSocket"), EVaRestInspectorKindFilter::WebSocket)]
 					+ SHorizontalBox::Slot().AutoWidth()[KindButton(TEXT("Socket.IO"), EVaRestInspectorKindFilter::SocketIO)]
 					+ SHorizontalBox::Slot().AutoWidth()[KindButton(TEXT("WebRTC"), EVaRestInspectorKindFilter::WebRTC)]
+					+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Text(FText::FromString(TEXT("GraphQL")))
+						.ForegroundColor_Lambda([this]() -> FSlateColor { return bGraphQL ? FSlateColor(FLinearColor(1.f,.76f,.26f)) : FSlateColor::UseForeground(); })
+						.OnClicked_Lambda([this] { bGraphQL = true; return FReply::Handled(); })]
 					+ SHorizontalBox::Slot().AutoWidth()[KindButton(TEXT("Errors"), EVaRestInspectorKindFilter::Errors)]
 					+ SHorizontalBox::Slot().AutoWidth()[KindButton(TEXT("Markers"), EVaRestInspectorKindFilter::Markers)]
 				]
 				+ SVerticalBox::Slot().FillHeight(1)
 				[
-					SNew(SSplitter)
+					SNew(SVaRestGraphQLView).Visibility_Lambda([this] { return bGraphQL ? EVisibility::Visible : EVisibility::Collapsed; })
+					.Filter([Weak](const FVaRestGraphQLRow& Row)
+					{
+						const auto Panel = Weak.Pin();
+						if (!Panel) return false;
+						const auto& Pref = Panel->Preferences;
+						const auto& Text = Pref->Filter;
+						return (Pref->bAllScopes || Pref->ScopeId == Row.Scope) && (Text.IsEmpty() || Row.Name.Contains(Text)
+							|| Row.Kind.Contains(Text) || Row.Transport.Contains(Text) || Row.State.Contains(Text));
+					})
+				]
+				+ SVerticalBox::Slot().FillHeight(1)
+				[
+					SNew(SSplitter).Visibility_Lambda([this] { return bGraphQL ? EVisibility::Collapsed : EVisibility::Visible; })
 					+ SSplitter::Slot().Value(Preferences->Split).OnSlotResized_Lambda([Weak](float Value) { if (auto Panel = Weak.Pin(); Panel && FMath::IsFinite(Value)) { Panel->Preferences->Split = FMath::Clamp(Value, .15f, .85f); Panel->Preferences->Save(); } })
 					[
 						SNew(SScrollBox).Orientation(Orient_Horizontal) + SScrollBox::Slot().VAlign(VAlign_Fill)[SNew(SBox).WidthOverride_Lambda([Weak] { const auto Panel = Weak.Pin(); return Panel ? TableWidth(Panel->Header) : FOptionalSize(160.f); })[
@@ -440,15 +457,16 @@ namespace
 		}
 		~SVaRestInspector() { if (Model) Model->SetWake({}); if (BodyView) BodyView->Shutdown(); if (Preferences) Preferences->Save(true); }
 	private:
+		bool bGraphQL = false;
 		TSharedRef<SWidget> KindButton(const TCHAR* Name, EVaRestInspectorKindFilter Kind)
 		{
 			return SNew(SButton)
 				.Text(FText::FromString(Name))
 				.ForegroundColor_Lambda([this, Kind]() -> FSlateColor
 				{
-					return Model->GetKind() == Kind ? FSlateColor(FLinearColor(1.f, .76f, .26f)) : FSlateColor::UseForeground();
+					return !bGraphQL && Model->GetKind() == Kind ? FSlateColor(FLinearColor(1.f, .76f, .26f)) : FSlateColor::UseForeground();
 				})
-				.OnClicked_Lambda([this, Kind] { Model->SetKind(Kind); return FReply::Handled(); });
+				.OnClicked_Lambda([this, Kind] { bGraphQL = false; Model->SetKind(Kind); return FReply::Handled(); });
 		}
 		const FVaRestInspectorBodySource& ActiveBody() const
 		{ const auto& Detail = Model->Details(); return Detail.bSocket ? Detail.FrameSource : bRequestBody ? Detail.RequestSource : Detail.AttemptResponseSource; }

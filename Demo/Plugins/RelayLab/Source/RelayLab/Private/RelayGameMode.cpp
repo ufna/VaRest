@@ -74,6 +74,7 @@ void ARelayGameMode::EndPlay(const EEndPlayReason::Type Reason)
 	GetWorldTimerManager().ClearAllTimersForObject(this);
 	if (Panel && GetWorld()->GetGameViewport()) GetWorld()->GetGameViewport()->RemoveViewportWidgetContent(Panel.ToSharedRef());
 	Panel.Reset();
+	Operation.Cancel();
 	if (Api.IsValid()) Api.CancelAll();
 	if (Session.IsValid()) Session.CancelAll();
 	if (Outbox.IsValid())
@@ -314,6 +315,47 @@ void ARelayGameMode::Act()
 				Finish(Orders->Num() == 3 && Orders->Last() == TEXT("Launch cleared"),
 					FString::Join(*Orders, TEXT("  /  ")));
 			}).OnError(Fail).Send();
+		break;
+	}
+	case 12:
+		Operation = FVaRestGraphQL(Api).Query<FRelayPilot>(TEXT("query Pilot($id: ID!) { pilot(id: $id) { displayName level online } inventory }"))
+			.Owner(this).Variable(TEXT("id"), TEXT("Alex")).Field(TEXT("pilot"))
+			.OnComplete([this](const TVaRestGraphQLResult<FRelayPilot>& Reply)
+			{
+				if (!Reply.IsPartial() || !Reply.Value || Reply.Value->Level != 27) { Finish(false, TEXT("Expected a pilot and a field error.")); return; }
+				Finish(true, Reply.Value->DisplayName + TEXT("   /   Level 27   /   unavailable field: ") + Reply.Errors.Path(TEXT("[0].path[0]")).AsString());
+			}).Send();
+		break;
+	case 13:
+		Operation = FVaRestGraphQL(Api).Mutation<int32>(TEXT("mutation Award($points: Int!) { award(points: $points) }"))
+			.Owner(this).Variable(TEXT("points"), 10).Field(TEXT("award"))
+			.IdempotencyKey(FGuid::NewGuid().ToString()).Retry(FVaRestRetryPolicy::Exponential(1)).Deadline(5)
+			.OnComplete([this](const TVaRestGraphQLResult<int32>& Reply)
+			{
+				Finish(Reply.IsSuccess() && Reply.Value && *Reply.Value == 10 && Reply.Response.Attempts == 2,
+					TEXT("503  >  200   /   two attempts   /   one reward"));
+			}).Send();
+		break;
+	case 14:
+	case 15:
+	{
+		auto Graph = FVaRestGraphQL(Api);
+		Graph.WithWebSocket(UVaRestSocketHub::Get(this), TEXT("ws://127.0.0.1:18772/graphql"));
+		auto Scores = MakeShared<TArray<int32>>();
+		auto Request = Graph.Subscribe<int32>(TEXT("subscription Score { score }"));
+		if (Current == 14) Request.ViaSse();
+		Operation = Request.Owner(this).Field(TEXT("score")).Deadline(8)
+			.OnData([this, Scores](const TVaRestGraphQLResult<int32>& Update)
+			{
+				Scores->Add(Update.Value.Get(-1));
+				Status = FString::Printf(TEXT("Live score   %d   /   update %d of 3"), Scores->Last(), Scores->Num());
+			})
+			.OnComplete([this, Scores](const TVaRestGraphQLResult<int32>& End)
+			{
+				const bool PassedAll = End.IsSuccess() && *Scores == TArray<int32>{10, 20, 30};
+				Finish(PassedAll, PassedAll ? TEXT("10  >  20  >  30   /   subscription complete") :
+					TEXT("Score stream failed. Inspect the GraphQL operation."));
+			}).Send();
 		break;
 	}
 	}

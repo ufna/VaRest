@@ -62,6 +62,10 @@ public:
 	UPROPERTY(config, EditAnywhere, Category = "Capture")
 	bool bCaptureBodies = true;
 
+	/** Show bounded GraphQL field values in the local editor after redaction. Leave off for player data. MCP only receives metadata. */
+	UPROPERTY(config, EditAnywhere, Category = "Capture", meta = (EditCondition = "bCaptureBodies", DisplayName = "Show GraphQL values in editor"))
+	bool bGraphQLValues = false;
+
 	UPROPERTY(config, EditAnywhere, Category = "Limits")
 	FVaRestInspectorLimits Editor;
 

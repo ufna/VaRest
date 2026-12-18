@@ -34,6 +34,8 @@ jobs:
               npm audit --audit-level=low
             )
           done < <(git ls-files -z -- 'package-lock.json' '**/package-lock.json')
+      - name: Exercise GraphQL on the browser adapter
+        run: CHROME="$(command -v google-chrome)" node Tools/browser/test-graphql.cjs
       - name: Check the Socket.IO peer and run room tests
         run: |
           bash -n Tools/run_interop.sh

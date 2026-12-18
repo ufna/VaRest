@@ -16,7 +16,7 @@ namespace VaRest::Http
 	class FResponseStream
 	{
 	public:
-		explicit FResponseStream(bool bParseEvents) : bEvents(bParseEvents) {}
+		explicit FResponseStream(bool bParseEvents, FString InEmptyType = {}) : bEvents(bParseEvents), EmptyType(MoveTemp(InEmptyType)) {}
 		static constexpr int32 MaxPending = 1024 * 1024;
 		static constexpr int32 MaxEvent = 256 * 1024;
 		static constexpr int32 MaxMessages = 1024;
@@ -33,6 +33,7 @@ namespace VaRest::Http
 		void EndLine();
 		mutable UE::FMutex Mutex;
 		const bool bEvents;
+		const FString EmptyType;
 		int32 Status = 0;
 		bool bEventType = false;
 		bool bSealed = false;

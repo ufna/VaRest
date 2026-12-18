@@ -18,5 +18,6 @@ namespace VaRest::Http
 	{
 		TUniqueFunction<void(TConstArrayView<uint8>)> OnChunk;
 		TUniqueFunction<void(const FVaRestServerEvent&)> OnEvent;
+		FString EmptyEventType;
 	};
 }

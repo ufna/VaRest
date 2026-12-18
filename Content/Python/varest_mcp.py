@@ -10,7 +10,7 @@ import time
 
 VERSIONS = ('2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05')
 ID = {'type': 'string', 'pattern': '^[0-9]+-[0-9]+$'}
-PROTOCOL = {'type': 'string', 'enum': ['HTTP', 'WebSocket', 'Socket.IO', 'WebRTC']}
+PROTOCOL = {'type': 'string', 'enum': ['HTTP', 'WebSocket', 'Socket.IO', 'WebRTC', 'GraphQL']}
 LIMIT = {'type': 'integer', 'minimum': 1, 'maximum': 64}
 SPECS = {
     'varest_recent': ('List recent sanitized operations in arrival order, newest first.',
@@ -95,6 +95,12 @@ def call(folder, name, args):
         return {'records': rows}
     if name == 'varest_stats':
         times = sorted(r['durationMs'] for r in rows if 'durationMs' in r)
+        if args.get('protocol') == 'GraphQL':
+            return {'count': len(rows), 'outcomes': dict(collections.Counter(r['state'] for r in rows)),
+                    'fieldOrRequestErrors': sum(r.get('errors', 0) for r in rows),
+                    'events': sum(r.get('events', 0) for r in rows),
+                    'reconnects': sum(r.get('reconnects', 0) for r in rows),
+                    'p95Ms': times[(95 * len(times) - 1) // 100] if times else None}
         return {'count': len(rows), 'protocols': dict(collections.Counter(r['protocol'] for r in rows)),
                 'httpStatuses': dict(collections.Counter(r['status'] for r in rows if 'status' in r)),
                 'httpRetries': sum(max(0, r.get('dispatches', 0) - 1) for r in rows),
@@ -106,6 +112,13 @@ def call(folder, name, args):
     row = rows[0]
     hints = []
     attempts = row.get('attempts', [])
+    if row.get('protocol') == 'GraphQL':
+        if row.get('errors'):
+            hints.append('Inspect GraphQL error paths and preserve usable partial data even on HTTP 200.')
+        if row.get('kind') == 'Mutation':
+            hints.append('Verify server deduplication before repeating this mutation.')
+        if row.get('reconnects'):
+            hints.append('Check event continuity after re-subscribing.')
     if row.get('partial'):
         hints.append('Partial capture. Reproduce with capture already enabled.')
     if any(step['status'] == 401 or step['gap'] == 'refresh' for step in attempts):
@@ -134,7 +147,7 @@ def dispatch(message, folder, ready):
         ready.add('started')
         return {'result': {'protocolVersion': requested if requested in VERSIONS else VERSIONS[0],
                            'capabilities': {'tools': {}},
-                           'serverInfo': {'name': 'varest-inspector', 'version': '2.0.0'}}}
+                           'serverInfo': {'name': 'varest-inspector', 'version': '2.1.0-dev'}}}
     if method == 'ping':
         return {'result': {}}
     if method == 'notifications/initialized' and 'started' in ready:

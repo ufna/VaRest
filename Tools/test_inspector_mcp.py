@@ -20,7 +20,7 @@ class Mcp(unittest.TestCase):
             def editor():
                 source = path / 'request.json'
                 until = time.monotonic() + 10
-                while time.monotonic() < until and len(seen) < 4:
+                while time.monotonic() < until and len(seen) < 7:
                     if not source.exists():
                         time.sleep(.01)
                         continue
@@ -30,6 +30,9 @@ class Mcp(unittest.TestCase):
                     reply = {'records': [{'protocol': 'HTTP', 'id': '9-2', 'dispatches': 2, 'status': 200,
                                           'durationMs': 103, 'method': 'POST',
                                           'attempts': [{'status': 401, 'gap': 'none'}, {'status': 200, 'gap': 'refresh'}]}]}
+                    if req.get('protocol') == 'GraphQL' or req.get('id') == '0-42':
+                        reply = {'records': [{'protocol': 'GraphQL', 'id': '0-42', 'operation': 'Pilot',
+                                              'errors': 1, 'state': 'Partial', 'errorPaths': 'pilot.inventory'}]}
                     if req['replay']:
                         reply = {'localOnly': True, 'result': 'Local HTTP statuses  401  503'}
                     tmp = path / 'reply.tmp'
@@ -47,7 +50,9 @@ class Mcp(unittest.TestCase):
                                ('replay', {'id': '9-2', 'url': 'https://invalid.invalid'}),
                                ('replay', {'id': '9-2', 'lastStatus': True}), ('recent', {'limit': 1}),
                                ('stats', {}), ('diagnose', {'id': '9-2'}),
-                               ('replay', {'id': '9-2', 'lastStatus': 503, 'latencyMs': 250})]:
+                               ('replay', {'id': '9-2', 'lastStatus': 503, 'latencyMs': 250}),
+                               ('recent', {'protocol': 'GraphQL'}), ('diagnose', {'id': '0-42'}),
+                               ('stats', {'protocol': 'GraphQL'})]:
                 messages.append({'method': 'tools/call', 'id': len(messages) - 1,
                                  'params': {'name': 'varest_' + name, 'arguments': args}})
             lines = ''.join(json.dumps({'jsonrpc': '2.0', **msg}) + '\n' for msg in messages)
@@ -55,17 +60,21 @@ class Mcp(unittest.TestCase):
                                   capture_output=True, text=True, timeout=12, check=True)
             worker.join(1)
             replies = [json.loads(line) for line in proc.stdout.splitlines()]
-            self.assertEqual([msg['id'] for msg in replies], list(range(11)))
+            self.assertEqual([msg['id'] for msg in replies], list(range(14)))
             self.assertIn('error', replies[0])
             self.assertEqual(len(replies[2]['result']['tools']), 4)
             self.assertTrue(all(entry['result']['isError'] for entry in replies[3:7]))
-            self.assertEqual(len(seen), 4)
-            self.assertEqual(seen[-1]['latencyMs'], 250)
+            self.assertEqual(len(seen), 7)
+            self.assertEqual(seen[3]['latencyMs'], 250)
             parsed = [json.loads(entry['result']['content'][0]['text']) for entry in replies[7:]]
             self.assertEqual(parsed[1]['httpRetries'], 1)
             self.assertEqual(parsed[1]['p95Ms'], 103)
             self.assertEqual(len(parsed[2]['checks']), 3)
             self.assertTrue(parsed[3]['localOnly'])
+            self.assertEqual(parsed[4]['records'][0]['operation'], 'Pilot')
+            self.assertIn('partial data', parsed[5]['checks'][0])
+            self.assertEqual(parsed[6]['outcomes'], {'Partial': 1})
+            self.assertEqual(parsed[6]['fieldOrRequestErrors'], 1)
             self.assertEqual(list(path.iterdir()), [])
 
 

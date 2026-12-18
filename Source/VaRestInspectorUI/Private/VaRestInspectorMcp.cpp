@@ -1,5 +1,6 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
 #include "VaRestInspectorMcp.h"
+#include "VaRestInspectorGraphQL.h"
 #if WITH_EDITOR
 #include "VaRestInspector.h"
 #include "VaRestInspectorBrief.h"
@@ -30,6 +31,18 @@ namespace VaRestMcp
 		const int32 Latency = Request[TEXT("latencyMs")].AsInt(-1);
 		if (Replay && (Wanted.IsEmpty() || (Status && (Status < 100 || Status > 599)) || Latency < -1 || Latency > 60000))
 			return Result.Set(TEXT("error"), TEXT("Invalid replay parameters."));
+		if (Filter == TEXT("GraphQL") || Wanted.StartsWith(TEXT("0-")))
+		{
+			if (Replay) return Result.Set(TEXT("error"), TEXT("GraphQL operations cannot be replayed by MCP."));
+			const auto& Records = FVaRestInspectorGraphQL::Get().Rows();
+			auto List = FVaRestJson::Array();
+			for (int I = Records.Num() - 1; I >= 0 && List.Num() < Limit; --I)
+			{
+				auto Row = Records[I].Brief();
+				if (Wanted.IsEmpty() || Wanted == Row[TEXT("id")].AsString()) List.Add(Row);
+			}
+			return Result.Set(TEXT("records"), List);
+		}
 		// Pass one selects IDs only. Avoid copying all attempts for large captures.
 		TArray<uint64> Selected;
 		int32 Count = 0;

@@ -26,7 +26,7 @@ def prepare(output):
     for module in ("server.py", "ws.py"):
         shutil.copy2(TOOLS / "testserver" / module, output / "fixture")
     subprocess.run([sys.executable, str(TOOLS / "package_source.py"), str(output / "Plugins"),
-                    "--socketio", "--inspector", "--webrtc", "--netdriver", "--browser"], check=True)
+                    "--graphql", "--socketio", "--inspector", "--webrtc", "--netdriver", "--browser"], check=True)
     print("Start the service with", sys.executable, output / "relay.py", "serve")
     print("Open", output / "Relay.uproject", "and press Play.")
 
@@ -78,14 +78,82 @@ def make_service(port=18772):
         else:
             conn.send_message(kind, data)
 
+    # Deterministic fixtures for the four operations in Relay. The separate interop suite
+    # runs real schema execution and validation against GraphQL.js.
+    rewards = {}
+
+    def scores(send):
+        for value in (10, 20, 30):
+            time.sleep(.28)
+            send("next", {"data": {"score": value}})
+        send("complete", None)
+
+    def graphql(h, match):
+        body = server.read_json(h)
+        name = body.get("operationName")
+        variables = body.get("variables", {})
+        if name == "Pilot":
+            return h.send_json(200, {
+                "data": {"pilot": {"displayName": variables.get("id"), "level": 27, "online": True},
+                         "inventory": None},
+                "errors": [{"message": "Inventory is unavailable", "path": ["inventory"]}]})
+        if name == "Award":
+            key = h.headers.get("Idempotency-Key")
+            if not key or variables.get("points") != 10:
+                return h.send_json(400, {})
+            with server.LOCK:
+                first = key not in rewards
+                if first and len(rewards) >= 512:
+                    rewards.pop(next(iter(rewards)))
+                rewards.setdefault(key, 10)
+                points = rewards[key]
+            if first:
+                return h.send_json(503, {})
+            return h.send_json(200, {"data": {"award": points}})
+        if name != "Score" or h.headers.get("Accept") != "text/event-stream":
+            return h.send_json(400, {})
+        h.send_response(200)
+        h.send_header("Content-Type", "text/event-stream")
+        h.send_header("Transfer-Encoding", "chunked")
+        h.end_headers()
+
+        def event(kind, data):
+            text = f"event: {kind}\n"
+            if data is not None:
+                text += "data: " + json.dumps(data) + "\n"
+            packet = (text + "\n").encode()
+            h.wfile.write(f"{len(packet):X}\r\n".encode() + packet + b"\r\n")
+            h.wfile.flush()
+
+        scores(event)
+        h.wfile.write(b"0\r\n\r\n")
+        h.wfile.flush()
+
+    def subscription(conn, kind, data):
+        if kind != "text":
+            return
+        frame = json.loads(data)
+        if frame.get("type") == "connection_init":
+            conn.send_message("text", b'{"type":"connection_ack"}')
+        if frame.get("type") == "subscribe" and frame.get("payload", {}).get("operationName") == "Score":
+            def send(event, payload):
+                result = {"type": event, "id": frame.get("id")}
+                if payload is not None:
+                    result["payload"] = payload
+                conn.send_message("text", json.dumps(result).encode())
+            scores(send)
+
     def upgrade(h):
         path = h.path.split("?")[0].rstrip("/")
-        if path not in ("/socket.io", "/radio"):
+        if path not in ("/socket.io", "/radio", "/graphql"):
             return ws.handle_upgrade(h)
         # One Engine.IO 4 WebSocket opening and one Socket.IO acknowledgement.
         h.close_connection = True
         journal = ws.Journal(None)
         try:
+            if path == "/graphql":
+                conn = ws.accept(h, journal, protocol="graphql-transport-ws")
+                return conn.serve(on_message=subscription)
             conn = ws.accept(h, journal)
             if path == "/radio":
                 return conn.serve(on_message=radio)
@@ -96,6 +164,7 @@ def make_service(port=18772):
             journal.end()
 
     server.register_upgrade("websocket", upgrade)
+    server.register_route(("POST",), r"/graphql", graphql)
     server.register_route(("HEAD", "GET"), r"/health", lambda h, _: h.send_bytes(204, b""))
     server.register_route(("GET",), r"/config", config)
     server.register_route(("GET",), r"/status/([a-fA-F0-9]{32})", status)
@@ -128,8 +197,8 @@ def run(args):
                                             stderr=subprocess.STDOUT)
                     log = log_file.read_bytes() if log_file.exists() else b""
                 sys.stdout.buffer.write(log)
-                if result.returncode == 0 and b"RELAY COMPLETE 12/12" not in log:
-                    raise SystemExit("Relay stopped before all twelve checks finished.")
+                if result.returncode == 0 and b"RELAY COMPLETE 16/16" not in log:
+                    raise SystemExit("Relay stopped before all sixteen checks finished.")
                 return result.returncode
             return subprocess.run(cmd).returncode
         finally:
@@ -146,7 +215,7 @@ if __name__ == "__main__":
     else:
         play = commands.add_parser("play", help="launch an already built project with its local service")
         play.add_argument("editor", type=Path, help="UE installation, UnrealEditor.app or editor executable")
-        play.add_argument("--smoke", action="store_true", help="automatically run all twelve actions headlessly")
+        play.add_argument("--smoke", action="store_true", help="automatically run all sixteen actions headlessly")
     args = cli.parse_args()
     if args.command == "prepare":
         prepare(args.output)

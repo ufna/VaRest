@@ -21,10 +21,12 @@ Raw URLs, query strings, headers, payloads, user labels, arbitrary error text, f
 
 | Tool | Scope |
 |---|---|
-| `varest_recent` | Newest 1–64 sanitized reports. Filter by HTTP, WebSocket, Socket.IO or WebRTC. |
+| `varest_recent` | Newest 1–64 sanitized reports. Filter by HTTP, WebSocket, Socket.IO, WebRTC or GraphQL. |
 | `varest_stats` | Last 64 matching operations, status counts, retries, frame pressure and p95 of available durations. |
 | `varest_diagnose` | One record ID, observed attempts and troubleshooting suggestions. |
 | `varest_replay` | Complete HTTP history on the editor's fake transport with an optional replacement final status and latency. It does not execute game code or send traffic. |
+
+Set `protocol` to `GraphQL` on `varest_recent` or `varest_stats` to group by logical operation instead of reading individual transport records. Statistics include outcomes, GraphQL error count, events and reconnects. Pass an operation ID to `varest_diagnose` for field paths and checks about partial results, duplicate writes or missed events. The agent can see operation and field names. Keep player information in variables. The GraphQL report excludes documents, variable values, results and error messages. These IDs cannot be replayed.
 
 The editor handles one local request at a time through the project's Saved/VaRest/MCP directory. Anyone with local write access to that directory can request these reports while enabled. Raw credentials, message contents, URLs and SDP are excluded. Grant access only in a trusted workspace. The agent can forward reports to its own model provider. A stale record ID, disabled capture or closed editor returns an error.
 

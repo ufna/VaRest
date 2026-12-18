@@ -1,6 +1,8 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
 
 #include "VaRestClient.h"
+#include "VaRestOperationObserver.h"
+#include "VaRestIdentity.h"
 #include "VaRestOfflineInternal.h"
 #include "VaRestQueueStore.h"
 
@@ -1167,4 +1169,29 @@ FVaRestRequestHandle VaRest::Http::FRequestSpecAccess::SendQueued(
     Handler->OnComplete = MoveTemp(Done);
     Spec->Handler = MoveTemp(Handler);
     return Send(MoveTemp(Spec), __FILE__, __LINE__);
+}
+
+FGuid VaRest::Http::OperationIdentity(const FVaRestClient& Client)
+{
+	check(IsInGameThread());
+	const auto State = FClientAccess::State(Client);
+	if (!State) return {};
+	if (State->ManagedAdmissionIsClosed()) return {};
+	return State->GetSessionData().IdentityId;
+}
+
+FString VaRest::Http::OperationCacheScope(const FVaRestClient& Client, bool bRequired)
+{
+	check(IsInGameThread());
+	const auto State = FClientAccess::State(Client);
+	if (!State || !OperationIdentity(Client).IsValid()) return {};
+	const auto Config = State->GetConfig();
+	if (!Config->CustomStages.IsEmpty() || (bRequired && !Config->Auth)) return {};
+	const auto Session = State->GetSessionData();
+	const auto Mode = bRequired ? EVaRestAuthMode::Required : EVaRestAuthMode::IfAvailable;
+	FString Identity;
+	if (!RequestIdentityScope(*Config, Session, Mode, Config->DefaultHeaders, Identity, &State->GetManagedLifetime())) return {};
+	auto Fields = CanonicalHeaders(Config->DefaultHeaders);
+	Fields.Append({Identity, Session.IdentityId.ToString(), LexToString(Session.Generation), LexToString(State->GetCacheEpoch())});
+	return HashFields(TEXT("VaRest/operation-scope/v1"), Fields);
 }

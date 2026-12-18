@@ -501,14 +501,16 @@ public:
 	}
 
 	/** Decode text/event-stream on this single HTTP request. Complete events arrive before OnComplete.
+	 * A protocol may name one terminal event allowed to omit the data line.
 	 * No automatic reconnection. Pass Last-Event-ID on a new request to resume when the service supports it. */
-	TVaRestRequest OnSseEvent(TUniqueFunction<void(const FVaRestServerEvent&)> Callback) && requires std::is_void_v<T>
+	TVaRestRequest OnSseEvent(TUniqueFunction<void(const FVaRestServerEvent&)> Callback, FString EmptyEventType = {}) && requires std::is_void_v<T>
 	{
 		if (!Callback || Handler().StreamCallbacks) Spec->Fail(TEXT("Choose one non-empty stream callback"));
 		else
 		{
 			Handler().StreamCallbacks = MakeUnique<VaRest::Http::FStreamCallbacks>();
 			Handler().StreamCallbacks->OnEvent = MoveTemp(Callback);
+			Handler().StreamCallbacks->EmptyEventType = MoveTemp(EmptyEventType);
 			Spec->Headers.Set(TEXT("Accept"), TEXT("text/event-stream"));
 		}
 		return MoveTemp(*this);

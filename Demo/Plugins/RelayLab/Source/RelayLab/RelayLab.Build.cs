@@ -7,7 +7,7 @@ public class RelayLab : ModuleRules
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PrivateDependencyModuleNames.AddRange(new[] {
             "Core", "CoreUObject", "Engine", "InputCore", "Slate", "SlateCore",
-            "VaRestHttp", "VaRestJson", "VaRestWebSocket", "VaRestSocketIO", "VaRestInspector", "VaRestWebRTC"
+            "VaRestGraphQL", "VaRestHttp", "VaRestJson", "VaRestWebSocket", "VaRestSocketIO", "VaRestInspector", "VaRestWebRTC"
         });
     }
 }

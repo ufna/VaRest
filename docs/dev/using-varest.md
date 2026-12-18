@@ -116,6 +116,10 @@ Acquire the subsystem from your game instance. Call `Fetch` on the game thread, 
 - `WithMaxResponseBytes` caps buffered responses including void and errors at 64 MiB by default. JSON also respects `WithMaxJsonBytes`. Zero disables the respective cap. Use `SaveTo` for streaming downloads.
 - Default callbacks run on the game thread. `OnHttpThread()` invokes on a worker. Make captures safe to release on either thread and never dereference a UObject from a worker.
 
+## GraphQL
+
+With the optional `VaRestGraphQL` module, bind an existing HTTP client to one GraphQL endpoint. Choose queries or mutations explicitly. Check both the transport result and the GraphQL errors. Use the WebSocket Hub for shared subscriptions or opt into one HTTP event stream per subscription. The full source bundle includes GraphQL.md with typed examples and offline delivery rules.
+
 ## Stream an HTTP response
 
 Use `Get<void>` or `Post<void>` when the game needs data while the response is still open. Keep the returned handle and cancel it when the screen closes.

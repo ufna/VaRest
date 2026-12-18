@@ -3,7 +3,7 @@
 [AI preview, baseline comparison and offline HTTP replay](ai-inspector.md) are available from the selected operation. Select **AI** to review exactly what **Copy for AI** will copy.
 
 
-Inspector captures VaRest HTTP requests, WebSocket connections, Socket.IO activity and native WebRTC DataChannels. `VaRestInspector` supplies runtime capture. `VaRestInspectorUI` provides the desktop panel. See the [interactive sample](../../Demo/README.md), [screenshots and review](../release/inspector-review.ru.md) and [validation limits](../release/validation.md).
+Inspector captures VaRest HTTP requests, GraphQL operations, WebSocket connections, Socket.IO activity and native WebRTC DataChannels. `VaRestInspector` supplies runtime capture. `VaRestInspectorUI` provides the desktop panel. See the [interactive sample](../../Demo/README.md), [screenshots and review](../release/inspector-review.ru.md) and [validation limits](../release/validation.md).
 
 ![Captured traffic in Relay](../../site/inspector.png)
 
@@ -35,6 +35,8 @@ The budget covers the store. Pending events, views, snapshots and exports take a
 `MaxBinaryExcerptBytes` defaults to 0: binary bodies and frames have descriptions without captured content. A positive value opts into a capped binary prefix; HTTP uses this cap independently of the text body cap, while frames also obey the frame cap. Known secret values are removed before capture. Binary field names cannot be interpreted as redaction keys, so unknown secrets may remain in opted-in content.
 
 ## Find a request
+
+Select **GraphQL** for the [operation list](graphql.md). It groups subscriptions by operation ID even when several share one socket. Search by name, operation kind, transport or outcome. The 128 most recently updated operations each retain up to eight events. The details show a masked document excerpt, shapes, error paths and the last result when body capture is enabled. Value previews are opt-in and editor-only. Ordinary HTTP and socket captures have their own detail policies.
 
 Kind buttons select HTTP, WebSocket, Socket.IO, WebRTC, errors or markers. The shared filter supports AND, quoted terms and `-` negation:
 

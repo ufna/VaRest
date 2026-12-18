@@ -21,6 +21,8 @@
 #include "VaRestInspectorSettings.h"
 #include "Misc/App.h"
 #include "UObject/UObjectGlobals.h"
+#include "Features/IModularFeatures.h"
+#include "VaRestInspectorGraphQL.inl"
 
 namespace VaRest::Inspector::Private
 {
@@ -106,6 +108,7 @@ public:
   ExportPreExit=FCoreDelegates::OnPreExit.AddRaw(this,&FVaRestInspectorModule::StopExports);
   BootstrapSupport=InspectAllocator(); bBootstrapInspected=true; // Pure facts, always uncalibrated, including meaningful initial-off.
 #if VAREST_WITH_INSPECTOR
+  IModularFeatures::Get().RegisterModularFeature(IVaRestOperationObserver::Feature(), &FVaRestInspectorGraphQL::Get());
   Policy=CurrentPolicy();
   const auto* Settings=GetDefault<UVaRestInspectorSettings>();
   const bool Enabled=FService::InitialCapturePolicy(GIsEditor,FApp::IsUnattended(),Settings->bCaptureInEditor,Settings->bCaptureInPackaged,FCommandLine::Get());
@@ -124,6 +127,8 @@ public:
  {
   check(IsInGameThread()); FCoreDelegates::OnPreExit.Remove(ExportPreExit); StopExports(); VaRest::Inspector::Private::BeginShutdown();
 #if VAREST_WITH_INSPECTOR
+  IModularFeatures::Get().UnregisterModularFeature(IVaRestOperationObserver::Feature(), &FVaRestInspectorGraphQL::Get());
+  FVaRestInspectorGraphQL::Get().Clear();
   auto Keep=MoveTemp(Service);
   if (Keep) { Keep->DetachFacade(); Keep->Shutdown(); }
   Keep.Reset();
@@ -159,14 +164,17 @@ public:
   check(IsInGameThread());
 #if VAREST_WITH_INSPECTOR
   auto Keep=Service; if (Keep && !VaRest::Inspector::Private::bShuttingDown)
-  { Policy=CurrentPolicy(); Keep->RequestPolicy(Policy); Keep->Clear(); }
+  { Policy=CurrentPolicy(); Keep->RequestPolicy(Policy); Keep->Clear(); FVaRestInspectorGraphQL::Get().Clear(); }
 #endif
  }
  bool ClearScope(uint64 Id) override
  {
   check(IsInGameThread());
 #if VAREST_WITH_INSPECTOR
-  auto Keep=Service; return !VaRest::Inspector::Private::bShuttingDown && (!Keep || Keep->ClearScope(Id));
+  auto Keep=Service;
+  if (VaRest::Inspector::Private::bShuttingDown || (Keep && !Keep->ClearScope(Id))) return false;
+  FVaRestInspectorGraphQL::Get().Clear(Id);
+  return true;
 #else
   return false;
 #endif
@@ -176,6 +184,7 @@ public:
   check(IsInGameThread());
 #if VAREST_WITH_INSPECTOR
   auto Keep=Service; if (Keep && !VaRest::Inspector::Private::bShuttingDown) Keep->BeginPIESession(Preserve);
+  if (!Preserve) FVaRestInspectorGraphQL::Get().Clear();
 #endif
  }
  uint64 GetRevision() const override

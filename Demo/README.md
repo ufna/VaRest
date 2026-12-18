@@ -1,6 +1,8 @@
 # Relay / VaRest 2 playable sample
 
-Trace a request from your game to a local service. Pick any of twelve experiments, run the action and watch the result. The graph shows the active route, connection state and total operation time, including manual pauses. The moving pulses illustrate traffic at a readable speed. Actual checks come from VaRest callbacks or peer events.
+Trace a request from your game to a local service. Pick any of sixteen experiments, run the action and watch the result. The graph shows the active route, connection state and total operation time, including manual pauses. The moving pulses illustrate traffic at a readable speed. Actual checks come from VaRest callbacks or peer events.
+
+The 2.1 development build includes four GraphQL lessons. The published v2.0.0 archive contains the original twelve. Instructions below refer to this checkout.
 
 ## First launch
 
@@ -46,12 +48,18 @@ python3 relay.py play /path/to/UE_5.9
 | 10 Socket.IO | Emit join for lobby-02. | Wait up to four seconds for a Socket.IO acknowledgement tied to this event. |
 | 11 WebRTC | Connect two peers and send four bytes. | Negotiate an ordered DataChannel, verify a binary echo including a zero byte and close both peers. |
 | 12 Live orders | Receive three orders over one HTTP stream. | React to each Server-Sent Event as it arrives, before the final completion callback. |
+| 13 Partial profile | Query pilot and inventory at once. | Keep the typed pilot when the inventory field fails. Inspect the error path. |
+| 14 One reward | Lose a confirmation and repeat the same keyed mutation. | Check that two attempts award ten points once. |
+| 15 Live score SSE | Subscribe to scores over HTTP. | Receive three events followed by a terminal event with no data line. |
+| 16 Live score WS | Use the same subscription over a socket. | Compare the GraphQL handshake and ordered messages with SSE. |
+
+Open **Tools → VaRest Network Inspector → GraphQL** before starting a lesson. Select a row to see the operation, variable and data shapes, field errors and recent events. The local service recognizes only these demo operations. The separate GraphQL.js reference tests exercise a real schema.
 
 Click **Network Inspector** in a desktop development session. Select **Retry policy** traffic and open **Timing** to compare attempts. Try the **Errors** filter, then **WebSocket → Frames**. Use **All** to return. Clear between experiments or pause capture before comparing two calls. Review any exported HAR before sharing. In experiment 11, select **WebRTC** and open either peer. **Connection** shows the peer role, ICE path and timing when available. **Messages** shows four bytes in each direction. The two local peers pass descriptions in memory, then use an actual WebRTC channel. A remote game would exchange descriptions using its own authenticated service.
 
 ## Reproduce the checks
 
-After building, run an unattended pass through the same actions. The final game log line should include `RELAY COMPLETE 12/12`. A failure requests a nonzero exit. The headless pass skips the visual review.
+After building, run an unattended pass through the same actions. The final game log line should include `RELAY COMPLETE 16/16`. A failure requests a nonzero exit. The headless pass skips the visual review.
 
 ```sh
 python3 relay.py play /path/to/UE_5.9 --smoke

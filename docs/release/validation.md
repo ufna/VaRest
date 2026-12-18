@@ -1,5 +1,13 @@
 # VaRest 2 validation
 
+## [GraphQL in 2.1 development](../dev/graphql.md) / 18 December 2026
+
+The Linux UE 5.9 run passed 916 of 916 VaRest tests. The isolated editor used plugin and Relay modules compiled and linked from the reviewed build actions against existing engine libraries. The run excluded engine PCH actions. The startup log confirmed `HomeScreen.EnableHomeScreen:0` and included the known LinuxDeviceProfileSelector warning. The Inspector test exercised retention and redaction with 300 operations and 40 updates to one subscription. The MCP stdio contract passed separately.
+
+[Interop.VaRest.GraphQL.ReferencePeer](../../Tools/testserver/graphql/) passed twice against the same GraphQL.js server. It covered partial data, a cached read, an account change, no-store, a lost mutation acknowledgement, validation errors, SSE, two subscriptions on one socket, cancellation, re-subscription after close code 1012, a protocol error response, offline replay, a single unkeyed write on 503 and rejection of an empty 204. Desktop Relay completed all 16 lessons and flushed its queue. The extracted Relay archive repeated the run with the same locally compiled modules after matching their runtime sources.
+
+Chromium used the browser adapter against the reference service for a Unicode query, a deduplicated write and both event transports. This check covers the JavaScript bridge. The Wasm project was staged without building a new game binary. Native execution covered Linux only. All 128 source packaging profiles passed. The two full archives contain identical plugin trees and the native Fab archive includes the GraphQL guide.
+
 ## [VaRest 2.0.0](2.0.0.md) / 17 December 2026
 
 The source archives contain the same 544 plugin files, including the versioned integration guides. All 64 combinations of packaging options produced the expected module lists and platform settings. This checks package contents. It does not imply a native build of every combination.

@@ -36,7 +36,11 @@ constexpr FLesson Lessons[] = {
 	{TEXT("WebSocket"), TEXT("WebSocket   /   Reconnect"), TEXT("Force a server restart on the first connection. Reconnect automatically and verify both a text message and a binary echo."), TEXT("Drop connection"), TEXT("WS  /radio")},
 	{TEXT("Socket.IO"), TEXT("Socket.IO   /   ACK"), TEXT("Join a lobby over WebSocket. Require the server to acknowledge this exact event within four seconds."), TEXT("Join lobby"), TEXT("EMIT  join   /   lobby-02")},
 	{TEXT("WebRTC"), TEXT("WebRTC   /   DataChannel"), TEXT("Exchange an offer and answer locally. Send four binary bytes directly between two peers and verify the echo. No signaling server required here."), TEXT("Connect peers"), TEXT("SCTP   /   DTLS   /   channel 0")},
-	{TEXT("Live orders"), TEXT("HTTP   /   Server-Sent Events"), TEXT("Watch three orders arrive on one open request. Each message updates the game before the mission feed closes."), TEXT("Receive orders"), TEXT("GET   /mission   /   SSE")}
+	{TEXT("Live orders"), TEXT("HTTP   /   Server-Sent Events"), TEXT("Watch three orders arrive on one open request. Each message updates the game before the mission feed closes."), TEXT("Receive orders"), TEXT("GET   /mission   /   SSE")},
+	{TEXT("Partial profile"), TEXT("GraphQL   /   Query"), TEXT("Load a pilot and inventory together. The inventory field fails, but the pilot is usable. Look for its error path in the GraphQL tab."), TEXT("Fetch pilot"), TEXT("QUERY   Pilot")},
+	{TEXT("One reward"), TEXT("GraphQL   /   Mutation"), TEXT("The server awards ten points but loses its first confirmation. Retry with the same key. Verify two attempts earned just one reward."), TEXT("Claim points"), TEXT("MUTATION   Award")},
+	{TEXT("Live score SSE"), TEXT("GraphQL   /   SSE"), TEXT("Receive three score updates on one HTTP request. The server completes the subscription after the third score."), TEXT("Follow score"), TEXT("SUBSCRIBE   Score   /   SSE")},
+	{TEXT("Live score WS"), TEXT("GraphQL   /   WebSocket"), TEXT("Follow the same score over a two-way socket. Compare the handshake and event history with the previous SSE experiment in the Inspector."), TEXT("Follow score"), TEXT("SUBSCRIBE   Score   /   WS")}
 };
 constexpr int32 Count = UE_ARRAY_COUNT(Lessons);
 const FLinearColor Mint = FLinearColor::FromSRGBColor(FColor(104,242,207));
@@ -141,6 +145,7 @@ void ARelayGameMode::Finish(bool bPassed, const FString& Message)
 	FinishedAt = FPlatformTime::Seconds();
 	bLastOk = bPassed;
 	bPrompt = bBusy = false;
+	Operation.Cancel();
 	GetWorldTimerManager().ClearTimer(PeerTimer);
 	for (auto& Peer : Peers) Peer.Reset();
 	GetWorldTimerManager().ClearTimer(Watchdog);
@@ -215,7 +220,7 @@ void ARelayGameMode::MountPanel()
 			.ButtonColorAndOpacity_Lambda([this, I] { return Current == I ? FLinearColor(0.037f,0.157f,0.19f) : FLinearColor(0.008f,0.014f,0.035f); })
 			.OnClicked_Lambda([this, I] { Select(I); return FReply::Handled(); })
 			[ Text([this, I] { return FString::Printf(TEXT("  %02d    %s    %s"), I+1, Lessons[I].Title,
-				Passed.Contains(I) ? TEXT("OK") : TEXT("")); }, 14, Ice) ]
+				Passed.Contains(I) ? TEXT("OK") : TEXT("")); }, 13, Ice) ]
 		];
 	}
 	TSharedPtr<FSlateDynamicImageBrush> Art;

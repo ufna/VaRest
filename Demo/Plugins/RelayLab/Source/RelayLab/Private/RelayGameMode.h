@@ -5,6 +5,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "VaRestClient.h"
+#include "VaRestGraphQL.h"
 #include "VaRestConnectivity.h"
 #include "VaRestSioSocket.h"
 #include "VaRestPeer.h"
@@ -39,6 +40,7 @@ public:
 	void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
+	FVaRestGraphQLHandle Operation;
 	void MountPanel();
 	void Select(int32 Index);
 	void Act();

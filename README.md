@@ -35,6 +35,7 @@ VaRest has connected Unreal games to the web [since June 2014](https://github.co
 | In your game | What VaRest handles |
 | --- | --- |
 | Load a player profile | [Typed JSON over HTTP](docs/dev/first-look.md), token refresh, cancellation and bounded retries |
+| Read a GraphQL API | [Queries, mutations and subscriptions](docs/dev/graphql.md) in the 2.1 development branch, including partial results and the Inspector |
 | Keep playing through a disconnect | [Memory and disk caching](docs/dev/cache-offline.md), offline writes and replay on reconnect |
 | Run a live lobby | [WebSocket and Socket.IO](docs/dev/realtime.md) connections, reconnects and acknowledgements |
 | Connect two players | [WebRTC data channels](docs/dev/realtime.md) for ordered binary or text messages |
@@ -80,6 +81,8 @@ Quick play uses the browser adapter. [**Play the Unreal 5.9 build**](https://var
 Quick play uses the VaRest browser transport and works without WebGPU. [**Launch the UE 5.9 Shipping game**](https://varest.ufna.dev/play/?mode=unreal) for the full Unreal runtime. It requires WebGPU and browser storage.
 
 [![Relay shows the route between an Unreal game and a service](docs/release/relay.jpg)](Demo/README.md)
+
+The **2.1 development branch** adds four GraphQL lessons to [desktop Relay](Demo/README.md#experiments). Fetch a partial pilot profile, retry a reward after a lost acknowledgement and compare live scores over SSE and WebSocket. Use the plugin and demo from the same checkout.
 
 Download **VaRest2-Relay-source.zip** from [VaRest 2.0.0](https://github.com/ufna/VaRest/releases/tag/v2.0.0) and [start the desktop project](Demo/README.md#first-launch). It includes VaRest, a local Python server and **12 experiments**, including [live mission orders over SSE](Demo/README.md#experiments). Python is only needed for the demo service and optional MCP tools.
 

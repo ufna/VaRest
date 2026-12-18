@@ -1,12 +1,12 @@
 {
 	"FileVersion": 3,
 	"FriendlyName": "VaRest",
-	"Version": 202,
-	"VersionName": "2.0.0",
+	"Version": 203,
+	"VersionName": "2.1.0-dev",
 	"EnabledByDefault": false,
 	"CreatedBy": "Vladimir Alyamkin",
 	"CreatedByURL": "https://ufna.dev",
-	"Description": "C++ HTTP, JSON, cache, durable offline writes, WebSocket, Socket.IO, WebRTC data channels and browser transports.",
+	"Description": "C++ HTTP, JSON, GraphQL, cache, durable offline writes, WebSocket, Socket.IO, WebRTC data channels and browser transports.",
 	"Category": "Network",
 	"DocsURL": "https://github.com/ufna/VaRest",
 	"Modules": [
@@ -72,6 +72,19 @@
 		},
 		{
 			"Name": "VaRestSocketIO",
+			"Type": "Runtime",
+			"LoadingPhase": "Default",
+			"PlatformAllowList": [
+				"Win64",
+				"Mac",
+				"Linux",
+				"Android",
+				"IOS",
+				"Wasm"
+			]
+		},
+		{
+			"Name": "VaRestGraphQL",
 			"Type": "Runtime",
 			"LoadingPhase": "Default",
 			"PlatformAllowList": [

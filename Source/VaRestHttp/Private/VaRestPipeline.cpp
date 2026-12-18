@@ -671,7 +671,7 @@ namespace VaRest::Http::PipelinePrivate
 			Ex.BodyLimit = JsonLimit && BufferLimit ? FMath::Min(JsonLimit, BufferLimit) : FMath::Max(JsonLimit, BufferLimit);
 			if (Ex.Handler && Ex.Handler->StreamCallbacks)
 			{
-				Ex.Stream = MakeShared<FResponseStream>(!!Ex.Handler->StreamCallbacks->OnEvent);
+				Ex.Stream = MakeShared<FResponseStream>(!!Ex.Handler->StreamCallbacks->OnEvent, Ex.Handler->StreamCallbacks->EmptyEventType);
 				Request.Stream = Ex.Stream;
 			}
 			Request.MaxBodyBytes = Ex.BodyLimit;
