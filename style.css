@@ -61,8 +61,8 @@ p{margin:0 0 22px;color:var(--copy);text-wrap:pretty}
 p strong{color:var(--white);font-weight:680}
 .intro p,.lead{font-size:clamp(18px,1.43vw,22px);line-height:1.51;color:#d1dff2;max-width:25em}
 .intro p{margin-bottom:29px;width:95%}
-.intro p a,.guide{color:var(--gold);font-weight:720}
-.intro p a:hover,.guide:hover{text-decoration:underline;text-underline-offset:4px}
+.intro p a,.model-link,.guide{color:var(--gold);font-weight:720}
+.intro p a:hover,.model-link:hover,.guide:hover{text-decoration:underline;text-underline-offset:4px}
 .actions{gap:14px;flex-wrap:wrap}
 .history{gap:14px;color:#c2d1e4;font-size:15px;margin-top:27px}
 .history a{font-size:13px;font-weight:600;letter-spacing:.055em;color:var(--gold);white-space:nowrap;line-height:1.2}
@@ -94,12 +94,29 @@ p strong{color:var(--white);font-weight:680}
 .block{padding-block:clamp(80px,8.1vw,126px)}
 .label{font-size:13px;gap:11px;margin:0 0 19px}
 .label .icon{width:29px;height:29px}
-#graphql{display:grid;grid-template-columns:42% 52%;gap:6%;align-items:center;border-bottom:1px solid var(--line);padding-block:clamp(62px,6.1vw,96px)}
-#graphql h2{font-size:clamp(40px,4.55vw,66px)}
-#graphql p:not(.label){max-width:49ch;font-size:clamp(17px,1.35vw,20px)}
+.feature{display:grid;grid-template-columns:42% 52%;gap:6%;align-items:center;border-bottom:1px solid var(--line);padding-block:clamp(62px,6.1vw,96px)}
+.feature h2{font-size:clamp(40px,4.55vw,66px)}
+.feature>div>p:not(.label){max-width:49ch;font-size:clamp(17px,1.35vw,20px)}
 .guide{display:inline-flex;gap:10px;align-items:center}
 .guide svg,.trace .icon{width:17px;height:17px}
-.trace{border:1px solid #344964;border-radius:12px;background:linear-gradient(116deg,#102439,#0d182a 90%);box-shadow:0 18px 48px #02050840}
+.model-links{display:flex;flex-wrap:wrap;gap:12px 26px}
+.model-demo figcaption,.player-hud,.model-report div{display:flex;align-items:center;justify-content:space-between}
+.model-demo figcaption{margin:0;padding:16px 5%;font:var(--mono);letter-spacing:.07em;color:#bfd0e6;text-transform:uppercase}
+.player-hud{gap:16px;padding:32px 5%;border-block:1px solid var(--line);font:italic 900 34px/1 Barlow,sans-serif;text-transform:uppercase;
+  background:radial-gradient(circle at 11% 50%,#ffda231c,transparent 25%),repeating-linear-gradient(115deg,#89b7ff08 0 12px,transparent 12px 22px),linear-gradient(115deg,#142139,#18395c)}
+.player-hud small{display:block;color:#78f3cd;font:var(--mono);letter-spacing:.08em;margin-top:6px}
+.player-hud strong{display:flex;align-items:center;gap:.22em;margin-left:auto;color:var(--gold);font-size:clamp(34px,3.8vw,56px);font-weight:900}
+.player-hud svg{width:.74em;height:.74em}
+.model-report{padding:24px 5% 0}
+.model-report div{font:var(--mono);font-size:14px;color:var(--copy)}
+.model-report div:first-child{border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:12px}
+#model-state{color:#78f3cd}
+#model-state.rejected{color:#ff998b}
+#model-diff{color:var(--white);font-size:18px}
+.model-report p{margin:10px 0 0;padding-bottom:24px;font-size:15px}
+.model-controls:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:0 5% 5%}
+.model-controls .btn{min-height:46px;padding:12px 8px}
+.model-demo,.trace{border:1px solid #344964;border-radius:12px;background:linear-gradient(116deg,#102439,#0d182a 90%);box-shadow:0 18px 48px #02050840}
 .trace figcaption,.trace button{display:flex;align-items:center}
 .trace figcaption{justify-content:space-between;margin:0;padding:10px 5%;font:var(--mono);letter-spacing:.07em;color:#bfd0e6;text-transform:uppercase;min-height:54px}
 .trace button{color:var(--gold);gap:7px;min-height:34px;padding:4px 8px;margin-right:-8px;border-radius:5px}
@@ -114,17 +131,29 @@ p strong{color:var(--white);font-weight:680}
 .operation small{color:#b4c6de;font-size:14px;font-weight:500}
 .operation i{font-style:normal;color:#758cac;margin:0 4px}
 @media(max-width:949px){
-  #graphql{grid-template-columns:1fr;gap:30px}
-  #graphql p:not(.label){max-width:65ch}
+  .feature{grid-template-columns:1fr;gap:30px}
+  .feature>div>p:not(.label){max-width:65ch}
 }
 @media(max-width:620px){
-  #graphql h2{font-size:clamp(33px,10.1vw,52px)}
+  .model-links{font-size:15px;gap:12px 18px}
+  .model-demo figcaption{font-size:10px;letter-spacing:.04em}
+  .model-demo figcaption img{width:84px;height:auto}
+  .player-hud{font-size:26px;gap:10px;padding-block:22px}
+  .player-hud img{width:15%;height:auto}
+  .player-hud small{font-size:10px}
+  .player-hud strong{font-size:clamp(26px,8vw,36px)}
+  .model-report div{font-size:12px}
+  .model-report p{font-size:14px}
+  .model-controls:not([hidden]){gap:8px}
+  .model-controls .btn{font-size:14px;padding-inline:4px}
+  .feature h2{font-size:clamp(33px,10.1vw,52px)}
   .operation{grid-template-columns:34% 66%;padding:14px 4%;font-size:16px}
   .operation strong,.operation b{font-size:16px}
   .operation small{font-size:13px}
   .operation span,.trace figcaption{font-size:11px}
 }
 @media(max-width:385px){
+  .model-controls:not([hidden]){grid-template-columns:1fr}
   .trace figcaption{letter-spacing:0;font-size:10px}
   .operation{grid-template-columns:1fr;gap:4px}
   .operation span{display:flex;align-items:baseline;gap:8px}
@@ -258,7 +287,7 @@ html:has(dialog[open]){overflow:hidden}
   :root{--nav:70px}
   .mast{gap:21px}
   nav{display:none;position:absolute;inset:100% 0 auto;background:var(--night);height:auto;border-block:1px solid var(--line);padding:12px 5.5%;box-shadow:0 14px 24px #02071060}
-  nav.open{display:block}
+  nav.open{display:block;max-height:calc(100dvh - var(--nav));overflow:auto}
   nav a{padding:12px 0;height:auto}
   nav a[aria-current]::after{display:none}
   .menu{display:flex;padding:7px 0 7px 7px;margin-left:-7px}
@@ -335,7 +364,7 @@ html:has(dialog[open]){overflow:hidden}
   .actions .btn.ghost>span{text-transform:capitalize}
 }
 @media(min-width:950px) and (max-width:1120px){
-  .mast{gap:17px}
+  .mast{gap:17px}.brand{font-size:25px}.mast .btn.small{padding-inline:13px}
   .targets .systems{gap:12px;font-size:14px}
   .systems span .icon{width:18px;height:18px}
   nav{font-size:14px;gap:16px}

@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#070f1c">
   <title>VaRest 2.1 — GraphQL and networking for Unreal Engine</title>
-  <meta name="description" content="AI-friendly networking for Unreal Engine since 2014. Use GraphQL, HTTP, WebSocket and WebRTC in UE 5.9 C++. Designed for Unreal Engine 6 and Verse.">
-  <script data-release="0822e73ae69b83e8e39f">// Inlined before the entry scripts and styles so even a missing entry can recover.
+  <meta name="description" content="AI-friendly networking for Unreal Engine. Use GraphQL, HTTP, WebSocket and WebRTC in UE 5.9 C++. Preview PsData support. Designed for Unreal Engine 6 and Verse.">
+  <script data-release="bdd5db9ebadd4654a022">// Inlined before the entry scripts and styles so even a missing entry can recover.
 (() => {
   if (!/^https?:$/.test(location.protocol)) return;
   const release = document.currentScript.dataset.release;
@@ -77,7 +77,7 @@
   <meta property="og:site_name" content="VaRest">
   <meta property="og:url" content="https://varest.ufna.dev/">
   <meta property="og:title" content="VaRest 2.1 — GraphQL and networking for Unreal Engine">
-  <meta property="og:description" content="New in VaRest 2.1 for UE 5.9. Query player profiles, grant rewards and stream live scores with GraphQL. Debug operations in Unreal Editor.">
+  <meta property="og:description" content="Stream live scores with GraphQL in VaRest 2.1. Preview the PsData adapter for 2.2 and see a server update reach your Unreal HUD.">
   <meta property="og:image" content="https://varest.ufna.dev/preview.png?v=2.1.0">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1280">
@@ -85,7 +85,7 @@
   <meta property="og:image:alt" content="VaRest 2.1 for Unreal Engine connects the game to a GraphQL API, cache and remote peer.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="VaRest 2.1 — GraphQL and networking for Unreal Engine">
-  <meta name="twitter:description" content="GraphQL queries, mutations and subscriptions in UE 5.9 C++. Inspect partial results and live updates in Unreal Editor.">
+  <meta name="twitter:description" content="GraphQL and real-time networking in UE 5.9 C++. Try the PsData preview for VaRest 2.2 and watch a player level change from server to HUD.">
   <meta name="twitter:image" content="https://varest.ufna.dev/preview.png?v=2.1.0">
   <meta name="twitter:image:alt" content="VaRest 2.1 network diagram with an Unreal game, cache, GraphQL API and WebRTC peer.">
   <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -95,7 +95,7 @@
   <link rel="icon" href="favicon.svg?v=01042292d70ae4b94887" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.png?v=5489dae4a7fa1daaaf6e">
   <link rel="stylesheet" href="fonts/type.css?v=9ce7cd81d7314944fa58">
-  <link rel="stylesheet" href="style.css?v=1a62a61217a78448494c">
+  <link rel="stylesheet" href="style.css?v=d433a98346c4aa0061fd">
   <script>
     // The three subsets are already in the stylesheet. Resolve their metrics before the entrance.
     if (document.fonts) {
@@ -106,7 +106,7 @@
       Promise.all(Array.from(document.fonts, face => face.load())).then(ready, ready);
     }
   </script>
-  <script defer src="app.js?v=bd6123a239ef96a09c1c"></script>
+  <script defer src="app.js?v=12f745df39f663889952"></script>
 </head>
 <body id="top">
 <a class="skip" href="#main">Skip to content</a>
@@ -141,6 +141,7 @@
   <div class="wrap mast">
     <a class="brand" href="#top"><img src="cat.svg?v=29757889cb29a9f86ed3" width="56" height="49" alt="">VaRest <b>2</b></a>
     <nav id="links" aria-label="Main">
+      <a href="#psdata">PsData</a>
       <a href="#graphql">GraphQL</a>
       <a href="#agent">Built for AI</a>
       <a href="#inspector">Inspector</a>
@@ -268,7 +269,38 @@
     </div>
   </div>
 
-  <section class="wrap block" id="graphql" aria-labelledby="graphql-title">
+  <section class="wrap block feature" id="psdata" aria-labelledby="psdata-title">
+    <div>
+      <p class="label">VaRest 2.2 preview / develop</p>
+      <h2 id="psdata-title">Live updates for <em>PsData</em></h2>
+      <p>Hundreds of projects use <a class="model-link" href="https://github.com/PushkinStudio/PsData">PsData</a> in production to manage game state in Unreal Engine.</p>
+      <p>Bind HTTP responses or GraphQL subscriptions to your existing PsData 2.1 model. When Alex levels up, one change event updates the HUD.</p>
+      <p>Compare values in <strong>Inspector → Models</strong> or ask your AI agent what changed.</p>
+      <div class="model-links">
+        <a class="guide" href="https://github.com/ufna/VaRest/tree/develop/Integrations/VaRestPsData"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg> Get the adapter</a>
+        <a class="guide" href="https://github.com/ufna/VaRest/tree/develop/Tools/psdata">Try it in Unreal <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+      </div>
+    </div>
+    <figure class="model-demo">
+      <figcaption><img src="psdata.svg?v=4b1f9ef1bd0ca46b5963" width="103" height="28" alt="PsData">Profile simulation</figcaption>
+      <div class="player-hud">
+        <img src="cat.svg?v=29757889cb29a9f86ed3" width="72" height="63" alt="">
+        <div>Alex <small>Online</small></div>
+        <strong><svg viewBox="0 0 32 32" width="32" height="32" fill="currentColor" aria-hidden="true"><path d="M2 11 16 3l14 8v7l-14-8-14 8zM2 22l14-8 14 8v7l-14-8-14 8z"/></svg> Level <span id="hud-level">27</span></strong>
+      </div>
+      <div class="model-report" role="status" aria-atomic="true">
+        <div><span>Inspector / Models</span><strong id="model-state">Applied</strong></div>
+        <div><span>Player.level</span><b id="model-diff">26 → 27</b></div>
+        <p id="model-event">One event. Only the level changed.</p>
+      </div>
+      <div class="model-controls" hidden>
+        <button type="button" class="btn" id="model-apply">Send level 28</button>
+        <button type="button" class="btn ghost" id="model-reject">Send invalid level</button>
+      </div>
+    </figure>
+  </section>
+
+  <section class="wrap block feature" id="graphql" aria-labelledby="graphql-title">
     <div>
       <p class="label"><svg class="icon" viewBox="0 0 32 32" aria-hidden="true">
         <path d="M16 3 27 9.5V22.5L16 29 5 22.5V9.5Z M5 22.5 16 3 27 22.5Z" fill="none" stroke="currentColor" stroke-width="1.8"/>
