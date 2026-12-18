@@ -10,8 +10,10 @@ Build the [Relay desktop sample](https://github.com/ufna/VaRest/tree/develop/Dem
 
 1. Choose **17 Binary stream**. Relay binds an ephemeral TCP port, connects a client and echoes `56 41 00 FF`. Compare the listener, accepted peer and client. Each TCP write adds a four-byte length. Only the four payload bytes contribute to the Inspector counters.
 2. Choose **18 Datagram**. Relay binds two UDP sockets and replies to the sender of the same four bytes. Look for two sockets with one incoming and one outgoing message each. No setup handshake runs.
+3. Choose **19 Find a room**. **Try locally** joins a multicast group on loopback with TTL zero. For two computers on a trusted LAN, select **Listen on LAN** on one and **Advertise on LAN** on the other. The sender emits 20 six-byte datagrams to `239.255.42.62:38772` over ten seconds. The listener checks the magic bytes, protocol version, room number and seat counts. Treat advertisements as untrusted hints. Joining a game needs a separate authenticated connection.
+4. Choose **20 Flight telemetry**. Launch the ship and follow 30 ordered speed and fuel samples at 10 Hz. Each three-byte message has a four-byte length prefix. The chart reflects received samples. Compare the receiver’s 90 payload bytes with the 210 bytes in the TCP stream.
 
-Both experiments use the OS loopback interface and close their sockets after a reply or timeout. The [game code](https://github.com/ufna/VaRest/blob/develop/Demo/Plugins/RelayLab/Source/RelayLab/Private/RelaySockets.cpp) shows both ends. The separate Web demo cannot open native sockets.
+The main actions stay on the local machine and close their sockets on completion or timeout. The [game code](https://github.com/ufna/VaRest/blob/develop/Demo/Plugins/RelayLab/Source/RelayLab/Private/RelaySockets.cpp) shows both ends. The separate Web demo cannot open native sockets.
 
 ## Connect a TCP client
 

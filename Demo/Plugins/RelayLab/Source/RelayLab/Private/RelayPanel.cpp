@@ -44,6 +44,8 @@ constexpr FLesson Lessons[] = {
 #if RELAY_NATIVE_SOCKETS
 	{TEXT("Binary stream"), TEXT("TCP   /   Length32"), TEXT("Open a local listener. Send four bytes including a zero. The server reads a length prefix, echoes one complete message and closes with the client."), TEXT("Send TCP message"), TEXT("TCP   /   length + 56 41 00 FF")},
 	{TEXT("Datagram"), TEXT("UDP   /   Unicast"), TEXT("Send the same bytes to a temporary port. The receiver replies to the source of the datagram. Check the sender and payload before accepting the echo."), TEXT("Send datagram"), TEXT("UDP   /   56 41 00 FF")},
+	{TEXT("Find a room"), TEXT("UDP   /   Multicast"), TEXT("Discover a game without its IP address. Try a local beacon or advertise on one device and listen on another device on the same LAN."), TEXT("Try locally"), TEXT("UDP   /   Room beacon")},
+	{TEXT("Flight telemetry"), TEXT("TCP   /   Live instruments"), TEXT("Fly a three-second test run. The ship sends speed and fuel ten times a second. Only samples received by mission control draw the chart."), TEXT("Launch flight"), TEXT("TCP   /   10 samples per second")},
 #endif
 };
 constexpr int32 Count = UE_ARRAY_COUNT(Lessons);
@@ -62,6 +64,7 @@ public:
 		SLATE_ARGUMENT(TFunction<bool()>, HasDisk)
 		SLATE_ARGUMENT(TFunction<bool()>, Offline)
 		SLATE_ARGUMENT(TFunction<bool()>, Peer)
+		SLATE_ARGUMENT(TFunction<TConstArrayView<uint8>()>, Samples)
 	SLATE_END_ARGS()
 	void Construct(const FArguments& Args)
 	{
@@ -69,6 +72,7 @@ public:
 		HasDisk = Args._HasDisk;
 		Offline = Args._Offline;
 		Peer = Args._Peer;
+		Samples = Args._Samples;
 		SetCanTick(false);
 		ForceVolatile(true);
 	}
@@ -118,6 +122,16 @@ public:
 			Line({{X-25,96},{X-14,107},{X-25,118}},Color,4);
 			Line({{X-6,118},{X+17,118}},Color,4);
 		};
+		const auto Received = Samples();
+		if (!Received.IsEmpty())
+		{
+			Box(208,79,404,76,Ink);
+			for (int32 I = 0; I < Received.Num(); ++I)
+			{
+				const float Height = Received[I] * .36f;
+				Box(217.f + I * 13, 147 - Height, 9, Height, I + 1 == Received.Num() ? Orange : Mint);
+			}
+		}
 		Monitor(108,Mint);
 		if (Peer()) Monitor(712,Orange);
 		else for (int32 Y : {76,105,134})
@@ -130,6 +144,7 @@ public:
 		return Layer;
 	}
 private:
+	TFunction<TConstArrayView<uint8>()> Samples;
 	TFunction<double()> Phase;
 	TFunction<bool()> HasDisk, Offline, Peer;
 };
@@ -139,7 +154,9 @@ void ARelayGameMode::Select(int32 Index)
 {
 	if (bBusy) return;
 	Current = Index;
-	Status = Index >= 16 ? TEXT("Ready   /   IPv4 loopback on a temporary port") :
+	Speeds.Reset();
+	Status = Index == 18 ? TEXT("Local mode stays on this device. LAN beacons last ten seconds.") :
+		Index == 19 ? TEXT("Ready   /   waiting for launch") : Index >= 16 ? TEXT("Ready   /   IPv4 loopback on a temporary port") :
 		Index == 10 ? TEXT("Ready   /   two peers in this process") : TEXT("Ready   /   local server on port 18772");
 	StartedAt = FinishedAt = 0;
 }
@@ -151,6 +168,9 @@ void ARelayGameMode::Finish(bool bPassed, const FString& Message)
 	bLastOk = bPassed;
 	bPrompt = bBusy = false;
 	CloseEcho();
+#if RELAY_NATIVE_SOCKETS
+	bLan = bAdvertise = false;
+#endif
 	Operation.Cancel();
 	GetWorldTimerManager().ClearTimer(PeerTimer);
 	for (auto& Peer : Peers) Peer.Reset();
@@ -220,7 +240,7 @@ void ARelayGameMode::MountPanel()
 	auto List = SNew(SVerticalBox);
 	for (int32 I = 0; I < Count; ++I)
 	{
-		List->AddSlot().FillHeight(1).Padding(0, 1)
+		List->AddSlot().FillHeight(1).Padding(0, .5f)
 		[
 			SNew(SButton).ButtonStyle(&Button).VAlign(VAlign_Center).IsEnabled_Lambda([this] { return !bBusy; })
 			.ButtonColorAndOpacity_Lambda([this, I] { return Current == I ? FLinearColor(0.037f,0.157f,0.19f) : FLinearColor(0.008f,0.014f,0.035f); })
@@ -252,6 +272,24 @@ void ARelayGameMode::MountPanel()
 				.OnClicked_Lambda([this] { Act(); return FReply::Handled(); })
 				[Text([this] { return bPrompt ? (Current == 4 ? TEXT("Cancel request") : TEXT("Reconnect")) : Lessons[Current].Action; },17,Ink)]
 			]
+#if RELAY_NATIVE_SOCKETS
+			+ SHorizontalBox::Slot().AutoWidth()
+			[
+				SNew(SButton).ButtonStyle(&Button).ContentPadding(FMargin(14,10)).ButtonColorAndOpacity(Surface)
+				.Visibility_Lambda([this] { return Current == 18 ? EVisibility::Visible : EVisibility::Collapsed; })
+				.IsEnabled_Lambda([this] { return !bBusy; })
+				.OnClicked_Lambda([this] { bLan = bAdvertise = true; Act(); return FReply::Handled(); })
+				[Text([] { return TEXT("Advertise on LAN"); },15,Ice)]
+			]
+			+ SHorizontalBox::Slot().AutoWidth()
+			[
+				SNew(SButton).ButtonStyle(&Button).ContentPadding(FMargin(14,10)).ButtonColorAndOpacity(Surface)
+				.Visibility_Lambda([this] { return Current == 18 ? EVisibility::Visible : EVisibility::Collapsed; })
+				.IsEnabled_Lambda([this] { return !bBusy; })
+				.OnClicked_Lambda([this] { bLan = true; Act(); return FReply::Handled(); })
+				[Text([] { return TEXT("Listen on LAN"); },15,Ice)]
+			]
+#endif
 			+ SHorizontalBox::Slot().AutoWidth().Padding(10,0)
 			[
 				SNew(SButton).ButtonStyle(&Button).ContentPadding(FMargin(16,10)).ButtonColorAndOpacity(Ink)
@@ -266,7 +304,8 @@ void ARelayGameMode::MountPanel()
 			SNew(SRelayPath)
 			.HasDisk([this] { return Current == 3 || Current == 5 || Current == 7; })
 			.Offline([this] { return Current == 5 && !Link->IsOnline(); })
-			.Peer([this] { return Current == 10; })
+			.Peer([this] { return Current == 10 || Current == 18; })
+			.Samples([this]() -> TConstArrayView<uint8> { return Speeds; })
 			.Phase([this]
 			{
 				double Now = FPlatformTime::Seconds();
@@ -276,9 +315,9 @@ void ARelayGameMode::MountPanel()
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0,50,0,0)
 		[Text([this] { return Lessons[Current].Route; },17,FLinearColor::White)]
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(47,176,0,0)
-		[Text([this] { return Current == 10 ? TEXT("GAME   /   A") : TEXT("GAME   /   UE"); },14,Mint)]
+		[Text([this] { return Current == 10 ? TEXT("GAME   /   A") : Current == 19 ? TEXT("SHIP") : TEXT("GAME   /   UE"); },14,Mint)]
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(649,176,0,0)
-		[Text([this] { return Current == 10 ? TEXT("GAME   /   B") : Current == 16 ? TEXT("TCP ECHO") : Current == 17 ? TEXT("UDP ECHO") : TEXT("LOCAL API"); },14,Orange)]
+		[Text([this] { return Current == 10 ? TEXT("GAME   /   B") : Current == 16 ? TEXT("TCP ECHO") : Current == 17 ? TEXT("UDP ECHO") : Current == 18 ? TEXT("LOBBY") : Current == 19 ? TEXT("FLIGHT OPS") : TEXT("LOCAL API"); },14,Orange)]
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0,148,0,0)
 		[Text([this]
 		{

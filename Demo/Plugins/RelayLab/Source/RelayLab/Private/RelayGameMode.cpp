@@ -101,6 +101,14 @@ void ARelayGameMode::Failure(const FVaRestError& Error)
 
 void ARelayGameMode::TickWatchdog()
 {
+#if RELAY_NATIVE_SOCKETS
+	if (Current == 18)
+	{
+		Finish(false, bLan ? TEXT("No room heard. Check Wi-Fi, multicast permissions and the other host.") : TEXT("No local beacon. Check loopback multicast support."));
+		return;
+	}
+	if (Current == 19) { Finish(false, TEXT("Telemetry stalled. Check the TCP connection.")); return; }
+#endif
 	if (Current >= 16) { Finish(false, TEXT("Loopback echo timed out. Check the socket in Inspector.")); return; }
 	Finish(false, Current == 10 ? TEXT("Peer handshake or exchange timed out.") : TEXT("No reply. Check the service on port 18772."));
 }
@@ -351,6 +359,12 @@ void ARelayGameMode::Act()
 			}).Send();
 		break;
 #if RELAY_NATIVE_SOCKETS
+	case 18:
+		RunDiscovery();
+		break;
+	case 19:
+		RunTelemetry();
+		break;
 	case 16:
 	case 17:
 		RunSocketEcho(Current == 17);

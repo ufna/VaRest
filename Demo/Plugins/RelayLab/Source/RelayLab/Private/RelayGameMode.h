@@ -56,12 +56,20 @@ private:
 	void PumpPeers();
 #if RELAY_NATIVE_SOCKETS
 	void RunSocketEcho(bool bUdp);
+	void RunDiscovery();
+	void RunTelemetry();
+	void BroadcastRoom();
+	void SendSample();
+	bool bLan = false, bAdvertise = false;
+	uint8 Room = 0, Sample = 0;
+	FIPv4Endpoint BeaconAddress{FIPv4Address::Any, 0};
 	VaRest::Sockets::FHandle EchoServer, EchoClient;
 	void CloseEcho() { EchoClient.Close(); EchoServer.Close(); }
 #else
 	void CloseEcho() {}
 #endif
 
+	TArray<uint8> Speeds;
 	TUniquePtr<IVaRestPeer> Peers[2];
 	FTimerHandle PeerTimer;
 	double StartedAt = 0, FinishedAt = 0;

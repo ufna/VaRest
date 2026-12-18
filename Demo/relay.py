@@ -220,8 +220,8 @@ def run(args):
                                             stderr=subprocess.STDOUT)
                     log = log_file.read_bytes() if log_file.exists() else b""
                 sys.stdout.buffer.write(log)
-                if result.returncode == 0 and b"RELAY COMPLETE 18/18" not in log:
-                    raise SystemExit("Relay stopped before all eighteen checks finished.")
+                if result.returncode == 0 and b"RELAY COMPLETE 20/20" not in log:
+                    raise SystemExit("Relay stopped before all twenty checks finished.")
                 return result.returncode
             return subprocess.run(cmd).returncode
         finally:
@@ -240,7 +240,7 @@ if __name__ == "__main__":
     else:
         play = commands.add_parser("play", help="launch an already built project with its local service")
         play.add_argument("editor", type=Path, help="UE installation, UnrealEditor.app or editor executable")
-        play.add_argument("--smoke", action="store_true", help="automatically run all eighteen actions headlessly")
+        play.add_argument("--smoke", action="store_true", help="automatically run all twenty actions headlessly")
     args = cli.parse_args()
     if args.command == "prepare":
         prepare(args.output, args.psdata)

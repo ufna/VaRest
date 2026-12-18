@@ -1,12 +1,12 @@
 # Relay / VaRest 2 playable sample
 
-Trace a request from your game to a local service. Pick any of eighteen experiments, run the action and watch the result. The graph shows the active route, connection state and total operation time, including manual pauses. The moving pulses illustrate traffic at a readable speed. Actual checks come from VaRest callbacks or peer events.
+Trace a request from your game to a local service. Pick any of twenty experiments, run the action and watch the result. The graph shows the active route, connection state and total operation time, including manual pauses. The moving pulses illustrate traffic at a readable speed. Actual checks come from VaRest callbacks or peer events.
 
-**On develop for VaRest 2.2**, [experiments 17 and 18](#experiments) send the same binary payload over TCP and UDP. Prepare the sample from this checkout for all 18 experiments. The 2.1 archive contains 16.
+**New in VaRest 2.2.** [Experiments 17–20](#experiments) let you compare TCP and UDP, discover a game on your LAN and watch an Unreal flight recorder plot incoming data. The desktop sample runs all twenty experiments on one machine.
 
-New in VaRest 2.1, [experiments 13–16](#experiments) cover GraphQL. Load a partial profile, retry a reward without granting it twice and follow a score over SSE or WebSocket. The [desktop source download](https://github.com/ufna/VaRest/releases/tag/v2.1.0) includes the plugin and local service.
+[Experiments 13–16](#experiments) cover GraphQL. Load a partial profile, retry a reward without granting it twice and follow a score over SSE or WebSocket. The [desktop source download](https://github.com/ufna/VaRest/releases/tag/v2.2.0) includes the plugin and local service.
 
-**Optional PsData lab on develop.** [Prepare Relay with PsData 2.1](https://github.com/ufna/VaRest/tree/develop/Tools/psdata) to run experiment 01 with a reactive model. See its level event in the game and compare the old and new values in **Inspector → Models**.
+**Optional PsData lab.** [Prepare Relay with PsData 2.1](https://github.com/ufna/VaRest/tree/develop/Tools/psdata) to run experiment 01 with a reactive model. See its level event in the game and compare the old and new values in **Inspector → Models**.
 
 ## First launch
 
@@ -58,8 +58,14 @@ python3 relay.py play /path/to/UE_5.9
 | 16 Live score WS | Use the same subscription over a socket. | Compare the GraphQL handshake and ordered messages with SSE. |
 | 17 Binary stream | Connect to a temporary TCP listener and echo `56 41 00 FF`. | A length prefix preserves one binary message across stream reads. |
 | 18 Datagram | Echo the same bytes from a UDP socket and check the source. | One datagram preserves its boundary and carries the sender address. |
+| 19 Find a room | Choose **Try locally** to discover a room and its free seats. | A short multicast announcement lets players find a game without entering its IP. |
+| 20 Flight telemetry | Choose **Launch flight** and follow the speed chart for three seconds. | The receiver plots each of the 30 samples only after it arrives over TCP. |
 
-Experiments 17 and 18 are in the native 2.2 development sample. Both run entirely on loopback. Compare the **TCP** and **UDP** filters in Inspector. Open `Plugins/RelayLab/Source/RelayLab/Private/RelaySockets.cpp` to follow the client and server callbacks.
+Experiments 17–20 use native IPv4 sockets. Their main actions stay on loopback. Compare the **TCP** and **UDP** filters in Inspector. Open `Plugins/RelayLab/Source/RelayLab/Private/RelaySockets.cpp` to follow the client and server callbacks.
+
+**Try two devices.** Open experiment 19 on two computers on the same trusted LAN. Choose **Listen on LAN** on one and **Advertise on LAN** on the other within a few seconds. Match the room number and free seats. The sender announces the room twice per second for ten seconds on `239.255.42.62:38772`. Discovery never joins a session. If the listener times out, check multicast support, firewall rules and Wi-Fi client isolation. **Try locally** needs no second device.
+
+**Read the flight trace.** In experiment 20, open the receiving TCP connection in Inspector. Look for 30 messages and 90 payload bytes. Each sample carries the sequence number, speed in m/s and fuel percentage. Four length bytes per sample travel separately from that payload.
 
 For experiments 13–16, open **Tools → VaRest Network Inspector → GraphQL** before starting. Select a row to see the operation, variable and data shapes, field errors and recent events. The local service recognizes only these demo operations. The separate GraphQL.js reference tests exercise a real schema.
 
@@ -67,7 +73,7 @@ Click **Network Inspector** in a desktop development session. Select **Retry pol
 
 ## Reproduce the checks
 
-After building, run an unattended pass through the same actions. The final game log line should include `RELAY COMPLETE 18/18`. A failure requests a nonzero exit. The headless pass skips the visual review.
+After building, run an unattended pass through the same actions. The final game log line should include `RELAY COMPLETE 20/20`. A failure requests a nonzero exit. The headless pass skips the visual review.
 
 ```sh
 python3 relay.py play /path/to/UE_5.9 --smoke
