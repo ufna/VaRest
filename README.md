@@ -41,6 +41,7 @@ VaRest has connected Unreal games to the web [since June 2014](https://github.co
 | Follow a live scoreboard | [Typed GraphQL queries, mutations and subscriptions](docs/dev/graphql.md) over HTTP, WebSocket and SSE |
 | Keep playing through a disconnect | [Memory and disk caching](docs/dev/cache-offline.md), offline writes and replay on reconnect |
 | Run a live lobby | [WebSocket and Socket.IO](docs/dev/realtime.md) connections, reconnects and acknowledgements |
+| Exchange binary messages with a device or custom server | [Native TCP and UDP](docs/dev/sockets.md) with listeners, message framing, reconnects and LAN discovery on `develop` |
 | Connect two players | [WebRTC data channels](docs/dev/realtime.md) for ordered binary or text messages |
 | Replicate actors and RPCs | [Experimental WebRTC and WebSocket NetDrivers](docs/dev/replication.md) for Unreal clients and servers |
 | Investigate a failed call | [Network Inspector](docs/dev/inspector.md), fault simulation and [local MCP tools](docs/dev/ai-inspector.md) for coding agents |
@@ -62,6 +63,12 @@ VaRest has connected Unreal games to the web [since June 2014](https://github.co
 | 15–16 / Subscription | Watch the same three scores arrive over SSE and WebSocket. Share one socket across subscriptions and cancel each independently. |
 
 Give your agent the [GraphQL guide](docs/dev/graphql.md) and a sample response. The `VaRestGraphQL` module uses your existing HTTP client. Your game owns the documents and result types. No schema generator or additional GraphQL SDK is required.
+
+## Native TCP and UDP
+
+**Available on `develop` for VaRest 2.2.** Add `VaRestSockets` to your native game module. Send arbitrary bytes to an IPv4 endpoint, accept TCP clients or exchange UDP datagrams. Choose a raw stream, length prefix or delimiter for each TCP connection. The game receives callbacks on the game thread.
+
+[Run Relay experiments 17 and 18](Demo/README.md#experiments) to compare the same four bytes over TCP and UDP. The [C++ guide](docs/dev/sockets.md) covers queue limits, multicast and shutdown. Filter Inspector by **TCP** or **UDP** to see message sizes, attempts and drops. Payloads and addresses stay private. This transport is plaintext and unavailable in browsers.
 
 ## PsData models
 

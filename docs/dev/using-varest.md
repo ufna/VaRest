@@ -196,6 +196,10 @@ With `VaRestSocketIO`, use `FVaRestSio::Make` on that Hub. Socket-level `WithSes
 
 In the editor, search retained messages before exporting. Use **Selected connection / shown messages only** to omit other message payloads. The file still includes connection metadata and events. Inspect it before sharing.
 
+## Native byte streams and datagrams
+
+For a custom IPv4 protocol add `VaRestSockets` and include `VaRestSockets.h`. Start `VaRest::Sockets::Connect`, `Listen` or `BindUdp` with a weak owner and a callback. Check the returned handle, wait for `Ready` and check each send result. Use `Close()` for cancellation. See the [TCP and UDP examples](https://github.com/ufna/VaRest/blob/develop/docs/dev/sockets.md). This module is native only and provides plaintext sockets.
+
 ## Optional peer and browser modules
 
 For named WebSocket connections, `Close()` keeps the registry entry. Remove subscriptions and call `Release(Name)` on the socket Hub when retiring a name or changing its destination.

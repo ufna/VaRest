@@ -31,7 +31,7 @@ def prepare(output, psdata=None):
     for module in ("server.py", "ws.py"):
         shutil.copy2(TOOLS / "testserver" / module, output / "fixture")
     subprocess.run([sys.executable, str(TOOLS / "package_source.py"), str(output / "Plugins"),
-                    "--graphql", "--socketio", "--inspector", "--webrtc", "--netdriver", "--browser",
+                    "--graphql", "--socketio", "--inspector", "--webrtc", "--sockets", "--netdriver", "--browser",
                     *(["--psdata"] if psdata else [])], check=True)
     if psdata:
         plugins = output / "Plugins"
@@ -220,8 +220,8 @@ def run(args):
                                             stderr=subprocess.STDOUT)
                     log = log_file.read_bytes() if log_file.exists() else b""
                 sys.stdout.buffer.write(log)
-                if result.returncode == 0 and b"RELAY COMPLETE 16/16" not in log:
-                    raise SystemExit("Relay stopped before all sixteen checks finished.")
+                if result.returncode == 0 and b"RELAY COMPLETE 18/18" not in log:
+                    raise SystemExit("Relay stopped before all eighteen checks finished.")
                 return result.returncode
             return subprocess.run(cmd).returncode
         finally:
@@ -240,7 +240,7 @@ if __name__ == "__main__":
     else:
         play = commands.add_parser("play", help="launch an already built project with its local service")
         play.add_argument("editor", type=Path, help="UE installation, UnrealEditor.app or editor executable")
-        play.add_argument("--smoke", action="store_true", help="automatically run all sixteen actions headlessly")
+        play.add_argument("--smoke", action="store_true", help="automatically run all eighteen actions headlessly")
     args = cli.parse_args()
     if args.command == "prepare":
         prepare(args.output, args.psdata)

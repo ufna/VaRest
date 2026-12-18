@@ -9,6 +9,9 @@
 #include "VaRestConnectivity.h"
 #include "VaRestSioSocket.h"
 #include "VaRestPeer.h"
+#if RELAY_NATIVE_SOCKETS
+#include "VaRestSockets.h"
+#endif
 #include "RelayGameMode.generated.h"
 
 USTRUCT()
@@ -51,6 +54,13 @@ private:
 	void SmokeStep();
 	void TickWatchdog();
 	void PumpPeers();
+#if RELAY_NATIVE_SOCKETS
+	void RunSocketEcho(bool bUdp);
+	VaRest::Sockets::FHandle EchoServer, EchoClient;
+	void CloseEcho() { EchoClient.Close(); EchoServer.Close(); }
+#else
+	void CloseEcho() {}
+#endif
 
 	TUniquePtr<IVaRestPeer> Peers[2];
 	FTimerHandle PeerTimer;

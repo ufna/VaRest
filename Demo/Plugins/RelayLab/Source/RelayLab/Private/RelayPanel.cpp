@@ -40,7 +40,11 @@ constexpr FLesson Lessons[] = {
 	{TEXT("Partial profile"), TEXT("GraphQL   /   Query"), TEXT("Load a pilot and inventory together. The inventory field fails, but the pilot is usable. Look for its error path in the GraphQL tab."), TEXT("Fetch pilot"), TEXT("QUERY   Pilot")},
 	{TEXT("One reward"), TEXT("GraphQL   /   Mutation"), TEXT("The server awards ten points but loses its first confirmation. Retry with the same key. Verify two attempts earned just one reward."), TEXT("Claim points"), TEXT("MUTATION   Award")},
 	{TEXT("Live score SSE"), TEXT("GraphQL   /   SSE"), TEXT("Receive three score updates on one HTTP request. The server completes the subscription after the third score."), TEXT("Follow score"), TEXT("SUBSCRIBE   Score   /   SSE")},
-	{TEXT("Live score WS"), TEXT("GraphQL   /   WebSocket"), TEXT("Follow the same score over a two-way socket. Compare the handshake and event history with the previous SSE experiment in the Inspector."), TEXT("Follow score"), TEXT("SUBSCRIBE   Score   /   WS")}
+	{TEXT("Live score WS"), TEXT("GraphQL   /   WebSocket"), TEXT("Follow the same score over a two-way socket. Compare the handshake and event history with the previous SSE experiment in the Inspector."), TEXT("Follow score"), TEXT("SUBSCRIBE   Score   /   WS")},
+#if RELAY_NATIVE_SOCKETS
+	{TEXT("Binary stream"), TEXT("TCP   /   Length32"), TEXT("Open a local listener. Send four bytes including a zero. The server reads a length prefix, echoes one complete message and closes with the client."), TEXT("Send TCP message"), TEXT("TCP   /   length + 56 41 00 FF")},
+	{TEXT("Datagram"), TEXT("UDP   /   Unicast"), TEXT("Send the same bytes to a temporary port. The receiver replies to the source of the datagram. Check the sender and payload before accepting the echo."), TEXT("Send datagram"), TEXT("UDP   /   56 41 00 FF")},
+#endif
 };
 constexpr int32 Count = UE_ARRAY_COUNT(Lessons);
 const FLinearColor Mint = FLinearColor::FromSRGBColor(FColor(104,242,207));
@@ -135,7 +139,8 @@ void ARelayGameMode::Select(int32 Index)
 {
 	if (bBusy) return;
 	Current = Index;
-	Status = Index == 10 ? TEXT("Ready   /   two peers in this process") : TEXT("Ready   /   local server on port 18772");
+	Status = Index >= 16 ? TEXT("Ready   /   IPv4 loopback on a temporary port") :
+		Index == 10 ? TEXT("Ready   /   two peers in this process") : TEXT("Ready   /   local server on port 18772");
 	StartedAt = FinishedAt = 0;
 }
 
@@ -145,6 +150,7 @@ void ARelayGameMode::Finish(bool bPassed, const FString& Message)
 	FinishedAt = FPlatformTime::Seconds();
 	bLastOk = bPassed;
 	bPrompt = bBusy = false;
+	CloseEcho();
 	Operation.Cancel();
 	GetWorldTimerManager().ClearTimer(PeerTimer);
 	for (auto& Peer : Peers) Peer.Reset();
@@ -214,7 +220,7 @@ void ARelayGameMode::MountPanel()
 	auto List = SNew(SVerticalBox);
 	for (int32 I = 0; I < Count; ++I)
 	{
-		List->AddSlot().FillHeight(1).Padding(0, 2)
+		List->AddSlot().FillHeight(1).Padding(0, 1)
 		[
 			SNew(SButton).ButtonStyle(&Button).VAlign(VAlign_Center).IsEnabled_Lambda([this] { return !bBusy; })
 			.ButtonColorAndOpacity_Lambda([this, I] { return Current == I ? FLinearColor(0.037f,0.157f,0.19f) : FLinearColor(0.008f,0.014f,0.035f); })
@@ -272,7 +278,7 @@ void ARelayGameMode::MountPanel()
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(47,176,0,0)
 		[Text([this] { return Current == 10 ? TEXT("GAME   /   A") : TEXT("GAME   /   UE"); },14,Mint)]
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(649,176,0,0)
-		[Text([this] { return Current == 10 ? TEXT("GAME   /   B") : TEXT("LOCAL API"); },14,Orange)]
+		[Text([this] { return Current == 10 ? TEXT("GAME   /   B") : Current == 16 ? TEXT("TCP ECHO") : Current == 17 ? TEXT("UDP ECHO") : TEXT("LOCAL API"); },14,Orange)]
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0,148,0,0)
 		[Text([this]
 		{

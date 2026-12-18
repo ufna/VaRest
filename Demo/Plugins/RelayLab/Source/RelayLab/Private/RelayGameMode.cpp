@@ -7,6 +7,7 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Misc/FileHelper.h"
+#include "Modules/ModuleManager.h"
 #include "TimerManager.h"
 #include "VaRestAuth.h"
 #include "VaRestJsonConvert.h"
@@ -73,6 +74,7 @@ void ARelayGameMode::BeginPlay()
 void ARelayGameMode::EndPlay(const EEndPlayReason::Type Reason)
 {
 	bStopped = true;
+	CloseEcho();
 	GetWorldTimerManager().ClearAllTimersForObject(this);
 	if (Panel && GetWorld()->GetGameViewport()) GetWorld()->GetGameViewport()->RemoveViewportWidgetContent(Panel.ToSharedRef());
 	Panel.Reset();
@@ -99,6 +101,7 @@ void ARelayGameMode::Failure(const FVaRestError& Error)
 
 void ARelayGameMode::TickWatchdog()
 {
+	if (Current >= 16) { Finish(false, TEXT("Loopback echo timed out. Check the socket in Inspector.")); return; }
 	Finish(false, Current == 10 ? TEXT("Peer handshake or exchange timed out.") : TEXT("No reply. Check the service on port 18772."));
 }
 
@@ -347,6 +350,12 @@ void ARelayGameMode::Act()
 					TEXT("503  >  200   /   two attempts   /   one reward"));
 			}).Send();
 		break;
+#if RELAY_NATIVE_SOCKETS
+	case 16:
+	case 17:
+		RunSocketEcho(Current == 17);
+		break;
+#endif
 	case 14:
 	case 15:
 	{

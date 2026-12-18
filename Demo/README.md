@@ -1,6 +1,8 @@
 # Relay / VaRest 2 playable sample
 
-Trace a request from your game to a local service. Pick any of sixteen experiments, run the action and watch the result. The graph shows the active route, connection state and total operation time, including manual pauses. The moving pulses illustrate traffic at a readable speed. Actual checks come from VaRest callbacks or peer events.
+Trace a request from your game to a local service. Pick any of eighteen experiments, run the action and watch the result. The graph shows the active route, connection state and total operation time, including manual pauses. The moving pulses illustrate traffic at a readable speed. Actual checks come from VaRest callbacks or peer events.
+
+**On develop for VaRest 2.2**, [experiments 17 and 18](#experiments) send the same binary payload over TCP and UDP. Prepare the sample from this checkout for all 18 experiments. The 2.1 archive contains 16.
 
 New in VaRest 2.1, [experiments 13–16](#experiments) cover GraphQL. Load a partial profile, retry a reward without granting it twice and follow a score over SSE or WebSocket. The [desktop source download](https://github.com/ufna/VaRest/releases/tag/v2.1.0) includes the plugin and local service.
 
@@ -54,18 +56,24 @@ python3 relay.py play /path/to/UE_5.9
 | 14 One reward | Lose a confirmation and repeat the same keyed mutation. | Check that two attempts award ten points once. |
 | 15 Live score SSE | Subscribe to scores over HTTP. | Receive three events followed by a terminal event with no data line. |
 | 16 Live score WS | Use the same subscription over a socket. | Compare the GraphQL handshake and ordered messages with SSE. |
+| 17 Binary stream | Connect to a temporary TCP listener and echo `56 41 00 FF`. | A length prefix preserves one binary message across stream reads. |
+| 18 Datagram | Echo the same bytes from a UDP socket and check the source. | One datagram preserves its boundary and carries the sender address. |
 
-Open **Tools → VaRest Network Inspector → GraphQL** before starting a lesson. Select a row to see the operation, variable and data shapes, field errors and recent events. The local service recognizes only these demo operations. The separate GraphQL.js reference tests exercise a real schema.
+Experiments 17 and 18 are in the native 2.2 development sample. Both run entirely on loopback. Compare the **TCP** and **UDP** filters in Inspector. Open `Plugins/RelayLab/Source/RelayLab/Private/RelaySockets.cpp` to follow the client and server callbacks.
+
+For experiments 13–16, open **Tools → VaRest Network Inspector → GraphQL** before starting. Select a row to see the operation, variable and data shapes, field errors and recent events. The local service recognizes only these demo operations. The separate GraphQL.js reference tests exercise a real schema.
 
 Click **Network Inspector** in a desktop development session. Select **Retry policy** traffic and open **Timing** to compare attempts. Try the **Errors** filter, then **WebSocket → Frames**. Use **All** to return. Clear between experiments or pause capture before comparing two calls. Review any exported HAR before sharing. In experiment 11, select **WebRTC** and open either peer. **Connection** shows the peer role, ICE path and timing when available. **Messages** shows four bytes in each direction. The two local peers pass descriptions in memory, then use an actual WebRTC channel. A remote game would exchange descriptions using its own authenticated service.
 
 ## Reproduce the checks
 
-After building, run an unattended pass through the same actions. The final game log line should include `RELAY COMPLETE 16/16`. A failure requests a nonzero exit. The headless pass skips the visual review.
+After building, run an unattended pass through the same actions. The final game log line should include `RELAY COMPLETE 18/18`. A failure requests a nonzero exit. The headless pass skips the visual review.
 
 ```sh
 python3 relay.py play /path/to/UE_5.9 --smoke
 ```
+
+In an isolated test network, give WebRTC an active non-loopback interface for ICE. The TCP and UDP lessons use only loopback.
 
 The service binds only to 127.0.0.1 on port 18772. Run one copy at a time. If the port is in use, close your existing Relay service before starting another. Use only the bundled fictional account. The Socket.IO endpoint implements just the handshake and event needed here. Full reference-peer checks run separately.
 

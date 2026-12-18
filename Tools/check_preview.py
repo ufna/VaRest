@@ -37,14 +37,15 @@ def check(name, base, web=True):
             present = {m for m, info in modules.items() if os in info.get('PlatformAllowList', [os])
                        and os not in info.get('PlatformDenyList', [])}
             expected = required if os in ('Win64', 'Mac', 'Linux', 'Wasm') else {'VaRestHttp', 'VaRestJson', 'VaRestGraphQL', 'VaRestNetDriver', 'VaRestWebRTC', 'VaRestWebSocket'}
+            require(('VaRestSockets' in present) == (os != 'Wasm'), os + ' native sockets')
             require(expected <= present, os + ' ' + str(expected - present))
-        for f in ['Resources/Icon128.png', 'Content/Python/varest_mcp.py', 'LICENSE', 'AI-Inspector.md', 'GraphQL.md', 'Replication.md']:
+        for f in ['Resources/Icon128.png', 'Content/Python/varest_mcp.py', 'LICENSE', 'AI-Inspector.md', 'GraphQL.md', 'Replication.md', 'Sockets.md', 'Source/VaRestSockets/Public/VaRestSockets.h']:
             require(f in plugin, f)
         bridge = archive.read(base + 'Content/Python/varest_mcp.py').decode()
         require(f"'version': '{VERSION}'" in bridge, 'MCP version')
         if web:
             require('Web.md' in plugin, 'Browser guide')
-        for doc in ['README.md', 'Replication.md', 'GraphQL.md'] + (['Web.md'] if web else []):
+        for doc in ['README.md', 'Replication.md', 'GraphQL.md', 'Sockets.md'] + (['Web.md'] if web else []):
             text = archive.read(base + doc).decode()
             require('../../Tools/' not in text, doc)
             if not VERSION.endswith('-dev'):

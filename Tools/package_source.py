@@ -42,6 +42,7 @@ def main():
     parser.add_argument("--socketio", action="store_true", help="includes WebSocket")
     parser.add_argument("--inspector", action="store_true", help="includes the developer UI")
     parser.add_argument("--graphql", action="store_true", help="GraphQL over HTTP, SSE and WebSocket")
+    parser.add_argument("--sockets", action="store_true", help="native IPv4 TCP and UDP via Unreal Sockets")
     parser.add_argument("--webrtc", action="store_true", help="native peer data channels")
     parser.add_argument("--netdriver", action="store_true", help="Unreal replication over WebSocket and WebRTC")
     parser.add_argument("--browser", action="store_true", help="Wasm page adapter and browser networking script")
@@ -63,6 +64,8 @@ def main():
         modules.update(("VaRestWebSocket", "VaRestNativeOwner"))
     if args.socketio:
         modules.add("VaRestSocketIO")
+    if args.sockets:
+        modules.add("VaRestSockets")
     if args.webrtc:
         modules.add("VaRestWebRTC")
     if args.netdriver:
@@ -108,6 +111,8 @@ def main():
         (output / "Web.md").write_text("# Wasm in UE 5.9" + web, encoding="utf-8")
     if args.graphql:
         (output / "GraphQL.md").write_text(guide("graphql.md"), encoding="utf-8")
+    if args.sockets:
+        (output / "Sockets.md").write_text(guide("sockets.md"), encoding="utf-8")
     if args.netdriver:
         (output / "Replication.md").write_text(guide("replication.md"), encoding="utf-8")
     if args.inspector:
