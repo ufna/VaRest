@@ -18,6 +18,8 @@ Brand and platform glyphs for Unreal Engine, GitHub, Windows, Apple, Linux and A
 
 To refresh both covers after updating the plugin and homepage versions, install the pinned browser tooling with `npm ci --prefix Tools/testserver/graphql --ignore-scripts`. Run `CHROME="$(command -v google-chrome)" node Tools/browser/capture-cover.cjs` from the repository root. Check the image at 1280 × 640 before packaging.
 
+The [PsData preview](https://varest.ufna.dev/#psdata) simulates an accepted and a rejected player update locally. Its links point to the optional [adapter](../Integrations/VaRestPsData/) and [Relay model lab](../Tools/psdata/) on develop for VaRest 2.2. The 2.1 release links stay pinned until the adapter ships. The [PsData wordmark](https://github.com/PushkinStudio/PsData/blob/develop/docs/assets/psdata-wordmark-dark.svg) includes the Pushkin Studio MIT notice in psdata.svg.
+
 The GraphQL section replays the outcomes of desktop Relay experiments 13–16 in the page. It makes no requests to a GraphQL service. The guide and desktop project links refer to the release tag.
 
 ## Production

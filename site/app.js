@@ -55,6 +55,36 @@ reduced.addEventListener('change', syncMotion);
 document.addEventListener('visibilitychange', syncMotion);
 syncMotion();
 
+// Local illustration of a PsData patch. The linked Relay lab runs the adapter in Unreal.
+const hudLevel = document.getElementById('hud-level');
+const modelState = document.getElementById('model-state');
+const modelDiff = document.getElementById('model-diff');
+const modelEvent = document.getElementById('model-event');
+const applyLevel = document.getElementById('model-apply');
+const levelEvent = modelEvent.textContent;
+let level = Number(hudLevel.textContent);
+function sendLevel(value) {
+  const valid = Number.isInteger(value);
+  modelState.classList.toggle('rejected', !valid);
+  modelState.textContent = valid ? 'Applied' : 'Rejected';
+  if (!valid) {
+    modelDiff.textContent = '“' + value + '”';
+    modelEvent.textContent = 'Use a whole number. Still level ' + level + '.';
+    return;
+  }
+  modelDiff.textContent = level + ' → ' + value;
+  modelEvent.textContent = levelEvent;
+  level = value;
+  hudLevel.textContent = level;
+  applyLevel.textContent = 'Send level ' + (level + 1);
+  if (!reduced.matches) {
+    hudLevel.animate?.([{transform:'scale(1.25)', color:'#fff'}, {transform:'scale(1)'}], {duration:320, easing:'ease-out'});
+  }
+}
+applyLevel.onclick = () => sendLevel(level + 1);
+document.getElementById('model-reject').onclick = () => sendLevel('high');
+document.querySelector('.model-controls').hidden = false;
+
 const promptText = document.getElementById('prompt');
 const copy = document.getElementById('copy');
 const copyText = copy.querySelector('span');
