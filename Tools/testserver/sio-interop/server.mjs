@@ -69,6 +69,11 @@ function installNamespace(io, name, profile) {
     record('namespace.connected', { profile, namespace: name, connection: engine.ordinal, recovered: socket.recovered === true });
     socket.on('disconnect', reason => record('namespace.disconnected', { profile, namespace: name, connection: engine.ordinal, reason: safeReason(reason) }));
     socket.on('error', () => { ++errors; record('error', { category: 'namespace_error', profile, namespace: name }); });
+    socket.on('relayProfile', value => {
+      if (!check(value?.level === 7 && Object.keys(value).length === 1, 'unexpected_model_command')) return;
+      record('model.received', { profile, namespace: name, connection: engine.ordinal });
+      socket.emit('relayUpdate', {level: value.level + 1});
+    });
     socket.on('echo', (value, ack) => {
       if (!check(value === 'varest-public-sio', 'unexpected_echo_value')) return;
       record('echo.received', { profile, namespace: name, connection: engine.ordinal });

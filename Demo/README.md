@@ -4,6 +4,8 @@ Trace a request from your game to a local service. Pick any of sixteen experimen
 
 New in VaRest 2.1, [experiments 13–16](#experiments) cover GraphQL. Load a partial profile, retry a reward without granting it twice and follow a score over SSE or WebSocket. The [desktop source download](https://github.com/ufna/VaRest/releases/tag/v2.1.0) includes the plugin and local service.
 
+**Optional PsData lab on develop.** [Prepare Relay with PsData 2.1](https://github.com/ufna/VaRest/tree/develop/Tools/psdata) to run experiment 01 with a reactive model. See its level event in the game and compare the old and new values in **Inspector → Models**.
+
 ## First launch
 
 Relay is a source project for UE 5.9 desktop. Have a C++ toolchain and Python 3.9+ available. Choose the instructions that match your copy.

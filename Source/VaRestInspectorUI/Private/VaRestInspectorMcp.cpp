@@ -1,6 +1,7 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
 #include "VaRestInspectorMcp.h"
 #include "VaRestInspectorGraphQL.h"
+#include "VaRestInspectorModels.h"
 #if WITH_EDITOR
 #include "VaRestInspector.h"
 #include "VaRestInspectorBrief.h"
@@ -23,6 +24,8 @@ namespace VaRestMcp
 		auto Result = FVaRestJson::Object();
 		auto* Inspector = IVaRestInspector::TryGet();
 		if (!Inspector || !Inspector->IsCapturing()) return Result.Set(TEXT("error"), TEXT("Enable Inspector capture."));
+		const FString Tool = Request[TEXT("modelTool")].AsString();
+		if (!Tool.IsEmpty()) return FVaRestInspectorModels::Get().Query(Tool, Request[TEXT("binding")].AsString());
 		const FString Wanted = Request[TEXT("id")].AsString();
 		const FString Filter = Request[TEXT("protocol")].AsString();
 		const bool Replay = Request[TEXT("replay")].AsBool();

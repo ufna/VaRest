@@ -11,6 +11,7 @@
   <a href="https://varest.ufna.dev/play/duo/"><strong>Play multiplayer</strong></a> &nbsp;|&nbsp;
   <a href="#enable-varest-in-unreal-editor">Get started</a> &nbsp;|&nbsp;
   <a href="#graphql-in-unreal">GraphQL</a> &nbsp;|&nbsp;
+  <a href="#psdata-models">PsData</a> &nbsp;|&nbsp;
   <a href="docs/dev/using-varest.md">Agent guide</a> &nbsp;|&nbsp;
   <a href="#debug-traffic-in-unreal">Inspector</a> &nbsp;|&nbsp;
   <a href="#unreal-engine-6-and-verse">UE6 &amp; Verse</a> &nbsp;|&nbsp;
@@ -60,6 +61,19 @@ VaRest has connected Unreal games to the web [since June 2014](https://github.co
 | 15–16 / Subscription | Watch the same three scores arrive over SSE and WebSocket. Share one socket across subscriptions and cancel each independently. |
 
 Give your agent the [GraphQL guide](docs/dev/graphql.md) and a sample response. The `VaRestGraphQL` module uses your existing HTTP client. Your game owns the documents and result types. No schema generator or additional GraphQL SDK is required.
+
+## PsData models
+
+**Available on develop for VaRest 2.2.** The optional [VaRestPsData adapter](Integrations/VaRestPsData/) connects HTTP, GraphQL and realtime messages to [PsData](https://github.com/PushkinStudio/PsData) models. Your HUD keeps its existing field listeners. Open **Network Inspector → Models** to see how a delivery changed the fields you chose to share.
+
+```cpp
+using namespace VaRest::PsData;
+Api.Get(TEXT("/me")).Owner(this)
+    .OnComplete(PatchInto(Profile).Field(TEXT("player"))
+        .Only({TEXT("level")}).Inspect(TEXT("LocalPlayer"), {TEXT("level")})).Send();
+```
+
+[Run the Relay model lab](Tools/psdata/) or [test a replicated subtree](Tools/psdata/#replication) over the WebSocket and WebRTC NetDrivers. The 2.1 download remains independent of PsData.
 
 ## First request
 

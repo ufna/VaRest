@@ -1,5 +1,9 @@
 # VaRest 2 in a game project
 
+## PsData integration
+
+For projects using PsData 2.1, the [optional adapter](https://github.com/ufna/VaRest/tree/develop/Integrations/VaRestPsData) installs alongside VaRest and PsData. Give your agent the model declaration, a sample message, the fields the server owns and your ordering rules. Prefer `PatchInto` with an explicit allowlist for partial responses. Use `Into` for full snapshots. Select outgoing command fields explicitly. Keep local-only state outside a replaceable snapshot. [Relay examples](https://github.com/ufna/VaRest/tree/develop/Tools/psdata) include a replicated model and live service tests.
+
 ## Enable the plugin
 
 Place the extracted VaRest folder under the project’s Plugins folder. In **Edit → Plugins** enable **VaRest**. Accept the build and restart when prompted. This source release requires the UE 5.9 C++ toolchain. A prepared plugin package needs no setup script.

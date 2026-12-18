@@ -84,11 +84,20 @@ def check_site():
 
 def main():
     check_site()
+    with zipfile.ZipFile(OUT / 'VaRest2-PsData-source.zip') as archive:
+        files = set(archive.namelist())
+        require(archive.testzip() is None, 'PsData ZIP integrity')
+        require(all(name.startswith('VaRestPsData/') and '..' not in PurePosixPath(name).parts for name in files),
+                'PsData adapter must remain separate')
+        desc = json.loads(archive.read('VaRestPsData/VaRestPsData.uplugin'))
+        require({item['Name'] for item in desc['Plugins']} == {'VaRest', 'PsData'}, 'Adapter dependencies')
+        require('VaRestPsData/Source/VaRestPsData/Public/VaRestPsData.h' in files, 'Adapter header')
+        require(desc['VersionName'] == VERSION, 'Adapter version')
     plugin = check('plugin-source', 'VaRest/')
     relay = check('Relay-source', 'Relay/Plugins/VaRest/')
     require(plugin == relay, 'Relay must embed the exact same plugin')
     check('Fab-native', 'VaRest/', web=False)
-    files = [OUT / ('VaRest2-' + slug + '.zip') for slug in ['plugin-source', 'Relay-source', 'brand']]
+    files = [OUT / ('VaRest2-' + slug + '.zip') for slug in ['plugin-source', 'Relay-source', 'PsData-source', 'brand']]
     (OUT / 'SHA256SUMS').write_text(''.join(f'{sha256(f.read_bytes()).hexdigest()}  {f.name}\n' for f in files))
     print(VERSION, 'PASS')
 

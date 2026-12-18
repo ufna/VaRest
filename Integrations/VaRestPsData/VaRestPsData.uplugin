@@ -1,0 +1,23 @@
+{
+    "FileVersion": 3,
+    "Version": 1,
+    "VersionName": "2.2.0-dev",
+    "FriendlyName": "VaRest for PsData",
+    "Description": "Bind HTTP, GraphQL and realtime messages to PsData models.",
+    "Category": "Network",
+    "CreatedBy": "Vladimir Alyamkin",
+    "DocsURL": "https://github.com/ufna/VaRest/tree/develop/Integrations/VaRestPsData",
+    "EnabledByDefault": false,
+    "Modules": [
+        {
+            "Name": "VaRestPsData",
+            "Type": "Runtime",
+            "LoadingPhase": "Default",
+            "PlatformAllowList": ["Win64", "Mac", "Linux", "Android", "IOS", "Wasm"]
+        }
+    ],
+    "Plugins": [
+        {"Name": "VaRest", "Enabled": true},
+        {"Name": "PsData", "Enabled": true}
+    ]
+}

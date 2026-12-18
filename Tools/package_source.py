@@ -45,7 +45,13 @@ def main():
     parser.add_argument("--webrtc", action="store_true", help="native peer data channels")
     parser.add_argument("--netdriver", action="store_true", help="Unreal replication over WebSocket and WebRTC")
     parser.add_argument("--browser", action="store_true", help="Wasm page adapter and browser networking script")
+    parser.add_argument("--psdata", action="store_true", help="stage the optional adapter next to VaRest, requires external PsData 2.1")
     args = parser.parse_args()
+    adapter = args.plugins.resolve() / "VaRestPsData"
+    if args.psdata:
+        if adapter.exists() or adapter.is_symlink() or adapter.is_relative_to(ROOT / "Integrations/VaRestPsData"):
+            parser.error(f"refusing unsafe adapter destination {adapter}")
+        args.graphql = args.inspector = True
     output = args.plugins.resolve() / "VaRest"
     if output.exists() or output.is_symlink() or output.is_relative_to(ROOT / "Source"):
         parser.error(f"choose a new destination outside Source, refusing {output}")
@@ -87,13 +93,15 @@ def main():
         copy_websocket_sdk(output)
     shutil.copytree(ROOT / "Resources", output / "Resources")
     # Packaged guides live outside the repository. Keep examples on the matching tag.
-    def guide(name):
-        text = (ROOT / "docs/dev" / name).read_text(encoding="utf-8")
+    def versioned(text):
         version = descriptor["VersionName"]
         tag = "develop" if version.endswith("-dev") else "v" + version
         return (text.replace("../../Tools/", "https://github.com/ufna/VaRest/blob/develop/Tools/")
                     .replace("https://github.com/ufna/VaRest/tree/develop/", f"https://github.com/ufna/VaRest/tree/{tag}/")
                     .replace("https://github.com/ufna/VaRest/blob/develop/", f"https://github.com/ufna/VaRest/blob/{tag}/"))
+
+    def guide(name):
+        return versioned((ROOT / "docs/dev" / name).read_text(encoding="utf-8"))
 
     if args.browser:
         web = guide("realtime.md").split("## Wasm in UE 5.9", 1)[1]
@@ -106,10 +114,21 @@ def main():
         scripts = output / "Content/Python"
         scripts.mkdir(parents=True)
         shutil.copy2(ROOT / "Content/Python/varest_mcp.py", scripts)
-        shutil.copy2(ROOT / "docs/dev/ai-inspector.md", output / "AI-Inspector.md")
+        (output / "AI-Inspector.md").write_text(guide("ai-inspector.md"), encoding="utf-8")
     shutil.copy2(ROOT / "LICENSE", output)
     (output / "README.md").write_text(guide("using-varest.md"), encoding="utf-8")
     (output / "VaRest.uplugin").write_text(json.dumps(descriptor, indent="\t") + "\n", encoding="utf-8")
+    if args.psdata:
+        source = ROOT / "Integrations/VaRestPsData"
+        shutil.copytree(source / "Source", adapter / "Source")
+        spec = json.loads((source / "VaRestPsData.uplugin").read_text(encoding="utf-8"))
+        if not args.browser:
+            spec["Modules"][0]["PlatformAllowList"].remove("Wasm")
+        spec["DocsURL"] = versioned(spec["DocsURL"])
+        (adapter / "VaRestPsData.uplugin").write_text(json.dumps(spec, indent=4) + "\n", encoding="utf-8")
+        readme = (source / "README.md").read_text(encoding="utf-8")
+        (adapter / "README.md").write_text(versioned(readme), encoding="utf-8")
+        shutil.copy2(ROOT / "LICENSE", adapter)
     print(output, *sorted(modules))
 
 

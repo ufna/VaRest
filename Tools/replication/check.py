@@ -74,14 +74,16 @@ def run(args, kind, port):
     override = '-NetDriverOverrides=/Script/VaRestNetDriver.' + driver
     target = f'127.0.0.1:{port}'
     simulation = ['-PktLoss=10', '-PktLag=35'] if args.emulate else []
-    with unreal(args, kind + '-server', '/Engine/Maps/Entry?game=/Script/NetProbe.NetProbeMode',
+    mode = "VaRestPsDataLab.RelayModelMode" if args.psdata else "NetProbe.NetProbeMode"
+    marker = "VAREST_MODEL" if args.psdata else "VAREST_NET"
+    with unreal(args, kind + '-server', '/Engine/Maps/Entry?game=/Script/' + mode,
                 '-server', f'-port={port}', override, *simulation) as server:
         wait_for(server, rf'Listening on 127\.0\.0\.1:{port}/varest/')
         if args.emulate:
             wait_for(server, 'PktLoss set to 10')
             wait_for(server, 'PktLag set to 35')
         check_admission(port, '/varest/rtc' if kind == 'WebRTC' else '/varest/ws')
-        pattern = rf'VAREST_NET_CLIENT {driver} ([1-9][0-9]*)'
+        pattern = rf'{marker}_CLIENT {driver} ([1-9][0-9]*)'
         if args.stage:
             folder = args.out / (kind + '-web')
             runner = args.editor.parents[2] / 'Platforms/Wasm/Build/Tools/web/webrun.py'
@@ -97,9 +99,10 @@ def run(args, kind, port):
             for attempt in range(2):
                 with unreal(args, f'{kind}-client-{attempt}', target, '-game', override, *simulation) as client:
                     code = wait_for(client, pattern)[1]
-                    wait_for(server, rf'VAREST_NET_SERVER {driver} {code}\b')
-        wait_for(server, rf'VAREST_NET_SERVER {driver} {code}\b')
-        print(f'{driver} replicated challenge {code}, server and client RPCs passed', flush=True)
+                    wait_for(server, rf'{marker}_SERVER {driver} {code}\b')
+        wait_for(server, rf'{marker}_SERVER {driver} {code}\b')
+        payload = 'PsData snapshot and delta' if args.psdata else 'challenge'
+        print(f'{driver} replicated {payload} {code}, server and client RPCs passed', flush=True)
 
 
 if __name__ == '__main__':
@@ -110,7 +113,10 @@ if __name__ == '__main__':
     parser.add_argument('--emulate', action='store_true', help='Simulate 10%% loss and 35 ms packet lag on native processes')
     parser.add_argument('--port', type=int, default=18782)
     parser.add_argument('--only', choices=('WebSocket', 'WebRTC'))
+    parser.add_argument('--psdata', action='store_true', help='verify a UPsNetworkData snapshot and a model delta in the Relay lab')
     options = parser.parse_args()
+    if options.psdata and options.stage:
+        parser.error('Build the PsData lab for both peers. WebRelay does not include that module.')
     options.editor = options.editor.resolve()
     options.project = options.project.resolve()
     options.out.mkdir(parents=True, exist_ok=True)

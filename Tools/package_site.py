@@ -74,11 +74,12 @@ def main():
     with tempfile.TemporaryDirectory() as temp:
         stage = Path(temp)
         subprocess.run([sys.executable, "-I", ROOT / "Tools/package_source.py", stage,
-                        "--graphql", "--socketio", "--webrtc", "--netdriver", "--inspector", "--browser"], check=True)
+                        "--graphql", "--socketio", "--webrtc", "--netdriver", "--inspector", "--browser", "--psdata"], check=True)
         subprocess.run([sys.executable, "-I", ROOT / "Demo/relay.py", "prepare", stage / "Relay"], check=True)
         check_desktop_modules(stage / "VaRest")
         check_desktop_modules(stage / "Relay/Plugins/VaRest")
-        for folder, slug in (("VaRest", "plugin-source"), ("Relay", "Relay-source")):
+        for folder, slug in (("VaRest", "plugin-source"), ("Relay", "Relay-source"),
+                            ("VaRestPsData", "PsData-source")):
             archive(slug, stage / folder, folder + "/")
         # Keep Fab's native plugin separate from the complete GitHub Web preview.
         fab = stage / "Fab"

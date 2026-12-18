@@ -40,6 +40,7 @@ public:
 	void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
+	UPROPERTY() TObjectPtr<UObject> ProfileState;
 	FVaRestGraphQLHandle Operation;
 	void MountPanel();
 	void Select(int32 Index);

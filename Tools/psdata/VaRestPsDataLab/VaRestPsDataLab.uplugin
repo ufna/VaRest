@@ -1,0 +1,13 @@
+{
+    "FileVersion": 3,
+    "Version": 1,
+    "FriendlyName": "Relay PsData lab",
+    "EnabledByDefault": false,
+    "Modules": [{"Name": "VaRestPsDataLab", "Type": "Runtime", "LoadingPhase": "Default"}],
+    "Plugins": [
+        {"Name": "VaRest", "Enabled": true},
+        {"Name": "PsData", "Enabled": true},
+        {"Name": "VaRestPsData", "Enabled": true},
+        {"Name": "RelayLab", "Enabled": true}
+    ]
+}

@@ -23,6 +23,7 @@
 #include "UObject/UObjectGlobals.h"
 #include "Features/IModularFeatures.h"
 #include "VaRestInspectorGraphQL.inl"
+#include "VaRestInspectorModels.h"
 
 namespace VaRest::Inspector::Private
 {
@@ -128,7 +129,7 @@ public:
   check(IsInGameThread()); FCoreDelegates::OnPreExit.Remove(ExportPreExit); StopExports(); VaRest::Inspector::Private::BeginShutdown();
 #if VAREST_WITH_INSPECTOR
   IModularFeatures::Get().UnregisterModularFeature(IVaRestOperationObserver::Feature(), &FVaRestInspectorGraphQL::Get());
-  FVaRestInspectorGraphQL::Get().Clear();
+  FVaRestInspectorGraphQL::Get().Clear(); FVaRestInspectorModels::Get().Clear();
   auto Keep=MoveTemp(Service);
   if (Keep) { Keep->DetachFacade(); Keep->Shutdown(); }
   Keep.Reset();
@@ -164,7 +165,7 @@ public:
   check(IsInGameThread());
 #if VAREST_WITH_INSPECTOR
   auto Keep=Service; if (Keep && !VaRest::Inspector::Private::bShuttingDown)
-  { Policy=CurrentPolicy(); Keep->RequestPolicy(Policy); Keep->Clear(); FVaRestInspectorGraphQL::Get().Clear(); }
+  { Policy=CurrentPolicy(); Keep->RequestPolicy(Policy); Keep->Clear(); FVaRestInspectorGraphQL::Get().Clear(); FVaRestInspectorModels::Get().Clear(); }
 #endif
  }
  bool ClearScope(uint64 Id) override
@@ -173,7 +174,7 @@ public:
 #if VAREST_WITH_INSPECTOR
   auto Keep=Service;
   if (VaRest::Inspector::Private::bShuttingDown || (Keep && !Keep->ClearScope(Id))) return false;
-  FVaRestInspectorGraphQL::Get().Clear(Id);
+  FVaRestInspectorGraphQL::Get().Clear(Id); FVaRestInspectorModels::Get().Clear(Id);
   return true;
 #else
   return false;
@@ -184,7 +185,7 @@ public:
   check(IsInGameThread());
 #if VAREST_WITH_INSPECTOR
   auto Keep=Service; if (Keep && !VaRest::Inspector::Private::bShuttingDown) Keep->BeginPIESession(Preserve);
-  if (!Preserve) FVaRestInspectorGraphQL::Get().Clear();
+  if (!Preserve) { FVaRestInspectorGraphQL::Get().Clear(); FVaRestInspectorModels::Get().Clear(); }
 #endif
  }
  uint64 GetRevision() const override

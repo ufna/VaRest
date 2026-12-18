@@ -25,10 +25,20 @@ Raw URLs, query strings, headers, payloads, user labels, arbitrary error text, f
 | `varest_stats` | Last 64 matching operations, status counts, retries, frame pressure and p95 of available durations. |
 | `varest_diagnose` | One record ID, observed attempts and troubleshooting suggestions. |
 | `varest_replay` | Complete HTTP history on the editor's fake transport with an optional replacement final status and latency. It does not execute game code or send traffic. |
+| `varest_bindings` | Captured model bindings, labels, classes, source and outcome, newest first. |
+| `varest_schema` | Public root field names, types, strictness and change event flags. |
+| `varest_model` | Last shared boolean and numeric fields for one binding. |
+| `varest_diff` | Shared values before and after the last delivery. |
 
 Set `protocol` to `GraphQL` on `varest_recent` or `varest_stats` to group by logical operation instead of reading individual transport records. Statistics include outcomes, GraphQL error count, events and reconnects. Pass an operation ID to `varest_diagnose` for field paths and checks about partial results, duplicate writes or missed events. The agent can see operation and field names. Keep player information in variables. The GraphQL report excludes documents, variable values, results and error messages. These IDs cannot be replayed.
 
 The editor handles one local request at a time through the project's Saved/VaRest/MCP directory. Anyone with local write access to that directory can request these reports while enabled. Raw credentials, message contents, URLs and SDP are excluded. Grant access only in a trusted workspace. The agent can forward reports to its own model provider. A stale record ID, disabled capture or closed editor returns an error.
+
+## Inspect PsData updates
+
+The [optional adapter](https://github.com/ufna/VaRest/tree/develop/Integrations/VaRestPsData) exposes a **Models** view. Add `.Inspect(TEXT("Pilot"), {TEXT("level")}, ScopeId)` to the binding, enable capture and run the operation. Only use constant non-sensitive labels. The adapter excludes hidden fields and sensitive names, including project redaction keys. A schema may disclose the structure of your model. Body capture is required for values. Opt in only non-sensitive numbers and flags. No live object access or arbitrary expression evaluation is available through MCP.
+
+Ask your agent to list `varest_bindings` and pass a returned string such as `{"binding":"23"}` to each model tool. Binding IDs and transport record IDs are separate. A model snapshot represents the last observed delivery. A rejected patch has an empty diff. A later delivery replaces the previous snapshot and diff. Scope clearing, target expiry or eviction invalidates the ID.
 
 ## Simulate network faults
 

@@ -12,7 +12,15 @@ VERSIONS = ('2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05')
 ID = {'type': 'string', 'pattern': '^[0-9]+-[0-9]+$'}
 PROTOCOL = {'type': 'string', 'enum': ['HTTP', 'WebSocket', 'Socket.IO', 'WebRTC', 'GraphQL']}
 LIMIT = {'type': 'integer', 'minimum': 1, 'maximum': 64}
+BINDING = {'type': 'string', 'pattern': '^[1-9][0-9]{0,19}$'}
+MODEL_TOOLS = {
+    'varest_bindings': ('List captured opt-in model bindings and their latest delivery states.', {}, []),
+    'varest_schema': ('Read the public wire fields of a captured model.', {'binding': BINDING}, ['binding']),
+    'varest_model': ('Read explicitly shared numbers and flags at the last delivery.', {'binding': BINDING}, ['binding']),
+    'varest_diff': ('Compare shared fields before and after the last delivery.', {'binding': BINDING}, ['binding']),
+}
 SPECS = {
+    **MODEL_TOOLS,
     'varest_recent': ('List recent sanitized operations in arrival order, newest first.',
                       {'protocol': PROTOCOL, 'limit': LIMIT}, []),
     'varest_stats': ('Summarize timings, errors and backpressure over up to 64 recent operations.',
@@ -45,6 +53,8 @@ def validate(name, args):
                 raise ValueError('Integer outside range')
         elif not isinstance(value, str) or len(value) > 42:
             raise ValueError('Invalid text argument')
+        elif key == 'binding' and not (value.isascii() and value.isdigit() and len(value) <= 20 and value[0] != '0'):
+            raise ValueError('Use a binding from varest_bindings')
         elif key == 'id' and not (value.isascii() and len(value.split('-')) == 2 and
                                   all(part.isdigit() for part in value.split('-'))):
             raise ValueError('Use an ID from varest_recent')
@@ -55,6 +65,8 @@ def validate(name, args):
 def exchange(folder, name, args):
     token = secrets.token_hex(16)
     payload = {'token': token, 'replay': name == 'varest_replay', **args}
+    if name in MODEL_TOOLS:
+        payload['modelTool'] = name
     temp = folder / (token + '.tmp')
     request = folder / 'request.json'
     reply = folder / (token + '.json')
@@ -88,7 +100,7 @@ def exchange(folder, name, args):
 def call(folder, name, args):
     validate(name, args)
     data = exchange(folder, name, args)
-    if name == 'varest_replay':
+    if name == 'varest_replay' or name in MODEL_TOOLS:
         return data
     rows = data['records']
     if name == 'varest_recent':
@@ -147,7 +159,7 @@ def dispatch(message, folder, ready):
         ready.add('started')
         return {'result': {'protocolVersion': requested if requested in VERSIONS else VERSIONS[0],
                            'capabilities': {'tools': {}},
-                           'serverInfo': {'name': 'varest-inspector', 'version': '2.1.0'}}}
+                           'serverInfo': {'name': 'varest-inspector', 'version': '2.2.0-dev'}}}
     if method == 'ping':
         return {'result': {}}
     if method == 'notifications/initialized' and 'started' in ready:

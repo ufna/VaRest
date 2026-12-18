@@ -1,5 +1,18 @@
 # VaRest 2 validation
 
+## [VaRest 2.2 development](../../Integrations/VaRestPsData/) / PsData / 18 December 2026
+
+Linux x64, UE 5.9 Development Editor and [PsData 2.1 at 832f25d](https://github.com/PushkinStudio/PsData/commit/832f25d9ad7effad281be7a9440dd3e81e81a1da). An isolated project used the existing engine libraries. The plugin actions were checked against fresh UBT graphs and replayed without generating shared PCHs. This check covers editor modules and headless runtime behavior on Linux.
+
+| Check | Result |
+| --- | --- |
+| Unreal Automation | 941 passed. 916 existing VaRest tests, five adapter tests and 20 upstream PsData tests. |
+| Live reference servers | Three tests passed against GraphQL.js 17.1.0 and Socket.IO 4.8.4. The model tests include SSE, WebSocket, a queued mutation replay and a Socket.IO command and response. |
+| [Relay](../../Tools/psdata/) | All 16 desktop experiments passed with PsData enabled and again with PsData absent. The model variant emitted one level change in experiment 01. |
+| Replication | A dedicated server and two successive client sessions per driver verified a PsData snapshot, a server patch, a client event and matching RPCs on both VaRest NetDrivers. Repeated with simulated 10% loss and 35 ms lag. |
+| Inspector | The stdio test exercised eight tools. A temporary editor fixture verified the four model tools over the real local MCP bridge. The level changed from 2 to 12. The supplied token, string value and hidden field were absent. |
+| Packaging | 256 source option combinations passed descriptor and folder checks. The ZIP audit compared VaRest in the standalone package with the copy in Relay. The adapter ships separately. |
+
 ## [VaRest 2.1.0](2.1.0.md) / [GraphQL](../dev/graphql.md) / 18 December 2026
 
 The release uses the C++ sources from [275c165](https://github.com/ufna/VaRest/commit/275c165012d47e078781531ff4c28934e3bec332). The Linux UE 5.9 run passed 916 of 916 VaRest tests. The isolated editor used plugin and Relay modules compiled and linked from the reviewed build actions against existing engine libraries. The run excluded engine PCH actions. The startup log confirmed `HomeScreen.EnableHomeScreen:0` and included the known LinuxDeviceProfileSelector warning. The Inspector test exercised retention and redaction with 300 operations and 40 updates to one subscription. The MCP stdio contract passed separately.

@@ -14,10 +14,15 @@ HERE = Path(__file__).resolve().parent
 TOOLS = HERE.parent / "Tools"
 
 
-def prepare(output):
+def prepare(output, psdata=None):
     output = output.expanduser().resolve()
     if output.exists() or HERE in output.parents:
         raise SystemExit("Choose a new project directory outside Demo.")
+    if psdata:
+        psdata = psdata.expanduser().resolve()
+        required = ("PsData.uplugin", "Source", "Config", "Resources", "LICENSE")
+        if not all((psdata / part).exists() for part in required) or output.is_relative_to(psdata):
+            raise SystemExit("Pass a PsData 2.1 source checkout and a separate output directory.")
     shutil.copytree(HERE, output, ignore=shutil.ignore_patterns(
         "Intermediate", "Saved", "Binaries", "__pycache__", "DerivedDataCache"))
     (output / "Content").mkdir(exist_ok=True)
@@ -26,7 +31,25 @@ def prepare(output):
     for module in ("server.py", "ws.py"):
         shutil.copy2(TOOLS / "testserver" / module, output / "fixture")
     subprocess.run([sys.executable, str(TOOLS / "package_source.py"), str(output / "Plugins"),
-                    "--graphql", "--socketio", "--inspector", "--webrtc", "--netdriver", "--browser"], check=True)
+                    "--graphql", "--socketio", "--inspector", "--webrtc", "--netdriver", "--browser",
+                    *(["--psdata"] if psdata else [])], check=True)
+    if psdata:
+        plugins = output / "Plugins"
+        dest = plugins / "PsData"
+        dest.mkdir()
+        for part in required:
+            src = psdata / part
+            if src.is_dir():
+                shutil.copytree(src, dest / part)
+            else:
+                shutil.copy2(src, dest)
+        shutil.copytree(TOOLS / "psdata/VaRestPsDataLab", plugins / "VaRestPsDataLab",
+                        ignore=shutil.ignore_patterns("Intermediate", "Saved", "Binaries", "__pycache__"))
+        project = output / "Relay.uproject"
+        data = json.loads(project.read_text())
+        data["Plugins"].extend({"Name": name, "Enabled": True}
+                               for name in ("PsData", "VaRestPsData", "VaRestPsDataLab"))
+        project.write_text(json.dumps(data, indent=4) + "\n")
     print("Start the service with", sys.executable, output / "relay.py", "serve")
     print("Open", output / "Relay.uproject", "and press Play.")
 
@@ -211,13 +234,15 @@ if __name__ == "__main__":
     commands = cli.add_subparsers(dest="command", required=True)
     commands.add_parser("serve")
     if not (HERE / "fixture").exists():
-        commands.add_parser("prepare").add_argument("output", type=Path)
+        stage = commands.add_parser("prepare")
+        stage.add_argument("output", type=Path)
+        stage.add_argument("--psdata", type=Path, help="enable the model lab with a local PsData checkout")
     else:
         play = commands.add_parser("play", help="launch an already built project with its local service")
         play.add_argument("editor", type=Path, help="UE installation, UnrealEditor.app or editor executable")
         play.add_argument("--smoke", action="store_true", help="automatically run all sixteen actions headlessly")
     args = cli.parse_args()
     if args.command == "prepare":
-        prepare(args.output)
+        prepare(args.output, args.psdata)
     else:
         raise SystemExit(run(args))

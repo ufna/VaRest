@@ -1,5 +1,7 @@
 // Copyright 2014-2026 Vladimir Alyamkin. All Rights Reserved.
 #include "RelayGameMode.h"
+#include "IRelayProfileAdapter.h"
+#include "Features/IModularFeatures.h"
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
@@ -146,6 +148,15 @@ void ARelayGameMode::Act()
 					!Json.Get(TEXT("displayName")).IsString() || !Json.Get(TEXT("level")).IsNumber())
 				{
 					Finish(false, TEXT("Profile requires HTTP 200, displayName, level and online."));
+					return;
+				}
+				auto& Features = IModularFeatures::Get();
+				if (Features.IsModularFeatureAvailable(IRelayProfileAdapter::Feature()))
+				{
+					FString ProfileStatus;
+					auto& Adapter = Features.GetModularFeature<IRelayProfileAdapter>(IRelayProfileAdapter::Feature());
+					const bool bApplied = Adapter.Apply(this, Json, ProfileState, ProfileStatus);
+					Finish(bApplied, ProfileStatus);
 					return;
 				}
 				FVaRestJsonConvertOptions Options;

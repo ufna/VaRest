@@ -45,6 +45,7 @@
 #include "Widgets/Views/STreeView.h"
 #include "Widgets/Views/SExpanderArrow.h"
 #include "SVaRestGraphQLView.h"
+#include "SVaRestModelsView.h"
 #if WITH_EDITOR
 #include "Editor.h"
 #include "ISettingsModule.h"
@@ -249,9 +250,26 @@ namespace
 					+ SHorizontalBox::Slot().AutoWidth()[KindButton(TEXT("WebRTC"), EVaRestInspectorKindFilter::WebRTC)]
 					+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Text(FText::FromString(TEXT("GraphQL")))
 						.ForegroundColor_Lambda([this]() -> FSlateColor { return bGraphQL ? FSlateColor(FLinearColor(1.f,.76f,.26f)) : FSlateColor::UseForeground(); })
-						.OnClicked_Lambda([this] { bGraphQL = true; return FReply::Handled(); })]
+						.OnClicked_Lambda([this] { bModels = false; bGraphQL = true; return FReply::Handled(); })]
+					+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Text(FText::FromString(TEXT("Models")))
+						.Visibility(FModuleManager::Get().IsModuleLoaded(TEXT("VaRestPsData")) ? EVisibility::Visible : EVisibility::Collapsed)
+						.ForegroundColor_Lambda([this]() -> FSlateColor { return bModels ? FSlateColor(FLinearColor(1.f,.76f,.26f)) : FSlateColor::UseForeground(); })
+						.OnClicked_Lambda([this] { bGraphQL = false; bModels = true; return FReply::Handled(); })]
 					+ SHorizontalBox::Slot().AutoWidth()[KindButton(TEXT("Errors"), EVaRestInspectorKindFilter::Errors)]
 					+ SHorizontalBox::Slot().AutoWidth()[KindButton(TEXT("Markers"), EVaRestInspectorKindFilter::Markers)]
+				]
+				+ SVerticalBox::Slot().FillHeight(1)
+				[
+					SNew(SVaRestModelsView).Visibility_Lambda([this] { return bModels ? EVisibility::Visible : EVisibility::Collapsed; })
+					.Filter([Weak](const FVaRestModelRow& Row)
+					{
+						const auto Panel = Weak.Pin();
+						if (!Panel) return false;
+						const auto& Pref = Panel->Preferences;
+						const auto& Text = Pref->Filter;
+						return (Pref->bAllScopes || Pref->ScopeId == Row.Scope) && (Text.IsEmpty() || Row.Label.Contains(Text)
+							|| Row.Type.Contains(Text) || Row.Source.Contains(Text) || Row.State.Contains(Text));
+					})
 				]
 				+ SVerticalBox::Slot().FillHeight(1)
 				[
@@ -268,7 +286,7 @@ namespace
 				]
 				+ SVerticalBox::Slot().FillHeight(1)
 				[
-					SNew(SSplitter).Visibility_Lambda([this] { return bGraphQL ? EVisibility::Collapsed : EVisibility::Visible; })
+					SNew(SSplitter).Visibility_Lambda([this] { return bGraphQL || bModels ? EVisibility::Collapsed : EVisibility::Visible; })
 					+ SSplitter::Slot().Value(Preferences->Split).OnSlotResized_Lambda([Weak](float Value) { if (auto Panel = Weak.Pin(); Panel && FMath::IsFinite(Value)) { Panel->Preferences->Split = FMath::Clamp(Value, .15f, .85f); Panel->Preferences->Save(); } })
 					[
 						SNew(SScrollBox).Orientation(Orient_Horizontal) + SScrollBox::Slot().VAlign(VAlign_Fill)[SNew(SBox).WidthOverride_Lambda([Weak] { const auto Panel = Weak.Pin(); return Panel ? TableWidth(Panel->Header) : FOptionalSize(160.f); })[
@@ -457,16 +475,16 @@ namespace
 		}
 		~SVaRestInspector() { if (Model) Model->SetWake({}); if (BodyView) BodyView->Shutdown(); if (Preferences) Preferences->Save(true); }
 	private:
-		bool bGraphQL = false;
+		bool bGraphQL = false, bModels = false;
 		TSharedRef<SWidget> KindButton(const TCHAR* Name, EVaRestInspectorKindFilter Kind)
 		{
 			return SNew(SButton)
 				.Text(FText::FromString(Name))
 				.ForegroundColor_Lambda([this, Kind]() -> FSlateColor
 				{
-					return !bGraphQL && Model->GetKind() == Kind ? FSlateColor(FLinearColor(1.f, .76f, .26f)) : FSlateColor::UseForeground();
+					return !bGraphQL && !bModels && Model->GetKind() == Kind ? FSlateColor(FLinearColor(1.f, .76f, .26f)) : FSlateColor::UseForeground();
 				})
-				.OnClicked_Lambda([this, Kind] { bGraphQL = false; Model->SetKind(Kind); return FReply::Handled(); });
+				.OnClicked_Lambda([this, Kind] { bModels = bGraphQL = false; Model->SetKind(Kind); return FReply::Handled(); });
 		}
 		const FVaRestInspectorBodySource& ActiveBody() const
 		{ const auto& Detail = Model->Details(); return Detail.bSocket ? Detail.FrameSource : bRequestBody ? Detail.RequestSource : Detail.AttemptResponseSource; }
