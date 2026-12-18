@@ -49,7 +49,7 @@ void FVaRestInspectorViewModel::AddStatsRow(const FVaRestInspectorHttpStats& G)
 void FVaRestInspectorViewModel::AddStatsRow(const FVaRestInspectorSocketStats& G)
 {
  auto Row=MakeShared<FVaRestInspectorStatsRowModel>(); auto& R=*Row;
- StatsTextCell(R,0,G.bOverflow ? TEXT("Socket overflow") : G.Protocol==TEXT("SocketIO") || G.Protocol==TEXT("sio") ? TEXT("Socket.IO") : G.Protocol==TEXT("WebRTC") ? TEXT("WebRTC") : TEXT("WebSocket"));
+ StatsTextCell(R,0,G.bOverflow ? TEXT("Socket overflow") : VaRest::Inspector::SocketLabel(G.Protocol));
  if (G.bContextKnown) StatsCountCell(R,1,G.ScopeId);
  StatsTextCell(R,3,G.bOverflow ? FString(TEXT("Unattributed overflow")) : FString::Printf(TEXT("%s (#%llu)%s"),*G.Name.ToString(),G.SocketId,G.bReleased ? TEXT(" / released") : TEXT("")));
  StatsCountCell(R,4,G.Closed); StatsCountCell(R,5,G.Failures); if (G.Closed) StatsNumberCell(R,6,double(G.Failures)*100/double(G.Closed));

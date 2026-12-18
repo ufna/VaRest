@@ -102,6 +102,8 @@ bool FVaRestInspectorViewModel::Matches(const FVaRestInspectorRowModel& Row) con
  if (Scope.IsSet() && (!Row.bContextKnown || Row.ScopeId!=Scope.GetValue())) return false;
  if ((Kind==EVaRestInspectorKindFilter::Http && Row.Identity.Kind!=EVaRestInspectorRecordKind::Http)
   || (Kind==EVaRestInspectorKindFilter::WebSocket && Row.Method!=TEXT("WS")) || (Kind==EVaRestInspectorKindFilter::SocketIO && Row.Method!=TEXT("SIO"))
+  || (Kind==EVaRestInspectorKindFilter::TCP && Row.Method!=TEXT("TCP"))
+  || (Kind==EVaRestInspectorKindFilter::UDP && Row.Method!=TEXT("UDP"))
   || (Kind==EVaRestInspectorKindFilter::WebRTC && Row.Method!=TEXT("RTC"))
   || (Kind==EVaRestInspectorKindFilter::Errors && !Row.bError) || (Kind==EVaRestInspectorKindFilter::Markers && Row.Identity.Kind!=EVaRestInspectorRecordKind::Marker)) return false;
  FVaRestInspectorFilterFields F;
@@ -184,10 +186,12 @@ bool FVaRestInspectorViewModel::Refresh(double Now)
 			if (Row->Initiator.IsEmpty()) Row->Initiator = Text(Source.Started, EText::OwnerPath);
 			if (Source.Kind==EVaRestInspectorRecordKind::Socket)
 			{
-				Row->Method=Source.SocketProtocol==TEXT("sio") || Source.SocketProtocol==TEXT("SocketIO") ? TEXT("SIO") : Source.SocketProtocol==TEXT("WebRTC") ? TEXT("RTC") : TEXT("WS");
+				Row->Method=VaRest::Inspector::SocketLabel(Source.SocketProtocol, true);
 				Row->Name=Source.SocketName.IsNone() ? Source.SocketProtocol.ToString() : Source.SocketName.ToString();
 				Row->Client=Source.SocketEntry.IsNone() ? Source.SocketProtocol.ToString() : Source.SocketEntry.ToString();
 				Row->Tag=Source.SocketProtocol.ToString();
+				if (VaRest::Inspector::IsNativeSocket(Source.SocketProtocol))
+					Row->Name+=FString::Printf(TEXT(" #%llu"),Source.RequestId);
 				if (Source.SocketProtocol==TEXT("WebRTC"))
 				{
 					Row->Name=FString::Printf(TEXT("Peer #%llu"),Source.RequestId);

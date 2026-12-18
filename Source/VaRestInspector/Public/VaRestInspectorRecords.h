@@ -19,6 +19,23 @@ class FSnapshotBuilder;
 class FStore;
 }
 
+namespace VaRest::Inspector
+{
+inline bool IsNativeSocket(FName Protocol)
+{
+	return Protocol == TEXT("TCP") || Protocol == TEXT("UDP");
+}
+
+inline const TCHAR* SocketLabel(FName Protocol, bool bShort = false)
+{
+	if (Protocol == TEXT("TCP")) return TEXT("TCP");
+	if (Protocol == TEXT("UDP")) return TEXT("UDP");
+	if (Protocol == TEXT("WebRTC")) return bShort ? TEXT("RTC") : TEXT("WebRTC");
+	if (Protocol == TEXT("SocketIO") || Protocol == TEXT("sio")) return bShort ? TEXT("SIO") : TEXT("Socket.IO");
+	return bShort ? TEXT("WS") : TEXT("WebSocket");
+}
+}
+
 enum class EVaRestInspectorRecordKind : uint8
 {
 	Http,

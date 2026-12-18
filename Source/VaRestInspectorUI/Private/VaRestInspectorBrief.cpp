@@ -45,8 +45,7 @@ FString FVaRestInspectorBrief::RouteShape(FStringView Template)
 
 const TCHAR* FVaRestInspectorBrief::Protocol(const FVaRestInspectorRecordView& Row)
 {
-	return Row.Kind != EVaRestInspectorRecordKind::Socket ? TEXT("HTTP") : Row.SocketProtocol == TEXT("WebRTC") ? TEXT("WebRTC")
-		: Row.SocketProtocol == TEXT("SocketIO") || Row.SocketProtocol == TEXT("sio") ? TEXT("Socket.IO") : TEXT("WebSocket");
+	return Row.Kind != EVaRestInspectorRecordKind::Socket ? TEXT("HTTP") : VaRest::Inspector::SocketLabel(Row.SocketProtocol);
 }
 
 TSharedPtr<const FVaRestInspectorBrief> FVaRestInspectorBrief::Capture(const FVaRestInspectorRecordView& Row)
@@ -60,10 +59,22 @@ TSharedPtr<const FVaRestInspectorBrief> FVaRestInspectorBrief::Capture(const FVa
 	Out->TotalMs = Row.Total.bKnown ? Milliseconds(Row.Total.Seconds) : -1;
 	Data.Set(TEXT("protocol"), Protocol(Row)).Set(TEXT("terminal"), Row.bTerminalKnown)
 		.Set(TEXT("partial"), Row.bPartial || Row.bMetadataOmitted || Row.bWireBytesUnknown || Row.bCountersSaturated)
-		.Set(TEXT("sentBytes"), Row.WireBytesUp).Set(TEXT("receivedBytes"), Row.WireBytesDown);
+		.Set(Socket && VaRest::Inspector::IsNativeSocket(Row.SocketProtocol) ? TEXT("queuedBytes") : TEXT("sentBytes"), Row.WireBytesUp).Set(TEXT("receivedBytes"), Row.WireBytesDown);
 	if (Out->TotalMs >= 0) Data.Set(TEXT("durationMs"), Out->TotalMs);
 	if (Socket)
 	{
+		if (VaRest::Inspector::IsNativeSocket(Row.SocketProtocol))
+		{
+			Data.Set(TEXT("ready"), Row.bSocketReady).Set(TEXT("closed"), Row.bSocketReleased)
+				.Set(TEXT("attemptCount"), Row.ObservedDispatches).Set(TEXT("dropped"), Row.SocketDroppedFrames)
+				.Set(TEXT("queuedMessages"), Row.SocketFramesOut).Set(TEXT("receivedMessages"), Row.SocketFramesIn)
+				.Set(TEXT("outbound"), TEXT("queued")).Set(TEXT("metadataOnly"), true);
+			for (const TCHAR* Role : {TEXT("Client"), TEXT("Accepted"), TEXT("Listener"), TEXT("Datagram")})
+				if (Row.SocketName == Role) Data.Set(TEXT("role"), Role);
+			for (const TCHAR* Codec : {TEXT("Length32"), TEXT("Delimited"), TEXT("Raw"), TEXT("Datagram")})
+				if (Row.SocketEntry == Codec) Data.Set(TEXT("framing"), Codec);
+			return Out;
+		}
 		Data.Set(TEXT("ready"), Row.bSocketReady).Set(TEXT("closed"), Row.bSocketReleased)
 			.Set(TEXT("closeCode"), Row.SocketCloseCode).Set(TEXT("backpressure"), Row.bSocketBackpressure)
 			.Set(TEXT("pendingBytes"), Row.SocketPendingBytes).Set(TEXT("dropped"), Row.SocketDroppedFrames)

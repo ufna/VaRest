@@ -48,7 +48,8 @@ bool FVaRestInspectorFilter::Matches(const FVaRestInspectorFilterFields& Row) co
 		else if (Key == TEXT("is"))
 		{
 			Value.ToLowerInline(); Match = Value == TEXT("error") ? Row.bError : Value == TEXT("running") ? Row.bRunning : Value == TEXT("cached") ? Row.bCached
-				: Value == TEXT("socket") ? Row.bSocket : Value == TEXT("sio") ? Row.bSio : Value == TEXT("webrtc") ? Row.bSocket && Row.Method == TEXT("RTC") : Value == TEXT("queued") ? Row.bQueued : Value == TEXT("retried") ? Row.Attempts > 1 : Value == TEXT("auth") ? Row.bAuth : false;
+				: Value == TEXT("socket") ? Row.bSocket : Value == TEXT("sio") ? Row.bSio : Value == TEXT("tcp") ? Row.bSocket && Row.Method == TEXT("TCP")
+				: Value == TEXT("udp") ? Row.bSocket && Row.Method == TEXT("UDP") : Value == TEXT("webrtc") ? Row.bSocket && Row.Method == TEXT("RTC") : Value == TEXT("queued") ? Row.bQueued : Value == TEXT("retried") ? Row.Attempts > 1 : Value == TEXT("auth") ? Row.bAuth : false;
 		}
 		else if (Key == TEXT("larger-than") || Key == TEXT("slower-than"))
 		{ double Limit = 0; const bool Time = Key == TEXT("slower-than"); Match = Quantity(Value, Limit, Time) && (Time ? Row.Duration > Limit : double(Row.Bytes) > Limit); }
@@ -72,7 +73,7 @@ bool FVaRestInspectorFilter::Matches(const FVaRestInspectorRecordView& Row) cons
  const FStringView Initiator=!Row.Started.Text(EText::ScriptFunction).IsEmpty() ? Row.Started.Text(EText::ScriptFunction) : !Row.Started.Text(EText::SourceFile).IsEmpty() ? Row.Started.Text(EText::SourceFile) : Row.Started.Text(EText::OwnerPath);
  const FString Searchable=FString(Row.Started.Text(EText::Url))+TEXT(" ")+Name+TEXT(" ")+FString(Initiator)+TEXT(" ")+(Row.Kind==EVaRestInspectorRecordKind::Socket ? SocketClient : FString(Row.ClientLabel))+TEXT(" ")+Tag;
  F.Id=Row.RequestId; F.ScopeId=Row.ScopeId; F.Bytes=Row.DisplayBytes(); F.Attempts=Row.ObservedDispatches; F.Status=Row.FinalStatus; F.Duration=Row.Total.bKnown ? Row.Total.Seconds : -1;
- F.Method=Row.Kind==EVaRestInspectorRecordKind::Socket ? (Row.SocketProtocol==TEXT("sio") || Row.SocketProtocol==TEXT("SocketIO") ? FStringView(TEXT("SIO")) : Row.SocketProtocol==TEXT("WebRTC") ? FStringView(TEXT("RTC")) : FStringView(TEXT("WS"))) : Row.Kind==EVaRestInspectorRecordKind::Marker ? FStringView(TEXT("MARK")) : Row.Started.Text(EText::Verb); F.Name=Name; F.Url=Row.Started.Text(EText::Url); F.Initiator=Initiator; F.Scope=Row.ScopeLabel; F.Client=Row.Kind==EVaRestInspectorRecordKind::Socket ? FStringView(SocketClient) : Row.ClientLabel; F.Tag=Tag; F.Searchable=Searchable;
+ F.Method=Row.Kind==EVaRestInspectorRecordKind::Socket ? FStringView(VaRest::Inspector::SocketLabel(Row.SocketProtocol, true)) : Row.Kind==EVaRestInspectorRecordKind::Marker ? FStringView(TEXT("MARK")) : Row.Started.Text(EText::Verb); F.Name=Name; F.Url=Row.Started.Text(EText::Url); F.Initiator=Initiator; F.Scope=Row.ScopeLabel; F.Client=Row.Kind==EVaRestInspectorRecordKind::Socket ? FStringView(SocketClient) : Row.ClientLabel; F.Tag=Tag; F.Searchable=Searchable;
  F.bContextKnown=Row.bContextKnown; F.bError=Row.EndState==EVaRestInspectorEndState::Error; F.bRunning=Row.EndState==EVaRestInspectorEndState::InFlight; F.bQueued=Row.EndState==EVaRestInspectorEndState::Queued;
  F.bSocket=Row.Kind==EVaRestInspectorRecordKind::Socket; F.bSio=F.bSocket && (Row.SocketProtocol==TEXT("sio") || Row.SocketProtocol==TEXT("SocketIO"));
  F.bCached=Row.Completed.Fixed && Row.Completed.Fixed->Scalars.bFromCache; F.bAuth=Row.Started.Fixed && EnumHasAnyFlags(Row.Started.Fixed->Scalars.Flags,EVaRestTraceRequestFlags::AuthRefresh);

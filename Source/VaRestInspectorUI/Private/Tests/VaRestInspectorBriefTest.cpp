@@ -57,11 +57,17 @@ bool FVaRestInspectorBriefTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("bounded serialized preview"), Huge->Preview().Len() < 12000);
 	Row.Kind = EVaRestInspectorRecordKind::Socket;
 	Row.SocketName = Row.SocketProtocol = Row.SocketEntry = Row.SocketFailure = FName(*Secret);
-	for (FName Name : {Row.SocketProtocol, FName(TEXT("SocketIO")), FName(TEXT("WebRTC"))})
+	for (FName Name : {Row.SocketProtocol, FName(TEXT("SocketIO")), FName(TEXT("WebRTC")), FName(TEXT("TCP")), FName(TEXT("UDP"))})
 	{
 		Row.SocketProtocol = Name;
 		auto Socket = FVaRestInspectorBrief::Capture(Row);
 		TestFalse(TEXT("no untrusted socket names or failure details"), Socket->Preview().Contains(Secret));
+		if (VaRest::Inspector::IsNativeSocket(Name))
+		{
+			TestTrue(TEXT("native protocol is explicit"), Socket->Preview().Contains(Name.ToString()));
+			TestFalse(TEXT("HTTP attempt list reserved"), Socket->Preview().Contains(TEXT("\"attempts\"")));
+			TestTrue(TEXT("native counters distinguish admission from delivery"), Socket->Preview().Contains(TEXT("queuedMessages")));
+		}
 		TestFalse(TEXT("never replay live messages"), Socket->CanReplay());
 	}
 	return true;

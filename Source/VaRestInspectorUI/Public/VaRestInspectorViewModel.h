@@ -8,7 +8,7 @@
 
 /** No Slate types: all borrowed capture views are consumed synchronously into bounded presentation values. */
 enum class EVaRestInspectorColumn : uint8 { Status, Method, Name, Initiator, Duration, Size, Attempts, Scope, Client, Url, Cache, Offline, Tag, Id, Time, Count };
-enum class EVaRestInspectorKindFilter : uint8 { All, Http, WebSocket, SocketIO, WebRTC, Errors, Markers };
+enum class EVaRestInspectorKindFilter : uint8 { All, Http, WebSocket, SocketIO, WebRTC, Errors, Markers, TCP, UDP };
 struct FVaRestInspectorRowIdentity
 {
 	uint64 Id = 0, Arrival = 0;
@@ -72,6 +72,8 @@ struct FVaRestInspectorDetailModel
 	uint64 LinkedFrameId = 0;
 	bool bSocket = false;
 	bool bPeer = false;
+	bool bNativeSocket = false;
+	bool UsesMessageView() const { return bPeer || bNativeSocket; }
 	FText AttemptLabel;
 	FString Curl, Url, Id;
 	TArray<FVaRestInspectorWaterfallLane> Waterfall;

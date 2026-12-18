@@ -20,7 +20,7 @@ class Mcp(unittest.TestCase):
             def editor():
                 source = path / 'request.json'
                 until = time.monotonic() + 10
-                while time.monotonic() < until and len(seen) < 11:
+                while time.monotonic() < until and len(seen) < 14:
                     if not source.exists():
                         time.sleep(.01)
                         continue
@@ -33,6 +33,10 @@ class Mcp(unittest.TestCase):
                     if req.get('protocol') == 'GraphQL' or req.get('id') == '0-42':
                         reply = {'records': [{'protocol': 'GraphQL', 'id': '0-42', 'operation': 'Pilot',
                                               'errors': 1, 'state': 'Partial', 'errorPaths': 'pilot.inventory'}]}
+                    if req.get('protocol') in ('TCP', 'UDP') or req.get('id') == '8-1':
+                        reply = {'records': [{'protocol': req.get('protocol') or 'TCP', 'id': '8-1',
+                                              'framing': 'Raw', 'attemptCount': 2, 'queuedBytes': 123,
+                                              'dropped': 1, 'ready': True}]}
                     if 'modelTool' in req:
                         reply = {'tool': req['modelTool'], 'binding': req.get('binding')}
                     if req['replay']:
@@ -57,7 +61,9 @@ class Mcp(unittest.TestCase):
                                ('stats', {'protocol': 'GraphQL'}), ('bindings', {}),
                                ('schema', {'binding': '23'}), ('model', {'binding': '23'}),
                                ('diff', {'binding': '23'}), ('model', {'binding': '../foo'}),
-                               ('schema', {'binding': '0'}), ('diff', {}), ('bindings', {'raw': True})]:
+                               ('schema', {'binding': '0'}), ('diff', {}), ('bindings', {'raw': True}),
+                               ('recent', {'protocol': 'TCP'}), ('stats', {'protocol': 'UDP'}),
+                               ('diagnose', {'id': '8-1'})]:
                 messages.append({'method': 'tools/call', 'id': len(messages) - 1,
                                  'params': {'name': 'varest_' + name, 'arguments': args}})
             lines = ''.join(json.dumps({'jsonrpc': '2.0', **msg}) + '\n' for msg in messages)
@@ -65,11 +71,11 @@ class Mcp(unittest.TestCase):
                                   capture_output=True, text=True, timeout=12, check=True)
             worker.join(1)
             replies = [json.loads(line) for line in proc.stdout.splitlines()]
-            self.assertEqual([msg['id'] for msg in replies], list(range(22)))
+            self.assertEqual([msg['id'] for msg in replies], list(range(25)))
             self.assertIn('error', replies[0])
             self.assertEqual(len(replies[2]['result']['tools']), 8)
             self.assertTrue(all(entry['result']['isError'] for entry in replies[3:7]))
-            self.assertEqual(len(seen), 11)
+            self.assertEqual(len(seen), 14)
             self.assertEqual(seen[3]['latencyMs'], 250)
             parsed = [json.loads(entry['result']['content'][0]['text']) for entry in replies[7:18]]
             self.assertEqual(parsed[1]['httpRetries'], 1)
@@ -83,7 +89,13 @@ class Mcp(unittest.TestCase):
             self.assertEqual([x['tool'] for x in parsed[7:]], ['varest_bindings', 'varest_schema',
                                                                'varest_model', 'varest_diff'])
             self.assertEqual(parsed[10]['binding'], '23')
-            self.assertTrue(all(entry['result']['isError'] for entry in replies[18:]))
+            self.assertTrue(all(entry['result']['isError'] for entry in replies[18:22]))
+            tcp, udp, diag = [json.loads(entry['result']['content'][0]['text']) for entry in replies[22:]]
+            self.assertEqual(tcp['records'][0]['protocol'], 'TCP')
+            self.assertEqual(udp['queuedBytes'], 123)
+            self.assertEqual(udp['dropped'], 1)
+            self.assertIn('framing', diag['checks'][0])
+            self.assertIn('acknowledgements', diag['checks'][1])
             self.assertEqual(list(path.iterdir()), [])
 
 

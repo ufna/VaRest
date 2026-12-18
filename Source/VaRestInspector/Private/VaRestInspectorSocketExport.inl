@@ -89,24 +89,26 @@ void WriteSocketEntry(FWriter& W,const FDocument& Doc,const FEntry& E)
  const bool ConnectKnown=A && A->HasOpened && Open.Present && !Open.Fixed.Header.bSnapshot && FMath::IsFinite(Open.Fixed.Scalars.SocketConnectMs) && Open.Fixed.Scalars.SocketConnectMs>=0 && Open.Fixed.Scalars.SocketConnectMs<=1e12;
  const double Wait=ConnectKnown ? Open.Fixed.Scalars.SocketConnectMs : 0;
  const bool Peer=R.Protocol==TEXT("WebRTC");
- const int32 Status=Peer ? 0 : A && A->HasOpened ? 101 : A && A->HasClosed ? Close.Fixed.Scalars.Status : 0;
- W.StartObject(); String(W,"startedDateTime",E.Utc.ToIso8601()); Number(W,"time",Wait); String(W,"_resourceType",Peer ? TEXT("webrtc") : TEXT("websocket"));
- W.Key("request"); W.StartObject(); String(W,"method",Peer ? TEXT("RTC") : TEXT("GET")); String(W,"url",Url); String(W,"httpVersion",TEXT(""));
+ const bool Native=VaRest::Inspector::IsNativeSocket(R.Protocol);
+ const bool Upgrade=!Native && !Peer;
+ const int32 Status=!Upgrade ? 0 : A && A->HasOpened ? 101 : A && A->HasClosed ? Close.Fixed.Scalars.Status : 0;
+ W.StartObject(); String(W,"startedDateTime",E.Utc.ToIso8601()); Number(W,"time",Wait); String(W,"_resourceType",Native ? (R.Protocol==TEXT("TCP") ? TEXT("tcp") : TEXT("udp")) : Peer ? TEXT("webrtc") : TEXT("websocket"));
+ W.Key("request"); W.StartObject(); String(W,"method",Native ? VaRest::Inspector::SocketLabel(R.Protocol) : Peer ? TEXT("RTC") : TEXT("GET")); String(W,"url",Url); String(W,"httpVersion",TEXT(""));
  Headers(W,Request); Query(W,Url); Number(W,"bodySize",0); W.EndObject();
  W.Key("response"); W.StartObject(); Number(W,"status",Status); String(W,"statusText",Phrase(Status)); String(W,"httpVersion",TEXT(""));
  Headers(W,Empty); String(W,"redirectURL",TEXT("")); Number(W,"bodySize",-1); W.Key("content"); W.StartObject(); Number(W,"size",0); String(W,"mimeType",TEXT("")); W.EndObject(); W.EndObject();
- if (!Peer && !Status) String(W,"_error",A && A->HasClosed ? FString(TEXT("WebSocket connection failed: "))+Close.Fixed.Scalars.FailureDetail.ToString() : FString(TEXT("No captured WebSocket handshake response")));
+ if (Upgrade && !Status) String(W,"_error",A && A->HasClosed ? FString(TEXT("WebSocket connection failed: "))+Close.Fixed.Scalars.FailureDetail.ToString() : FString(TEXT("No captured WebSocket handshake response")));
  W.Key("cache"); W.StartObject(); W.EndObject(); W.Key("timings"); W.StartObject();
  Number(W,"blocked",0); Number(W,"dns",-1); Number(W,"connect",-1); Number(W,"ssl",-1); Number(W,"send",0); Number(W,"wait",Wait); Number(W,"receive",0); W.EndObject();
- W.Key(Peer ? "_dataChannelMessages" : "_webSocketMessages"); W.StartArray();
+ W.Key(Native ? "_socketMessages" : Peer ? "_dataChannelMessages" : "_webSocketMessages"); W.StartArray();
  for (int32 Index:E.Frames)
  {
   const auto& F=R.Frames[Index]; const auto& S=F.Metadata.Fixed.Scalars; bool Known=false; const double Epoch=MessageEpoch(R,F.Metadata,Known);
   const bool Binary=S.SocketFrameKind==EVaRestTraceSocketFrameKind::Binary;
   FString Data; if (HasFrameData(F)) Data=Binary ? FBase64::Encode(F.Excerpt.Excerpt) : BodyText(F.Excerpt);
-  W.StartObject(); String(W,"type",S.SocketDirection==EVaRestTraceSocketDirection::In ? TEXT("receive") : TEXT("send")); Number(W,"time",Epoch); if (!Peer) Number(W,"opcode",Binary ? 2 : 1); String(W,"data",Data); W.EndObject();
+  W.StartObject(); String(W,"type",S.SocketDirection==EVaRestTraceSocketDirection::In ? TEXT("receive") : TEXT("send")); Number(W,"time",Epoch); if (Upgrade) Number(W,"opcode",Binary ? 2 : 1); if (Native) Number(W,"bytes",double(S.SocketBytes)); String(W,"data",Data); W.EndObject();
  }
- if (!Peer && A && A->HasClosed)
+ if (Upgrade && A && A->HasClosed)
  {
   bool Known=false; const double Epoch=MessageEpoch(R,Close,Known);
   const FString Message=FString::Printf(TEXT("Close %d: "),Close.Fixed.Scalars.SocketCloseCode)+Close.Text(EText::SocketCloseReason)+TEXT(" ")+Close.Fixed.Scalars.FailureDetail.ToString();
@@ -119,7 +121,8 @@ void WriteSocketEntry(FWriter& W,const FDocument& Doc,const FEntry& E)
  Bool(W,"requestHeadersKnown",Request.Present && !Request.Fixed.Header.bMetadataOmitted && Request.Fixed.Headers.Count>0);
  Bool(W,"responseHeadersKnown",false); Bool(W,"ready",R.Ready); Bool(W,"released",R.Released); Id(W,"observedAttempts",R.Observed); Id(W,"omittedAttempts",R.Omitted);
  Id(W,"framesIn",R.FramesIn); Id(W,"framesOut",R.FramesOut); Id(W,"framesEvicted",R.FramesEvicted); Id(W,"framesOmitted",R.FramesOmitted); Id(W,"droppedFrames",R.DroppedFrames); Id(W,"bytesUp",R.Up); Id(W,"bytesDown",R.Down);
- String(W,Peer ? "role" : "selectedProtocol",Open.Text(EText::SocketProtocol)); W.Key("offeredProtocols"); W.StartArray(); const auto P=Request.ViewOf();
+ if (Native) { String(W,"outbound",TEXT("queued")); Bool(W,"metadataOnly",true); }
+ String(W,Native ? "framing" : Peer ? "role" : "selectedProtocol",Open.Text(EText::SocketProtocol)); W.Key("offeredProtocols"); W.StartArray(); const auto P=Request.ViewOf();
  if (P.Fixed) for (const auto& Pair:P.Pairs(P.Fixed->Protocols)) String(W,FString(P.Read(Pair.First))); W.EndArray();
  Number(W,"gap",A ? A->Connecting.Fixed.Scalars.GapSeconds : 0); Number(W,"gapKind",A ? static_cast<uint8>(A->Connecting.Fixed.Scalars.SocketGap) : 0); Bool(W,"gapKnown",A && SourceTimeKnown(A->Connecting) && !A->Connecting.Fixed.Header.bMetadataOmitted);
  String(W,"owner",R.Started.Text(EText::OwnerPath)); String(W,"scriptObject",R.Started.Text(EText::ScriptObject)); String(W,"scriptFunction",R.Started.Text(EText::ScriptFunction)); String(W,"sourceFile",R.Started.Text(EText::SourceFile)); Number(W,"sourceLine",R.Started.Fixed.Scalars.SourceLine); Number(W,"scriptOffset",R.Started.Fixed.Scalars.ScriptCodeOffset);
@@ -136,7 +139,7 @@ void WriteSocketEntry(FWriter& W,const FDocument& Doc,const FEntry& E)
   W.Key("attachments"); W.StartArray(); for (int32 I=0;I<FMath::Clamp(S.AttachmentCount,0,10);++I) W.Int64(S.AttachmentSizes[I]); W.EndArray();
   BodyDescriptor(W,"body",F.Excerpt); W.EndObject();
  }
- if (!Peer && A && A->HasClosed) { bool Known=false; MessageEpoch(R,Close,Known); W.StartObject(); String(W,"type",TEXT("error")); Bool(W,"utcKnown",Known); W.Key("close"); SocketClose(W,Close); W.EndObject(); }
+ if (Upgrade && A && A->HasClosed) { bool Known=false; MessageEpoch(R,Close,Known); W.StartObject(); String(W,"type",TEXT("error")); Bool(W,"utcKnown",Known); W.Key("close"); SocketClose(W,Close); W.EndObject(); }
  W.EndArray();
  W.Key("notes"); W.StartArray(); for (const auto& N:R.Notes) if (N.Fixed.Scalars.SocketAttemptId==E.SocketAttemptId) SocketNote(W,N); W.EndArray();
  // The census is the current socket state, distinct from the bounded per-attempt history above.

@@ -169,7 +169,7 @@ bool FStore::ApplySocketAttempt(FRow& Row,FPacket& Packet)
   Row.Value.SocketState=TEXT("Connecting"); Row.Value.bPinned=true; Row.Value.EndState=EVaRestInspectorEndState::InFlight; Row.Value.bSocketReady=false; break;
  case EVaRestTraceSocketAttemptPhase::Open:
   if (!Slot->HasOpened) { Slot->HasOpened=true; Slot->OpenedAt=SourceTimeKnown ? Fixed.Header.Time : -1; Slot->ConnectMs=S.SocketConnectMs; TakePacket(Row,Packet,Slot->Opened); }
-  Row.Value.SocketState=TEXT("Connected"); Row.Value.bPinned=true; Row.Value.bSocketReady=Row.Value.SocketProtocol!=TEXT("sio") && Row.Value.SocketProtocol!=TEXT("SocketIO"); Row.Value.EndState=EVaRestInspectorEndState::InFlight; Row.Value.FinalStatus=Row.Value.SocketProtocol==TEXT("WebRTC") ? 0 : 101; Row.Value.SocketFailure=NAME_None; break;
+  Row.Value.SocketState=TEXT("Connected"); Row.Value.bPinned=true; Row.Value.bSocketReady=Row.Value.SocketProtocol!=TEXT("sio") && Row.Value.SocketProtocol!=TEXT("SocketIO"); Row.Value.EndState=EVaRestInspectorEndState::InFlight; Row.Value.FinalStatus=(Row.Value.SocketProtocol==TEXT("WebRTC") || IsNativeSocket(Row.Value.SocketProtocol)) ? 0 : 101; Row.Value.SocketFailure=NAME_None; break;
  case EVaRestTraceSocketAttemptPhase::Closed:
   if (!Slot->HasClosed)
   {
@@ -260,7 +260,7 @@ void FStore::ObserveSocketStats(const FPacketFixed& Fixed)
  }
  else if (Fixed.Header.Kind==EVaRestTraceKind::SocketNote && !Fixed.Header.bSnapshot)
  {
-  if (S.SocketNoteKind==EVaRestTraceSocketNoteKind::SendDropped && S.SocketCount>0) Add(V.Drops,uint64(S.SocketCount));
+  if ((S.SocketNoteKind==EVaRestTraceSocketNoteKind::SendDropped || S.SocketNoteKind==EVaRestTraceSocketNoteKind::ReceiveDropped) && S.SocketCount>0) Add(V.Drops,uint64(S.SocketCount));
   if ((S.SocketNoteKind==EVaRestTraceSocketNoteKind::Ping || S.SocketNoteKind==EVaRestTraceSocketNoteKind::Peer) && FMath::IsFinite(S.SocketRtt) && S.SocketRtt>=0 && S.SocketRtt<=1e12)
   {
    if (V.RttCount<MAX_uint64 && FMath::IsFinite(V.RttSum+S.SocketRtt)) { ++V.RttCount; V.RttSum+=S.SocketRtt; }
@@ -326,7 +326,7 @@ bool FStore::ApplySocketPacket(FPacket& Packet)
  }
  else if (Fixed.Header.Kind==EVaRestTraceKind::SocketNote)
  {
-  if (S.SocketNoteKind==EVaRestTraceSocketNoteKind::SendDropped && S.SocketCount>0) AddObservation(Row->Value.SocketDroppedFrames,uint64(S.SocketCount),Row->Value.bCountersSaturated);
+  if ((S.SocketNoteKind==EVaRestTraceSocketNoteKind::SendDropped || S.SocketNoteKind==EVaRestTraceSocketNoteKind::ReceiveDropped) && S.SocketCount>0) AddObservation(Row->Value.SocketDroppedFrames,uint64(S.SocketCount),Row->Value.bCountersSaturated);
   if (S.SocketNoteKind==EVaRestTraceSocketNoteKind::Flow) Row->Value.bSocketReadPaused=S.bSocketPaused;
   if (S.SocketNoteKind==EVaRestTraceSocketNoteKind::Backpressure) { Row->Value.bSocketBackpressure=S.bSocketHigh; Row->Value.SocketPendingBytes=S.SocketPendingBytes; }
   if (S.SocketNoteKind==EVaRestTraceSocketNoteKind::Ping || (S.SocketNoteKind==EVaRestTraceSocketNoteKind::Peer && S.SocketRtt>=0)) Row->Value.SocketRtt=S.SocketRtt;

@@ -44,7 +44,31 @@ void FVaRestInspectorViewModel::ReadSocketDetails(const FVaRestInspectorRecordVi
   return Row.bStartedAtKnown && Clock>=Row.StartedAt ? FString::Printf(TEXT("%.3f"),Clock-Row.StartedAt) : FString(TEXT("—"));
  };
  Detail.bPeer=Row.SocketProtocol==TEXT("WebRTC");
- if (Detail.bPeer)
+ Detail.bNativeSocket=VaRest::Inspector::IsNativeSocket(Row.SocketProtocol);
+ if (Detail.bNativeSocket)
+ {
+  AttemptOptions.Reset();
+  FString Info=FString::Printf(TEXT("%s %s #%llu    /    %s    /    %s%s\nReceived %llu    /    Queued %llu    /    Dropped %llu\nPayload bytes    %llu down    /    %llu queued\n"),
+   VaRest::Inspector::SocketLabel(Row.SocketProtocol),*Row.SocketName.ToString(),Row.RequestId,*Row.SocketState.ToString(),*Row.SocketEntry.ToString(),
+   Row.bPartial ? TEXT("    /    partial capture") : TEXT(""),Row.SocketFramesIn,Row.SocketFramesOut,Row.SocketDroppedFrames,Row.WireBytesDown,Row.WireBytesUp);
+  if (Row.SocketEntry==TEXT("Raw")) Info+=TEXT("TCP reads can split or combine writes.\n");
+  Info+=TEXT("Outbound counts reflect queue admission. Addresses and payloads are private.");
+  Detail.Overview=FText::FromString(Info);
+  Info+=FString::Printf(TEXT("\nScope %llu    /    %d messages retained    /    %llu evicted\n"),Row.ScopeId,Row.SocketFramesRetained,Row.SocketFramesEvicted);
+  Row.ForEachSocketAttempt([&](const FVaRestInspectorSocketAttemptView& A)
+  {
+   Info+=FString::Printf(TEXT("\nAttempt %llu"),A.AttemptId);
+   if (A.Opened.Fixed) Info+=FString::Printf(TEXT("    /    Ready in %.2f ms"),A.Opened.Fixed->Scalars.SocketConnectMs);
+   if (A.Closed.Fixed)
+   {
+    Info+=TEXT("    /    ")+Text(A.Closed,EText::SocketCloseReason);
+    const auto& Close=A.Closed.Fixed->Scalars;
+    if (Close.bSocketReconnect) Info+=FString::Printf(TEXT("    /    Retry in %.2f s"),Close.Delay);
+   }
+  });
+  Detail.Connection=FText::FromString(MoveTemp(Info));
+ }
+ else if (Detail.bPeer)
  {
   AttemptOptions.Reset();
   FString State=Row.bSocketReleased ? TEXT("Closed") : Row.SocketState.ToString();
@@ -152,9 +176,9 @@ void FVaRestInspectorViewModel::ReadSocketDetails(const FVaRestInspectorRecordVi
    const TCHAR* Kinds[]={TEXT("Message"),TEXT("Request"),TEXT("Reply"),TEXT("Error reply"),TEXT("Control")}; const int32 K=static_cast<int32>(S.SocketMessageKind);
    const TCHAR* Lanes[]={TEXT("Bypass"),TEXT("Ready"),TEXT("Backlog")}; const int32 L=static_cast<int32>(S.SocketLane);
    FString Values[]={LexToString(V.FrameId),S.SocketDirection==EVaRestTraceSocketDirection::In ? FString(TEXT("In")) : FString(TEXT("Out")),TimeLabel(M.Header.Time),S.SocketFrameKind==EVaRestTraceSocketFrameKind::Binary ? FString(TEXT("Binary")) : FString(TEXT("Text")),F->Channel,F->Route,F->MessageId,F->Protocol,LexToString(S.SocketBytes),M.Header.bMetadataOmitted ? FString(TEXT("unknown")) : FString(L<UE_ARRAY_COUNT(Lanes) ? Lanes[L] : TEXT("unknown")),Attachments};
-   if (Detail.bPeer) { Values[9].Reset(); Values[10].Reset(); }
+   if (Detail.UsesMessageView()) { Values[9].Reset(); Values[10].Reset(); }
    if (F->bAutoPong) Values[7]+=TEXT(" / auto-pong");
-   if (!Detail.bPeer && !M.Header.bMetadataOmitted) Values[3]+=TEXT(" / ")+FString(K<UE_ARRAY_COUNT(Kinds) ? Kinds[K] : TEXT("unknown"));
+   if (!Detail.UsesMessageView() && !M.Header.bMetadataOmitted) Values[3]+=TEXT(" / ")+FString(K<UE_ARRAY_COUNT(Kinds) ? Kinds[K] : TEXT("unknown"));
    for (int32 I=0;I<UE_ARRAY_COUNT(Values);++I) F->Columns[I]=FText::FromString(MoveTemp(Values[I]));
    F->Searchable=F->Channel+TEXT(" ")+F->Route+TEXT(" ")+F->MessageId+TEXT(" ")+F->Protocol+TEXT(" ")+F->Columns[1].ToString()+TEXT(" ")+F->Columns[3].ToString();
    F->CachedBytes=F->PresentationBytes();
@@ -171,7 +195,11 @@ void FVaRestInspectorViewModel::ReadSocketDetails(const FVaRestInspectorRecordVi
    const bool bDescriptor=S.SocketBytes>0 && S.SocketFrameKind==EVaRestTraceSocketFrameKind::Binary &&
     V.ExcerptState==EVaRestInspectorDetailState::Present && (!V.Excerpt.Fixed || !V.Excerpt.Fixed->Scalars.bBinaryCaptured);
    const TCHAR* Capture=bDescriptor ? TEXT("metadata only (binary capture off)") : St<UE_ARRAY_COUNT(States) ? States[St] : TEXT("unknown");
-   if (Detail.bPeer)
+   if (Detail.bNativeSocket)
+    Detail.FrameOverview=FText::FromString(FString::Printf(TEXT("%s #%llu    /    %s    /    %lld bytes\n%s    /    Attempt %llu    /    Metadata only"),
+     VaRest::Inspector::SocketLabel(Row.SocketProtocol),V.FrameId,S.SocketDirection==EVaRestTraceSocketDirection::In ? TEXT("Received") : TEXT("Queued"),
+     S.SocketBytes,*F->Channel,V.AttemptId));
+   else if (Detail.bPeer)
     Detail.FrameOverview=FText::FromString(FString::Printf(TEXT("WebRTC message #%llu    /    %s    /    %lld bytes\nDataChannel  %s    /    Binary    /    Excerpt: %s"),
      V.FrameId,S.SocketDirection==EVaRestTraceSocketDirection::In ? TEXT("Received") : TEXT("Sent"),S.SocketBytes,*F->Channel,Capture));
    else
@@ -211,6 +239,13 @@ void FVaRestInspectorViewModel::ReadSocketDetails(const FVaRestInspectorRecordVi
  };
  Row.ForEachSocketAttempt([&](const FVaRestInspectorSocketAttemptView& A)
  {
+  if (Detail.bNativeSocket)
+  {
+   if (A.bHasConnecting) Marker(A.Connecting,TEXT("Attempt"),FString::Printf(TEXT("Attempt %llu"),A.AttemptId));
+   if (A.bHasOpened) Marker(A.Opened,TEXT("Ready"),Row.SocketName.ToString());
+   if (A.bHasClosed) Marker(A.Closed,TEXT("Close"),Text(A.Closed,EText::SocketCloseReason));
+   return;
+  }
   if (Detail.bPeer)
   {
    if (A.bHasConnecting) Marker(A.Connecting,TEXT("Created"),TEXT("WebRTC peer created"));
@@ -225,7 +260,9 @@ void FVaRestInspectorViewModel::ReadSocketDetails(const FVaRestInspectorRecordVi
  for (const auto& P:Row.Notes) if (P.Fixed)
  {
   const auto& S=P.Fixed->Scalars;
-  if (Detail.bPeer && S.SocketNoteKind==EVaRestTraceSocketNoteKind::SendDropped)
+  if (Detail.bNativeSocket && (S.SocketNoteKind==EVaRestTraceSocketNoteKind::ReceiveDropped || S.SocketNoteKind==EVaRestTraceSocketNoteKind::SendDropped))
+   Marker(P,TEXT("Dropped"),FString::Printf(TEXT("%s %lld / "),S.SocketNoteKind==EVaRestTraceSocketNoteKind::ReceiveDropped ? TEXT("In") : TEXT("Out"),S.SocketCount)+Text(P,EText::SocketMessage));
+  else if (Detail.bPeer && S.SocketNoteKind==EVaRestTraceSocketNoteKind::SendDropped)
    Marker(P,TEXT("Rejected"),Text(P,EText::SocketMessage));
   else if (S.SocketNoteKind==EVaRestTraceSocketNoteKind::SendDropped)
   {
@@ -241,7 +278,7 @@ void FVaRestInspectorViewModel::ReadSocketDetails(const FVaRestInspectorRecordVi
  Next.StableSort([](const auto& A,const auto& B) { return A->Clock==B->Clock ? A->MetadataSeq<B->MetadataSeq : A->Clock<B->Clock; });
  FrameRows=MoveTemp(Next);
  if (SelectedFrame && !FrameFound) Detail.FrameOverview=FText::FromString(TEXT("The selected message is outside the current view. Check filters and retention limits."));
- if (!SelectedFrame) Detail.FrameOverview=!SelectedMarker.IsEmpty() ? SelectedMarker : Detail.bPeer ? Detail.Overview : FText::FromString(TEXT("Select a frame to inspect its captured excerpt."));
+ if (!SelectedFrame) Detail.FrameOverview=!SelectedMarker.IsEmpty() ? SelectedMarker : Detail.UsesMessageView() ? Detail.Overview : FText::FromString(TEXT("Select a frame to inspect its captured excerpt."));
  if (const auto F=FrameCache.FindRef(SelectedFrame); F && F->bLinkable)
  {
   double Best=TNumericLimits<double>::Max();

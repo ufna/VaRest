@@ -10,7 +10,7 @@ import time
 
 VERSIONS = ('2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05')
 ID = {'type': 'string', 'pattern': '^[0-9]+-[0-9]+$'}
-PROTOCOL = {'type': 'string', 'enum': ['HTTP', 'WebSocket', 'Socket.IO', 'WebRTC', 'GraphQL']}
+PROTOCOL = {'type': 'string', 'enum': ['HTTP', 'WebSocket', 'Socket.IO', 'WebRTC', 'TCP', 'UDP', 'GraphQL']}
 LIMIT = {'type': 'integer', 'minimum': 1, 'maximum': 64}
 BINDING = {'type': 'string', 'pattern': '^[1-9][0-9]{0,19}$'}
 MODEL_TOOLS = {
@@ -107,6 +107,13 @@ def call(folder, name, args):
         return {'records': rows}
     if name == 'varest_stats':
         times = sorted(r['durationMs'] for r in rows if 'durationMs' in r)
+        if args.get('protocol') in ('TCP', 'UDP'):
+            return {'count': len(rows), 'ready': sum(bool(r.get('ready')) for r in rows),
+                    'queuedMessages': sum(r.get('queuedMessages', 0) for r in rows),
+                    'receivedMessages': sum(r.get('receivedMessages', 0) for r in rows),
+                    'dropped': sum(r.get('dropped', 0) for r in rows),
+                    'queuedBytes': sum(r.get('queuedBytes', 0) for r in rows),
+                    'receivedBytes': sum(r.get('receivedBytes', 0) for r in rows)}
         if args.get('protocol') == 'GraphQL':
             return {'count': len(rows), 'outcomes': dict(collections.Counter(r['state'] for r in rows)),
                     'fieldOrRequestErrors': sum(r.get('errors', 0) for r in rows),
@@ -124,6 +131,13 @@ def call(folder, name, args):
     row = rows[0]
     hints = []
     attempts = row.get('attempts', [])
+    if row.get('protocol') == 'TCP':
+        if row.get('framing') == 'Raw':
+            hints.append('A TCP read can split or combine writes. Check the framing agreed with the peer.')
+        if row.get('attemptCount', 0) > 1:
+            hints.append('Reconnects abandon pending writes. Check application acknowledgements before retrying.')
+    if row.get('protocol') == 'UDP' and row.get('dropped'):
+        hints.append('Compare datagram size and receive queue limits. The drop count only covers local observations.')
     if row.get('protocol') == 'GraphQL':
         if row.get('errors'):
             hints.append('Inspect GraphQL error paths and preserve usable partial data even on HTTP 200.')

@@ -134,6 +134,13 @@ bool FVaRestInspectorHistoryTest::RunTest(const FString& Parameters)
  Model.ReadSocketDetails(Row);
  if (!TestEqual(TEXT("search reaches past the view limit"), Model.Frames().Num(),1)) return false;
  TestEqual(TEXT("search found old message"), Model.Frames()[0]->Id,uint64(3));
+ Row.SocketProtocol=TEXT("TCP");
+ Row.SocketEntry=TEXT("Raw");
+ Model.SelectFrame(3);
+ Model.ReadSocketDetails(Row);
+ TestTrue(TEXT("native view explains stream boundaries"), Model.Details().Overview.ToString().Contains(TEXT("TCP reads")));
+ TestFalse(TEXT("no fake upgrade"), Model.Details().Connection.ToString().Contains(TEXT("Handshake")));
+ TestTrue(TEXT("no capture of native payloads"), Model.Details().FrameOverview.ToString().Contains(TEXT("Metadata only")));
  return true;
 }
 #endif

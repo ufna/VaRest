@@ -220,6 +220,35 @@ bool FVaRestInspectorFeatureExportTest::RunTest(const FString& Parameters)
   if (!TestEqual(TEXT("Only selected connection"),Entries.Num(),1)) return false;
   TestEqual(TEXT("Only explicitly selected messages"),Entries[0].Get(TEXT("_dataChannelMessages")).Num(),N);
  }
+ for (const TCHAR* Protocol : {TEXT("TCP"),TEXT("UDP")})
+ {
+  FVaRestTraceSocket Native; Native.SocketId=FVaRestTrace::NewSocketId(); Native.Protocol=Protocol;
+  Native.Url=FString(Protocol)+TEXT("://local/1");
+  FeatureTesting::Emit(EVaRestTraceKind::Socket,1.,Native);
+  Open.SocketId=Native.SocketId; Open.Protocol=TEXT("Raw");
+  FeatureTesting::Emit(EVaRestTraceKind::SocketAttempt,2.,Open);
+  FVaRestTraceSocketFrame Msg; Msg.SocketId=Native.SocketId; Msg.AttemptId=1; Msg.FrameId=FVaRestTrace::NewSocketFrameId();
+  Msg.Kind=EVaRestTraceSocketFrameKind::Binary; Msg.Bytes=9;
+  FeatureTesting::Emit(EVaRestTraceKind::SocketFrame,3.,MoveTemp(Msg));
+  FVaRestTraceSocketNote Drop; Drop.SocketId=Native.SocketId; Drop.AttemptId=1; Drop.Count=3; Drop.Kind=EVaRestTraceSocketNoteKind::ReceiveDropped;
+  FeatureTesting::Emit(EVaRestTraceKind::SocketNote,4.,MoveTemp(Drop)); F.DrainCapture();
+  FVaRestInspectorFilter Filter; Filter.SetText(FString::Printf(TEXT("is:%s method:%s"),Protocol,Protocol));
+  Inspector.ForEachRecord([&](const FVaRestInspectorRecordView& R)
+  {
+   TestEqual(TEXT("native protocol filter"),Filter.Matches(R),R.RequestId==Native.SocketId);
+   if (R.RequestId!=Native.SocketId) return;
+   TestEqual(TEXT("native receive losses"),R.SocketDroppedFrames,uint64(3));
+   TestEqual(TEXT("no fake upgrade"),R.FinalStatus,0);
+  });
+  const FString Path=FPaths::Combine(Directory,FString(Protocol)+TEXT(".har"));
+  FVaRestInspectorExportOptions Only; Only.SocketIds.Add(Native.SocketId);
+  Jobs.Add(Inspector.ExportHar(Path,Only));
+  const auto Entries=ReadHar(*this,Path,Jobs.Last());
+  if (!TestEqual(TEXT("native export"),Entries.Num(),1)) return false;
+  TestEqual(TEXT("native HAR resource"),Entries[0].Get(TEXT("_resourceType")).AsString(),FString(Protocol).ToLower());
+  TestEqual(TEXT("native HAR size"),Entries[0].Get(TEXT("_socketMessages"))[0].Get(TEXT("bytes")).AsInt(),9);
+  TestTrue(TEXT("native HAR metadata only"),Entries[0].Get(TEXT("_varest")).Get(TEXT("metadataOnly")).AsBool());
+ }
  // Explicit empty and sockets-disabled selection are checked on a fresh, nonempty capture.
  SocketHistory(F,Id); FVaRestInspectorExportOptions Empty; Empty.bRestrictRequestIds=true;
  const FString EmptyPath=FPaths::Combine(Directory,TEXT("empty.har")); Jobs.Add(Inspector.ExportHar(EmptyPath,Empty));
