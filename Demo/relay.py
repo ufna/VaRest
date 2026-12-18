@@ -223,6 +223,10 @@ def run(args):
                 if result.returncode == 0 and b"RELAY COMPLETE 20/20" not in log:
                     raise SystemExit("Relay stopped before all twenty checks finished.")
                 return result.returncode
+            if sys.platform.startswith("linux"):
+                # UE 5.9 can deadlock while loading CascadeRuntime and queuing a render heartbeat.
+                # Only this Slate sample uses single-threaded rendering. VaRest keeps its I/O workers.
+                cmd.append("-norenderthread")
             return subprocess.run(cmd).returncode
         finally:
             service.shutdown()

@@ -6,7 +6,7 @@ Trace a request from your game to a local service. Pick any of twenty experiment
 
 [Experiments 13–16](#experiments) cover GraphQL. Load a partial profile, retry a reward without granting it twice and follow a score over SSE or WebSocket. The [desktop source download](https://github.com/ufna/VaRest/releases/tag/v2.2.0) includes the plugin and local service.
 
-**Optional PsData lab.** [Prepare Relay with PsData 2.1](https://github.com/ufna/VaRest/tree/develop/Tools/psdata) to run experiment 01 with a reactive model. See its level event in the game and compare the old and new values in **Inspector → Models**.
+**Optional PsData lab.** [Prepare Relay with PsData 2.1](https://github.com/ufna/VaRest/tree/v2.2.0/Tools/psdata) to run experiment 01 with a reactive model. See its level event in the game and compare the old and new values in **Inspector → Models**.
 
 ## First launch
 
@@ -35,6 +35,8 @@ python3 relay.py play "/Users/Shared/Epic Games/UE_5.9/Engine/Binaries/Mac/Unrea
 # Linux
 python3 relay.py play /path/to/UE_5.9
 ```
+
+On Linux, this launcher passes `-norenderthread` for the graphical sample. It avoids a startup lock between UE 5.9’s Cascade module and render heartbeat. The game still uses Vulkan and VaRest’s networking workers. If the editor itself stalls during Cascade startup, launch it with the same flag for this project. The plugin does not change rendering settings.
 
 ## Experiments
 
@@ -66,6 +68,8 @@ Experiments 17–20 use native IPv4 sockets. Their main actions stay on loopback
 **Try two devices.** Open experiment 19 on two computers on the same trusted LAN. Choose **Listen on LAN** on one and **Advertise on LAN** on the other within a few seconds. Match the room number and free seats. The sender announces the room twice per second for ten seconds on `239.255.42.62:38772`. Discovery never joins a session. If the listener times out, check multicast support, firewall rules and Wi-Fi client isolation. **Try locally** needs no second device.
 
 **Read the flight trace.** In experiment 20, open the receiving TCP connection in Inspector. Look for 30 messages and 90 payload bytes. Each sample carries the sequence number, speed in m/s and fuel percentage. Four length bytes per sample travel separately from that payload.
+
+![UE 5.9 plotting received TCP telemetry during experiment 20](https://raw.githubusercontent.com/ufna/VaRest/v2.2.0/docs/release/relay-flight.jpg)
 
 For experiments 13–16, open **Tools → VaRest Network Inspector → GraphQL** before starting. Select a row to see the operation, variable and data shapes, field errors and recent events. The local service recognizes only these demo operations. The separate GraphQL.js reference tests exercise a real schema.
 

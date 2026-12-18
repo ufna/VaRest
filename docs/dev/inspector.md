@@ -65,7 +65,7 @@ Hex and binary **Save excerpt** require an actually captured binary prefix. A de
 
 ## Connections and frames
 
-Use **TCP** or **UDP** for [native sockets](sockets.md). The connection view shows role, framing, open time, retry history and drops. **Messages** counts inbound payloads and accepted outbound writes. TCP raw reads may combine or split writes. Native captures always omit addresses and payload bytes, including when binary excerpts are enabled. HAR uses resource types `tcp` and `udp`, status zero and `_socketMessages` with sizes.
+Use **TCP** or **UDP** for [native sockets](sockets.md). The connection view shows role, framing, open time, retry history and drops. **Messages** counts inbound payloads and accepted outbound writes. The **Framing** column identifies the TCP framing or UDP datagram. The **Body** tab and **Inspect body** action are hidden for metadata-only native traffic. TCP raw reads may combine or split writes. Native captures always omit addresses and payload bytes, including when binary excerpts are enabled. HAR uses resource types `tcp` and `udp`, status zero and `_socketMessages` with sizes.
 
 Use the **WebSocket** filter for WebSockets and **Socket.IO** for Socket.IO sessions. Choose **WebRTC** or search for `is:webrtc` to see native VaRest peers. **All** shows every transport. Relay experiment 11 creates two rows in the same game instance.
 

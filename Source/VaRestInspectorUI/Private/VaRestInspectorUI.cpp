@@ -167,7 +167,12 @@ namespace
 				FrameWidths[Index] = Widths[Index];
 				constexpr float Compact[] = {40, 40, 70, 77, 68, 122, 76, 82, 50, 85, 100};
 				PeerWidths[Index] = Compact[Index];
-				FrameHeader->AddColumn(SHeaderRow::Column(FrameColumns[Index]).DefaultLabel(FText::FromName(FrameColumns[Index]))
+				const FText Label = FText::FromName(FrameColumns[Index]);
+				FrameHeader->AddColumn(SHeaderRow::Column(FrameColumns[Index]).DefaultLabel_Lambda([Weak, Index, Label]
+				{
+					const auto Panel = Weak.Pin();
+					return Index == 4 && Panel && Panel->Model->Details().bNativeSocket ? FText::FromString(TEXT("Framing")) : Label;
+				})
 					.ManualWidth_Lambda([Weak, Index] { const auto Panel = Weak.Pin(); return Panel ? (Panel->bPeerColumns ? Panel->PeerWidths : Panel->FrameWidths)[Index] : 90.f; })
 					.OnWidthChanged_Lambda([Weak, Index](float Width) { if (auto Panel = Weak.Pin(); Panel && FMath::IsFinite(Width)) (Panel->bPeerColumns ? Panel->PeerWidths : Panel->FrameWidths)[Index] = FMath::Clamp(Width, 40.f, 600.f); }));
 			}
@@ -430,7 +435,12 @@ namespace
 								+ SVerticalBox::Slot().AutoHeight()
 								[
 									SNew(SHorizontalBox)
-									+ SHorizontalBox::Slot().FillWidth(1)[SNew(SSearchBox).HintText(FText::FromString(TEXT("Filter by dir:in, kind:binary or channel:varest"))).OnTextChanged_Lambda([Weak](const FText& Text) { if (auto Panel = Weak.Pin()) Panel->Model->SetFrameFilter(Text.ToString()); })]
+									+ SHorizontalBox::Slot().FillWidth(1)[SNew(SSearchBox).HintText_Lambda([Weak]
+									{
+										const auto Panel = Weak.Pin();
+										return FText::FromString(Panel && Panel->Model->Details().bNativeSocket ?
+											TEXT("Filter by dir:in or kind:binary") : TEXT("Filter by dir:in, kind:binary or channel:varest"));
+									}).OnTextChanged_Lambda([Weak](const FText& Text) { if (auto Panel = Weak.Pin()) Panel->Model->SetFrameFilter(Text.ToString()); })]
 									+ SHorizontalBox::Slot().AutoWidth()[SNew(SCheckBox).Visibility_Lambda([Weak] { const auto Panel = Weak.Pin(); return Panel && Panel->Model->Details().UsesMessageView() ? EVisibility::Collapsed : EVisibility::Visible; }).IsChecked_Lambda([Weak] { const auto Panel = Weak.Pin(); return Panel && Panel->bHideEngineIo ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
 										.OnCheckStateChanged_Lambda([Weak](ECheckBoxState State) { if (auto Panel = Weak.Pin()) { Panel->bHideEngineIo = State == ECheckBoxState::Checked; Panel->Model->SetHideEngineIo(Panel->bHideEngineIo); } })[SNew(STextBlock).Text(FText::FromString(TEXT("Hide Engine.IO")))]]
 									+ SHorizontalBox::Slot().AutoWidth()[SNew(SCheckBox).Visibility_Lambda([Weak] { const auto Panel = Weak.Pin(); return Panel && Panel->Model->Details().UsesMessageView() ? EVisibility::Collapsed : EVisibility::Visible; }).IsChecked_Lambda([Weak] { const auto Panel = Weak.Pin(); return Panel && Panel->bHideControl ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
@@ -446,7 +456,9 @@ namespace
 								+ SVerticalBox::Slot().AutoHeight()
 								[
 									SNew(SHorizontalBox)
-									+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Text(FText::FromString(TEXT("Inspect body"))).OnClicked_Lambda([Weak] { if (auto Panel = Weak.Pin()) { Panel->DetailTab = 4; Panel->UpdateDetails(); } return FReply::Handled(); })]
+									+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Text(FText::FromString(TEXT("Inspect body")))
+										.Visibility_Lambda([this] { return Model->Details().bNativeSocket ? EVisibility::Collapsed : EVisibility::Visible; })
+										.OnClicked_Lambda([Weak] { if (auto Panel = Weak.Pin()) { Panel->DetailTab = 4; Panel->UpdateDetails(); } return FReply::Handled(); })]
 									+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Text(FText::FromString(TEXT("Linked request / reply"))).Visibility_Lambda([Weak] { const auto Panel = Weak.Pin(); return Panel && Panel->Model->Details().UsesMessageView() ? EVisibility::Collapsed : EVisibility::Visible; }).IsEnabled_Lambda([Weak] { const auto Panel = Weak.Pin(); return Panel && Panel->Model->Details().LinkedFrameId != 0; }).OnClicked_Lambda([Weak]
 										{ if (auto Panel = Weak.Pin()) { const uint64 Id = Panel->Model->Details().LinkedFrameId; if (Id) { Panel->bFrameFollow = false; Panel->Model->RevealFrame(Id); Panel->Model->Refresh(FPlatformTime::Seconds()); Panel->UpdateDetails(); for (const auto& Frame : Panel->Model->Frames()) if (Frame->Id == Id) { Panel->FrameList->SetSelection(Frame); Panel->FrameList->RequestScrollIntoView(Frame); break; } } } return FReply::Handled(); })]
 								]
@@ -668,13 +680,20 @@ namespace
 			return SNew(SButton).Text_Lambda([this, Index, Label=FText::FromString(Name)] { return Index == 6 && Model->Details().UsesMessageView() ? FText::FromString(TEXT("Messages")) : Label; })
 				.ForegroundColor_Lambda([this, Index] { return DetailTab == Index ? FSlateColor(FLinearColor(1.f, .76f, .26f)) : FSlateColor::UseForeground(); })
 				.Visibility_Lambda([this, Index]
-			{ const bool Socket = Model->Details().bSocket; return ((Index == 1 || Index == 2 || Index == 3) && Socket) || ((Index == 6 || Index == 7) && !Socket) ? EVisibility::Collapsed : EVisibility::Visible; }).OnClicked_Lambda([this, Index]
+				{
+					const auto& Detail = Model->Details();
+					const bool bHidden = ((Index == 1 || Index == 2 || Index == 3) && Detail.bSocket)
+						|| ((Index == 6 || Index == 7) && !Detail.bSocket)
+						|| (Index == 4 && Detail.bNativeSocket);
+					return bHidden ? EVisibility::Collapsed : EVisibility::Visible;
+				}).OnClicked_Lambda([this, Index]
 			{ DetailTab = Index; Model->EnableStats(Index == 5); UpdateDetails(); return FReply::Handled(); });
 		}
 		void UpdateDetails()
 		{
 			const auto& Detail = Model->Details();
-			if (Detail.bSocket && (DetailTab == 1 || DetailTab == 2 || DetailTab == 3)) DetailTab = 7;
+			if (Detail.bNativeSocket && DetailTab == 4) DetailTab = 6;
+			else if (Detail.bSocket && (DetailTab == 1 || DetailTab == 2 || DetailTab == 3)) DetailTab = 7;
 			else if (!Detail.bSocket && (DetailTab == 6 || DetailTab == 7)) DetailTab = 0;
 			if (Detail.UsesMessageView() != bPeerColumns && MessageHeader)
 			{
@@ -705,7 +724,7 @@ namespace
 					(Model->IsCapturing() ?
 						TEXT("Waiting for traffic\n\nPress Play and send a VaRest request or open a connection. If the list stays empty, clear the search and select All scopes.") :
 						TEXT("Capture paused\n\nResume capture, then send a request or open a connection while playing.")) :
-					TEXT("Select a request or connection\n\nHTTP    /    Open Timing to compare attempts and retries.\n\nWebSocket and Socket.IO    /    Open Frames to follow a message and its reply.\n\nWebRTC    /    Open Connection for ICE and latency, or Messages for DataChannel traffic."));
+					TEXT("Select a request or connection\n\nHTTP    /    Open Timing to compare attempts and retries.\n\nWebSocket and Socket.IO    /    Open Frames to follow a message and its reply.\n\nWebRTC    /    Open Connection for ICE and latency, or Messages for DataChannel traffic.\n\nTCP and UDP    /    Open Messages for direction, framing and size. Payloads stay private."));
 			}
 			if (DetailTab == 4)
 			{
