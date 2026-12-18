@@ -20,6 +20,12 @@ def check(name, base, web=True):
         files = archive.namelist()
         require(archive.testzip() is None, 'ZIP integrity')
         require(len(files) == len(set(f.casefold() for f in files)), 'Duplicate archive entry')
+        if name == 'Relay-source':
+            relay = archive.read('Relay/relay.py').decode()
+            lessons = archive.read('Relay/README.md').decode()
+            code = archive.read('Relay/Plugins/RelayLab/Source/RelayLab/Private/RelaySockets.cpp').decode()
+            require('RELAY COMPLETE 20/20' in relay and 'RELAY COMPLETE 20/20' in lessons, 'Relay lesson count')
+            require('RunDiscovery()' in code and 'RunTelemetry()' in code, 'Relay native experiments')
         for f in files:
             parts = PurePosixPath(f).parts
             require(parts[0] == base.split('/')[0] and '..' not in parts and '\\' not in f, f)
@@ -65,9 +71,16 @@ def check_site():
         if not VERSION.endswith('-dev'):
             require(f'"softwareVersion":"{VERSION}"' in homepage, 'Site version')
             require(f'/blob/v{VERSION}/docs/dev/graphql.md' in homepage, 'GraphQL guide tag')
+            require(f'/blob/v{VERSION}/docs/dev/sockets.md' in homepage, 'Native socket guide tag')
+            require(f'/blob/v{VERSION}/docs/release/socket-performance.md' in homepage, 'Socket benchmark tag')
+            require(f'/tree/v{VERSION}/Tools/psdata' in homepage, 'PsData example tag')
             require(f'/releases/tag/v{VERSION}' in homepage, 'Site download tag')
             require(f'VaRest {VERSION}' in homepage, 'Visible release version')
         require(archive.read('preview.png') == (ROOT / 'docs/release/varest2.png').read_bytes(), 'Social cover')
+        for protocol in ('tcp', 'udp'):
+            require(f'data-packet="{protocol}"' in homepage, protocol + ' simulation')
+            require(archive.read(protocol + '.jpg') == (ROOT / 'site' / (protocol + '.jpg')).read_bytes(),
+                    protocol + ' Inspector capture')
         pages = {'': 'app.js'}
         if 'play/game.html' in archive.namelist():
             pages.update({'play/': 'play.js', 'play/duo/': 'duo.js'})
@@ -94,6 +107,9 @@ def main():
         require({item['Name'] for item in desc['Plugins']} == {'VaRest', 'PsData'}, 'Adapter dependencies')
         require('VaRestPsData/Source/VaRestPsData/Public/VaRestPsData.h' in files, 'Adapter header')
         require(desc['VersionName'] == VERSION, 'Adapter version')
+        if not VERSION.endswith('-dev'):
+            require(f'/tree/v{VERSION}/' in desc['DocsURL'], 'Adapter docs tag')
+            require(b'/VaRest/tree/develop/' not in archive.read('VaRestPsData/README.md'), 'Adapter guide tag')
     plugin = check('plugin-source', 'VaRest/')
     relay = check('Relay-source', 'Relay/Plugins/VaRest/')
     require(plugin == relay, 'Relay must embed the exact same plugin')

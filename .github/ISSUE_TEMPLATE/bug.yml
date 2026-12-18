@@ -13,7 +13,7 @@ body:
     attributes:
       label: VaRest version, Unreal version and target
       description: Include the tag or commit and whether you used PIE, a packaged build or the browser demo.
-      placeholder: "v2.1.0, UE 5.9, Linux, PIE"
+      placeholder: "v2.2.0, UE 5.9, Linux, PIE"
     validations:
       required: true
   - type: textarea

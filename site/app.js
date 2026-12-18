@@ -31,6 +31,41 @@ highlightSection();
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const graph = document.querySelector('.scene > svg');
+// The recorder illustrates framing and loss locally. Only the native demo opens sockets.
+const recorder = document.querySelector('.packets');
+const loss = recorder.querySelector('#packet-loss');
+const transports = recorder.querySelectorAll('[data-packet]');
+const samples = recorder.querySelectorAll('.packet-path b');
+function showPackets(protocol, drop) {
+  const tcp = protocol === 'tcp';
+  recorder.dataset.transport = protocol;
+  transports.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.packet === protocol)));
+  loss.setAttribute('aria-pressed', String(drop));
+  loss.textContent = drop ? 'Reset loss' : 'Drop sample 02';
+  samples[1].className = drop ? (tcp ? 'resent' : 'missing') : '';
+  samples[1].querySelector('small').textContent = drop ? (tcp ? 'Resent' : 'Lost') : '76 m/s';
+  recorder.querySelector('.packet-result').textContent = tcp
+    ? drop ? 'TCP recovers the missing bytes. The recorder waits for 02 before it can read 03. All three samples arrive in order.'
+           : 'TCP delivers all three samples in order. A length prefix tells the recorder where each sample ends.'
+    : drop ? 'UDP delivers 01 and 03. The recorder can use 03 immediately. The gap stays unless the game requests another copy.'
+           : 'Each UDP datagram holds one sample. All three reach the recorder in this run. UDP can lose or reorder them.';
+  recorder.querySelector('#packet-trace span').textContent = tcp ? 'TCP in Inspector' : 'UDP in Inspector';
+  recorder.querySelector('.packet-stat strong').textContent = tcp
+    ? '32 TCP clients / 96 reconnects' : '4 UDP senders / 230,550 echoes';
+  if (!reduced.matches && samples[0].animate) {
+    samples.forEach((sample, index) => {
+      sample.getAnimations().forEach(animation => animation.cancel());
+      const delay = drop && tcp && index > 0 ? 570 : 0;
+      sample.animate([{opacity:.15, transform:'translateX(-10px)'}, {opacity:1, transform:'none'}],
+        {duration:280, delay:index * 160 + delay, fill:'backwards'});
+    });
+  }
+}
+transports.forEach(button => {
+  button.onclick = () => showPackets(button.dataset.packet, loss.getAttribute('aria-pressed') === 'true');
+});
+loss.onclick = () => showPackets(recorder.dataset.transport || 'tcp', loss.getAttribute('aria-pressed') !== 'true');
+
 // Replay the outcomes from Relay lessons 13–16 locally, without a backend.
 const trace = document.querySelector('#graphql .trace');
 const replay = trace.querySelector('#replay');
@@ -171,15 +206,20 @@ copy.onclick = async () => {
 };
 
 const viewer = document.getElementById('viewer');
+function previewCapture(source) {
+  const full = viewer.querySelector('img');
+  full.src = source.src;
+  full.alt = source.alt;
+  viewer.showModal();
+}
 document.querySelectorAll('[data-image]').forEach(button => {
-  button.onclick = () => {
-    const source = button.querySelector('img');
-    const full = viewer.querySelector('img');
-    full.src = source.src;
-    full.alt = source.alt;
-    viewer.showModal();
-  };
+  button.onclick = () => previewCapture(button.querySelector('img'));
 });
+document.getElementById('packet-trace').onclick = () => previewCapture(
+  recorder.dataset.transport === 'udp'
+    ? {src:'udp.jpg', alt:'Relay lesson 19 in Unreal. Inspector shows one six-byte UDP announcement received on a local socket.'}
+    : {src:'tcp.jpg', alt:'Relay lesson 20 in Unreal. Inspector lists 30 incoming TCP messages of three bytes each using Length32 framing.'}
+);
 viewer.querySelector('button').onclick = () => viewer.close();
 viewer.addEventListener('click', event => {
   if (event.target === viewer) viewer.close();
@@ -203,14 +243,14 @@ if (location.origin === 'https://varest.ufna.dev' &&
   document.addEventListener('click', event => {
     const target = event.target.closest('button, a');
     if (!target) return;
-    if (target.closest('#inspector')) count('inspector');
+    if (target.closest('#inspector, #packet-trace')) count('inspector');
     else if (target.closest('#relay, #duo')) count('relay');
     else if (target.hasAttribute('data-release-link')) count('releases');
     else if (target.href === 'https://github.com/ufna/VaRest') count('github');
 
     // Keep the historical Relay aggregate above. Only an explicit play link
     // expresses launch intent, and gameplay itself stays free of analytics.
-    if (target.closest('#inspector')) track('inspector_open');
+    if (target.closest('#inspector, #packet-trace')) track('inspector_open');
     else if (target.href === 'https://varest.ufna.dev/play/duo/?engine=ue') {
       track('demo_click', { demo: 'signal_chase', runtime: 'unreal' });
     } else if (target.href === 'https://varest.ufna.dev/play/duo/') {
@@ -218,7 +258,7 @@ if (location.origin === 'https://varest.ufna.dev' &&
     } else if (target.href === 'https://varest.ufna.dev/play/') {
       track('demo_click', { demo: 'web_relay', runtime: 'browser' });
     } else if (target.hasAttribute('data-release-link')) {
-      track('download_click', { item: target.closest('#relay') ? 'relay' : 'plugin' });
+      track('download_click', { item: target.closest('#relay') ? 'relay' : target.closest('#psdata') ? 'psdata' : 'plugin' });
     } else if (target.href === 'https://github.com/ufna/VaRest') track('github_click');
     else if (target.getAttribute('href') === '#install') track('setup_click');
   });

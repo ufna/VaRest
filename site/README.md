@@ -1,16 +1,16 @@
 # VaRest site
 
-The homepage leads with the [AI-first workflow](https://varest.ufna.dev/#agent). Each prompt pairs a task for a coding agent with the result in Unreal Editor. The PsData preview and GraphQL examples follow. The [WebRelay playground](https://varest.ufna.dev/play/) starts with the VaRest browser transport. Only the explicit Launch Unreal link downloads the separate Unreal Engine Shipping build. Both layouts support portrait and landscape.
+The homepage leads with the [AI-first workflow](https://varest.ufna.dev/#agent). Each prompt pairs a task for a coding agent with the result in Unreal Editor. PsData, native sockets and GraphQL examples follow. The [WebRelay playground](https://varest.ufna.dev/play/) starts with the VaRest browser transport. Only the explicit Launch Unreal link downloads the separate Unreal Engine Shipping build. Both layouts support portrait and landscape.
 
 [Signal Chase](https://varest.ufna.dev/play/duo/) adds two-player WebSocket and WebRTC play. The packaged site includes the [game](../Tools/duo/README.md) when built with `--play`. Keep the [room service](../Tools/duo/server/README.md) running separately on ufna.dev. The two games share a single Shipping executable. Preserve both when publishing homepage changes. Homepage demo clicks share the existing Relay counter. The game pages do not load analytics.
 
 ## Release packaging
 
-Run `python3 -I Tools/package_site.py` from the repository root before publishing a release. The static site zip, standalone HTML, two source archives and brand kit are separate files under Artifacts. Extract only the site archive at the web root. The three release links point to [GitHub Releases](https://github.com/ufna/VaRest/releases). Attach VaRest2-plugin-source.zip and VaRest2-Relay-source.zip to the corresponding 2.x release. The packaging command performs no upload.
+Run `python3 -I Tools/package_site.py` from the repository root before publishing a release. The static site zip, standalone HTML, three source archives and brand kit are separate files under Artifacts. Extract only the site archive at the web root. The release links point to [GitHub Releases](https://github.com/ufna/VaRest/releases). Run `python3 -IB Tools/check_preview.py` and attach the four archives listed in `SHA256SUMS` plus the checksum file to the corresponding release. The packaging command performs no upload.
 
 A player or developer installing the full plugin can skip release packaging. Extract the VaRest directory into the project's Plugins directory and follow the editor steps on the site. The Python server belongs to the optional sample.
 
-To prepare a custom module set for distribution, use Tools/package_source.py with an unused destination. HTTP and JSON are included by default. Use `--graphql` for queries, mutations and subscriptions. It includes WebSocket. The other options are `--websocket`, `--socketio`, `--webrtc`, `--netdriver`, `--browser` and `--inspector`.
+To prepare a custom module set for distribution, use Tools/package_source.py with an unused destination. HTTP and JSON are included by default. Use `--graphql` for queries, mutations and subscriptions. It includes WebSocket. The other options are `--websocket`, `--socketio`, `--webrtc`, `--netdriver`, `--browser` `--sockets`, `--psdata` and `--inspector`.
 
 ## Artwork
 
@@ -18,7 +18,9 @@ Brand and platform glyphs for Unreal Engine, GitHub, Windows, Apple, Linux and A
 
 To refresh both covers after updating the plugin and homepage versions, install the pinned browser tooling with `npm ci --prefix Tools/testserver/graphql --ignore-scripts`. Run `CHROME="$(command -v google-chrome)" node Tools/browser/capture-cover.cjs` from the repository root. Check the image at 1280 × 640 before packaging.
 
-The [PsData preview](https://varest.ufna.dev/#psdata) simulates an accepted and a rejected player update locally. Its links point to the optional [adapter](../Integrations/VaRestPsData/) and [Relay model lab](../Tools/psdata/) on develop for VaRest 2.2. The 2.1 release links stay pinned until the adapter ships. The [PsData wordmark](https://github.com/PushkinStudio/PsData/blob/develop/docs/assets/psdata-wordmark-dark.svg) includes the Pushkin Studio MIT notice in psdata.svg.
+The [PsData example](https://varest.ufna.dev/#psdata) simulates an accepted and a rejected player update locally. Its links point to the optional [adapter](../Integrations/VaRestPsData/) and [Relay model lab](../Tools/psdata/) for VaRest 2.2. The [PsData wordmark](https://github.com/PushkinStudio/PsData/blob/develop/docs/assets/psdata-wordmark-dark.svg) includes the Pushkin Studio MIT notice in psdata.svg.
+
+The [flight recorder](https://varest.ufna.dev/#sockets) simulates loss and recovery in the browser. The figures come from the [native loopback benchmark](../docs/release/socket-performance.md). Desktop Relay experiments 17–20 open real IPv4 sockets. Each transport links to an Inspector capture from the desktop game. The two captures show the local room announcement and flight data, independently of the loss simulation.
 
 The [Performance chart](https://varest.ufna.dev/#performance) uses the [2.1.0 JSON measurements](../docs/release/json-performance.md). Each size control stores the item count, parse times in ms and retained memory in MiB. Both pairs list Unreal first. Bar lengths are relative to Unreal for the selected size. Keep the hardware, engine version and labels tied to that run when updating the site for another release.
 
@@ -35,7 +37,7 @@ The separate first-party counter sends anonymous GETs to ufna.dev/_va/varest/. T
 GA4 events and Yandex Metrica JavaScript goal IDs share the following names.
 
 - `demo_click` identifies the selected `demo` (`signal_chase` or `web_relay`) and `runtime` (`unreal` or `browser`). It counts an explicit launch click. Game startup and play are outside the measurement.
-- `download_click` identifies the release link by `item` (`plugin` or `relay`).
+- `download_click` identifies the release link by `item` (`plugin`, `psdata` or `relay`).
 - `inspector_open` covers Inspector tabs and enlargements, `setup_click` counts navigation to the install section, and `github_click` counts project root links.
 
 Custom events use fixed values without full addresses, invite codes or other visitor data.

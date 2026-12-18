@@ -67,6 +67,8 @@ Hex and binary **Save excerpt** require an actually captured binary prefix. A de
 
 Use **TCP** or **UDP** for [native sockets](sockets.md). The connection view shows role, framing, open time, retry history and drops. **Messages** counts inbound payloads and accepted outbound writes. The **Framing** column identifies the TCP framing or UDP datagram. The **Body** tab and **Inspect body** action are hidden for metadata-only native traffic. TCP raw reads may combine or split writes. Native captures always omit addresses and payload bytes, including when binary excerpts are enabled. HAR uses resource types `tcp` and `udp`, status zero and `_socketMessages` with sizes.
 
+Compare [the six-byte UDP room announcement](../../site/udp.jpg) with [30 TCP flight samples](../../site/tcp.jpg) in Relay lessons 19 and 20.
+
 Use the **WebSocket** filter for WebSockets and **Socket.IO** for Socket.IO sessions. Choose **WebRTC** or search for `is:webrtc` to see native VaRest peers. **All** shows every transport. Relay experiment 11 creates two rows in the same game instance.
 
 **WebRTC → Connection** shows the peer role, time from starting negotiation to polling Open, signaling milestones, selected ICE path and round-trip time when reported, plus rejected sends and the close reason. While recording, VaRest requests connection stats at most once per second as the game polls. Short connections can finish before a sample arrives. Late capture starts with a partial snapshot.

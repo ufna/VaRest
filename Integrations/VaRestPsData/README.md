@@ -2,11 +2,11 @@
 
 Give a request an existing [PsData](https://github.com/PushkinStudio/PsData) model. VaRest handles the connection, authentication, retries and decoding. PsData keeps the live object, collections, links and change events. The adapter works on the game thread and adds no polling or background synchronization.
 
-**Development branch** | VaRest 2.2 | PsData 2.1 | Unreal Engine 5.9 C++
+**VaRest 2.2** / PsData 2.1 / Unreal Engine 5.9 C++
 
 ## Enable the adapter
 
-1. Place `VaRest`, `PsData` and `VaRestPsData` as siblings under the project's `Plugins` directory. Unreal stops searching when it finds a plugin descriptor. Copy this directory out of the VaRest checkout. The adapter archive contains only this plugin. Obtain PsData separately.
+1. Place `VaRest`, `PsData` and `VaRestPsData` as siblings under the project's `Plugins` directory. Unreal stops searching when it finds a plugin descriptor. Extract **VaRest2-PsData-source.zip** from [GitHub Releases](https://github.com/ufna/VaRest/releases/tag/v2.2.0) or copy this directory out of the VaRest checkout. The adapter archive contains only this plugin. Obtain PsData separately.
 2. Enable **VaRest for PsData** in Unreal Editor and rebuild the project. Its descriptor enables both dependencies. A minimal VaRest build needs JSON, HTTP, GraphQL, WebSocket, NativeOwner and Inspector. The full source package includes them.
 3. Add `"VaRestPsData", "PsData", "VaRestHttp", "VaRestJson", "VaRestGraphQL"` to your C++ module dependencies. Include `PsDataAPI.h` before your model's generated header and `VaRestPsData.h` in the calling source file.
 

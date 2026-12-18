@@ -1,5 +1,27 @@
 # VaRest 2 validation
 
+## VaRest 2.2.0 / 19 December 2026
+
+Linux x86-64, Unreal Engine 5.9 Development Editor. A separate project used the existing engine libraries. UBT graphs were checked before replaying plugin actions and project metadata. The test copies of the modules built without shared PCHs. Native results cover this toolchain. Windows, macOS, mobile, consoles, Wasm packaging and UE6 require separate qualification.
+
+| Check | Result |
+| --- | --- |
+| Unreal Automation | 945 of 945 in one run. This covers 919 VaRest tests, one Relay session boundary test, five PsData adapter cases and 20 upstream PsData tests. The 919 core tests also passed independently. |
+| [PsData 2.1](https://github.com/PushkinStudio/PsData/commit/832f25d9ad7effad281be7a9440dd3e81e81a1da) | All 20 upstream tests passed separately. The optional adapter leaves the main plugin independent of PsData. |
+| Reference servers | 11 of 11. One GraphQL reference test, two PsData integrations and eight Socket.IO cases ran against GraphQL.js 17.1.0 and Socket.IO 4.8.4. |
+| [Replication](../../Tools/psdata/#replication) | WebSocket and WebRTC NetDrivers each replicated a PsData snapshot, a delta and RPCs for two successive clients. Both also passed with 10% simulated packet loss and 35 ms packet lag. |
+| [Relay](../../Demo/) | All 20 desktop experiments passed with and without PsData. The model version delivered one level event. The extracted Relay archive ran with the isolated plugin binaries. All 543 C++ source and header files matched their build inputs. |
+| LAN discovery | On one Linux host, two isolated network namespaces shared a virtual Ethernet link. Relay ignored two invalid announcements and accepted room 42 with three seats. An independent UDP receiver verified all 20 advertisements from Relay. This covers multicast across the link, without testing a physical router or Wi-Fi. |
+| [Socket benchmark](socket-performance.md) | 1,839,301 TCP echoes, 96 reconnects and 230,550 UDP echoes over 120 seconds per transport. Includes game-thread callbacks in both directions. |
+| Browser | Chromium ran the page adapter against GraphQL.js for a partial query, a keyed mutation, SSE and WebSocket. The adapter and streaming checks also passed in Node. These checks cover the bridge independently of a Wasm game build. |
+| Inspector | 35 Inspector automation cases in the main suite. The separate MCP stdio test passed. In a rendered game we inspected [30 TCP samples](../../site/tcp.jpg) and a [six-byte UDP announcement](../../site/udp.jpg). The native message view shows framing and size with no body action. |
+| Source packaging | All 512 combinations of nine packaging flags were staged and checked for expected module selection, source files and platform exclusions. The ZIP audit compared VaRest in the standalone package and in Relay, checked the separate adapter, platform declarations, guides, release links and social cover. |
+| Website | Chromium exercised TCP and UDP loss and recovery controls, reduced motion and mobile navigation. The packaged homepage and standalone HTML fit 27 viewport widths from 320 to 1920 pixels. Intercepted analytics requests verified Inspector and adapter events and no tracking with DNT or GPC. |
+
+**Linux desktop startup.** In UE 5.9 with Vulkan, some launches stalled before the VaRest modules loaded. Stack samples showed the CascadeRuntime static sampler initializer waiting for the render command pipe while the render heartbeat waited for the dynamic loader. The graphical `relay.py play` launcher now supplies `-norenderthread` on Linux. Two consecutive runs from the extracted archive loaded a profile, completed experiments 17–20 and opened Inspector. The plugin and other projects retain their rendering settings. Build source distributions in place. Relocating prebuilt Linux editor modules can invalidate their library search paths.
+
+The editor logs include engine startup warnings, deprecated file-system cache and PsData redirect warnings, plus expected failures from negative fixtures. The isolated test network permits loopback and virtual LAN traffic. `HomeScreen.EnableHomeScreen=0` was supplied to the editor runner and appeared in the startup log.
+
 ## [VaRest 2.2 development](../../Integrations/VaRestPsData/) / PsData / 18 December 2026
 
 Linux x64, UE 5.9 Development Editor and [PsData 2.1 at 832f25d](https://github.com/PushkinStudio/PsData/commit/832f25d9ad7effad281be7a9440dd3e81e81a1da). An isolated project used the existing engine libraries. The plugin actions were checked against fresh UBT graphs and replayed without generating shared PCHs. This check covers editor modules and headless runtime behavior on Linux.

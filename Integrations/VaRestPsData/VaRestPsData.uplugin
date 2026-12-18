@@ -1,7 +1,7 @@
 {
     "FileVersion": 3,
     "Version": 1,
-    "VersionName": "2.2.0-dev",
+    "VersionName": "2.2.0",
     "FriendlyName": "VaRest for PsData",
     "Description": "Bind HTTP, GraphQL and realtime messages to PsData models.",
     "Category": "Network",

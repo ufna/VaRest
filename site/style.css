@@ -118,7 +118,7 @@ p strong{color:var(--white);font-weight:680}
 .model-report p{margin:10px 0 0;padding-bottom:24px;font-size:15px}
 .model-controls:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:0 5% 5%}
 .model-controls .btn{min-height:46px;padding:12px 8px}
-.model-demo,.trace,.bench{border:1px solid #344964;border-radius:12px;background:linear-gradient(116deg,#102439,#0d182a 90%);box-shadow:0 18px 48px #02050840}
+.model-demo,.trace,.bench,.packets{border:1px solid #344964;border-radius:12px;background:linear-gradient(116deg,#102439,#0d182a 90%);box-shadow:0 18px 48px #02050840}
 #performance-title em{display:block}
 #performance:has(.bench[hidden]){display:block}
 .bench{padding:26px 5%}
@@ -152,6 +152,39 @@ p strong{color:var(--white);font-weight:680}
   .metric div{font-size:14px;grid-template-columns:3.7em 1fr 5.2em;gap:9px}
   .bench p{font-size:13px}
   .capture-test{font-size:16px}
+}
+.packets figcaption,.packet-tools,.packet-stat{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.packets figcaption,.packets .packet-stat{font:var(--mono);color:#bfd0e6;margin:0;padding:16px 5%}
+.packets figcaption{text-transform:uppercase;letter-spacing:.07em;border-bottom:1px solid var(--line)}
+.packets figcaption span{color:#7fe8df}
+.packet-tools{padding:18px 5% 0;font-weight:700;font-size:15px}
+.packet-tools [role=group]{display:flex;background:#070f1c;border-radius:7px;padding:4px}
+.packet-tools button{border-radius:5px;padding:8px 18px;line-height:1.55}
+.packet-tools [aria-pressed=true]{background:var(--gold);color:var(--night)}
+#packet-loss{color:var(--gold);background:#ffda2309;border:1px solid #ffda2366;min-width:9.6em}
+#packet-loss:hover{border-color:var(--gold)}
+.packet-tools button[aria-pressed=false]:hover{background:#ffda2310}
+.packet-path{display:grid;grid-template-columns:repeat(5,1fr);align-items:center;text-align:center;position:relative;isolation:isolate;gap:4%;padding:38px 5% 24px;font:var(--mono);color:var(--copy);background:radial-gradient(ellipse at center,#30548340,transparent 71%)}
+.packet-path::before{content:"";position:absolute;inset:calc(50% + 6px) 12% auto;border-top:2px dashed #78b9d1;z-index:-1}
+.packet-path span{display:grid;justify-items:center;gap:6px;color:var(--white)}
+.packet-path .icon{width:45px;height:45px;padding:7px;background:#102239;fill:currentColor}
+.packet-path b{border-radius:6px;padding:10px 0;color:#83f5da;background:#10303b;border:1px solid #37746e;font-size:20px;box-shadow:0 6px 12px #02050840}
+.packet-path b.resent{background:#3d3422;border-color:#96782e;color:var(--gold)}
+.packet-path b.missing{background:#352031;border:1px dashed #d66e85;color:#ff9aab}
+.packet-path small{display:block;font:var(--mono)}
+.packets .packet-result{margin:0;padding:0 5% 20px;min-height:6em;font-size:16px;color:#d9e3f2}
+.packets .packet-stat{border-top:1px solid var(--line);flex-wrap:wrap}
+.packet-stat strong{color:var(--white)}
+.packet-stat .guide{gap:7px;min-height:32px}
+@media(max-width:520px){
+  .packet-tools{font-size:13px}
+  .packet-tools button{padding:10px 9px}
+  .packet-path{gap:2%;padding:28px 3% 18px}
+  .packet-path .icon{width:35px;height:35px}
+  .packet-path small,.packets figcaption{font-size:10px}
+  .packet-path b{font-size:17px}
+  .packets .packet-result{min-height:8em;font-size:15px}
+  .packets .packet-stat{display:grid;gap:3px}
 }
 .trace figcaption,.trace button{display:flex;align-items:center}
 .trace figcaption{justify-content:space-between;margin:0;padding:10px 5%;font:var(--mono);letter-spacing:.07em;color:#bfd0e6;text-transform:uppercase;min-height:54px}
@@ -319,7 +352,7 @@ html:has(dialog[open]){overflow:hidden}
   .hero{padding-block:34px}.ribbon .targets{padding-block:20px}
   h1{font-size:min(8vw,112px)}.scene{width:101%;margin:0}
 }
-@media(max-width:1049px){
+@media(max-width:1169px){
   :root{--nav:70px}
   .mast{gap:21px}
   nav{display:none;position:absolute;inset:100% 0 auto;background:var(--night);height:auto;border-block:1px solid var(--line);padding:12px 5.5%;box-shadow:0 14px 24px #02071060}
@@ -402,7 +435,7 @@ html:has(dialog[open]){overflow:hidden}
   .mast{gap:7px}.mast .btn.small{font-size:12px}.github{padding:6px;margin-inline:-4px}
   .actions .btn.ghost>span{text-transform:capitalize}
 }
-@media(min-width:1050px) and (max-width:1230px){
+@media(min-width:1170px) and (max-width:1320px){
   nav{font-size:14px;gap:16px}
   .mast{gap:17px}.brand{font-size:25px}.mast .btn.small{padding-inline:13px}
 }
