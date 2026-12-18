@@ -5,6 +5,8 @@
 #include "VaRestSocketTransport.h"
 #include "VaRestWebRTCSettings.h"
 #include "Engine/World.h"
+#include "Modules/ModuleManager.h"
+#include "UObject/Package.h"
 #include "Net/DataChannel.h"
 #include "IPAddress.h"
 #include "SocketSubsystem.h"

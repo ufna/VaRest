@@ -2,6 +2,7 @@
 #include "VaRestPeer.h"
 #include "VaRestPeerTrace.h"
 #include "VaRestWebRTCSettings.h"
+#include "Containers/Queue.h"
 #include "Modules/ModuleManager.h"
 #if defined(__EMSCRIPTEN__)
 #include "VaRestBrowser.h"
