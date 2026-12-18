@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#070f1c">
-  <title>VaRest 2 — Networking for Unreal Engine</title>
-  <meta name="description" content="AI-friendly networking for Unreal Engine since 2014. Designed for Unreal Engine 6 and Verse. Try the UE 5.9 C++ plugin in your browser.">
-  <script data-release="c7bd5ed194dddaf6172c">// Inlined before the entry scripts and styles so even a missing entry can recover.
+  <title>VaRest 2.1 — GraphQL and networking for Unreal Engine</title>
+  <meta name="description" content="AI-friendly networking for Unreal Engine since 2014. Use GraphQL, HTTP, WebSocket and WebRTC in UE 5.9 C++. Designed for Unreal Engine 6 and Verse.">
+  <script data-release="0822e73ae69b83e8e39f">// Inlined before the entry scripts and styles so even a missing entry can recover.
 (() => {
   if (!/^https?:$/.test(location.protocol)) return;
   const release = document.currentScript.dataset.release;
@@ -76,26 +76,26 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="VaRest">
   <meta property="og:url" content="https://varest.ufna.dev/">
-  <meta property="og:title" content="VaRest 2 — Networking for Unreal Engine">
-  <meta property="og:description" content="Designed for Unreal Engine 6 and Verse. Try the UE 5.9 plugin with HTTP, WebSocket, Socket.IO, WebRTC and an in-editor Network Inspector.">
-  <meta property="og:image" content="https://varest.ufna.dev/preview.png">
+  <meta property="og:title" content="VaRest 2.1 — GraphQL and networking for Unreal Engine">
+  <meta property="og:description" content="New in VaRest 2.1 for UE 5.9. Query player profiles, grant rewards and stream live scores with GraphQL. Debug operations in Unreal Editor.">
+  <meta property="og:image" content="https://varest.ufna.dev/preview.png?v=2.1.0">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="640">
-  <meta property="og:image:alt" content="VaRest 2 for Unreal Engine connects the game to an API server, cache and remote peer.">
+  <meta property="og:image:alt" content="VaRest 2.1 for Unreal Engine connects the game to a GraphQL API, cache and remote peer.">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="VaRest 2 — Networking for Unreal Engine">
-  <meta name="twitter:description" content="AI-friendly networking designed for Unreal Engine 6 and Verse. Play the UE 5.9 demo in your browser.">
-  <meta name="twitter:image" content="https://varest.ufna.dev/preview.png">
-  <meta name="twitter:image:alt" content="VaRest 2 network diagram with an Unreal game, cache, API server and WebRTC peer.">
+  <meta name="twitter:title" content="VaRest 2.1 — GraphQL and networking for Unreal Engine">
+  <meta name="twitter:description" content="GraphQL queries, mutations and subscriptions in UE 5.9 C++. Inspect partial results and live updates in Unreal Editor.">
+  <meta name="twitter:image" content="https://varest.ufna.dev/preview.png?v=2.1.0">
+  <meta name="twitter:image:alt" content="VaRest 2.1 network diagram with an Unreal game, cache, GraphQL API and WebRTC peer.">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <script type="application/ld+json">
-    {"@context":"https://schema.org","@type":"SoftwareApplication","name":"VaRest 2","softwareVersion":"2.0.0","applicationCategory":"DeveloperApplication","operatingSystem":"Windows, macOS, Linux","url":"https://varest.ufna.dev/","image":"https://varest.ufna.dev/preview.png","author":{"@type":"Person","name":"Vladimir Alyamkin","url":"https://ufna.dev/"}}
+    {"@context":"https://schema.org","@type":"SoftwareApplication","name":"VaRest 2","softwareVersion":"2.1.0","releaseNotes":"https://github.com/ufna/VaRest/releases/tag/v2.1.0","featureList":["GraphQL queries, mutations and subscriptions","HTTP and server-sent events","WebSocket, Socket.IO and WebRTC","Unreal Editor Network Inspector"],"applicationCategory":"DeveloperApplication","operatingSystem":"Windows, macOS, Linux","url":"https://varest.ufna.dev/","image":"https://varest.ufna.dev/preview.png?v=2.1.0","author":{"@type":"Person","name":"Vladimir Alyamkin","url":"https://ufna.dev/"}}
   </script>
   <link rel="icon" href="favicon.svg?v=01042292d70ae4b94887" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.png?v=5489dae4a7fa1daaaf6e">
   <link rel="stylesheet" href="fonts/type.css?v=9ce7cd81d7314944fa58">
-  <link rel="stylesheet" href="style.css?v=94626764049c304472e5">
+  <link rel="stylesheet" href="style.css?v=1a62a61217a78448494c">
   <script>
     // The three subsets are already in the stylesheet. Resolve their metrics before the entrance.
     if (document.fonts) {
@@ -106,7 +106,7 @@
       Promise.all(Array.from(document.fonts, face => face.load())).then(ready, ready);
     }
   </script>
-  <script defer src="app.js?v=02eff055c82ed35172fa"></script>
+  <script defer src="app.js?v=bd6123a239ef96a09c1c"></script>
 </head>
 <body id="top">
 <a class="skip" href="#main">Skip to content</a>
@@ -141,6 +141,7 @@
   <div class="wrap mast">
     <a class="brand" href="#top"><img src="cat.svg?v=29757889cb29a9f86ed3" width="56" height="49" alt="">VaRest <b>2</b></a>
     <nav id="links" aria-label="Main">
+      <a href="#graphql">GraphQL</a>
       <a href="#agent">Built for AI</a>
       <a href="#inspector">Inspector</a>
       <a href="#duo">Demos</a>
@@ -148,7 +149,7 @@
       <a href="#install">Setup</a>
     </nav>
     <a class="github" href="https://github.com/ufna/VaRest" aria-label="VaRest on GitHub" title="VaRest on GitHub"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg></a>
-    <a class="btn small" href="https://github.com/ufna/VaRest/releases" aria-label="VaRest releases on GitHub"><span>Releases</span> <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+    <a class="btn small" href="https://github.com/ufna/VaRest/releases/tag/v2.1.0" data-release-link aria-label="VaRest releases on GitHub"><span>Releases</span> <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
     <button class="menu" aria-label="Navigation" aria-expanded="false" aria-controls="links"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg></button>
   </div>
 </header>
@@ -163,7 +164,7 @@
           <strong><svg class="icon" aria-hidden="true"><use href="#i-verse"/></svg> Verse</strong>
         </a>
         <h1 id="headline"><span>Networking</span> <em>for Unreal</em></h1>
-        <p>Build with your <strong>AI agent</strong> in <strong>UE 5.9</strong> today. Call HTTP APIs, run live lobbies with WebSocket or Socket.IO and connect players with WebRTC.</p>
+        <p>Build with your <strong>AI agent</strong> in <strong>UE 5.9</strong>. Call HTTP and <a href="#graphql">GraphQL</a> APIs, run lobbies over WebSocket or Socket.IO and connect players with WebRTC.</p>
         <div class="actions">
           <a class="btn" href="#install">Get started <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
           <a class="btn ghost" href="#duo"><svg class="icon" aria-hidden="true"><use href="#i-gamepad"/></svg> <span><span class="long">Play the </span>demos</span></a>
@@ -175,7 +176,7 @@
       </div>
       <div class="scene">
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 520" role="img" aria-labelledby="netTitle">
-<title id="netTitle">Game connected to an API, disk cache and a second WebRTC peer</title>
+<title id="netTitle">Unreal game connected to a GraphQL API, disk cache and a WebRTC peer</title>
 <defs>
  <pattern id="grid" width="72" height="36" patternUnits="userSpaceOnUse"><path d="M0 0L72 36M0 36L72 0" fill="none" stroke="#69869e" opacity=".21"/><path d="M34 18h4m-2-2v4" stroke="#8faac8" opacity=".5"/></pattern>
  <radialGradient id="fade"><stop stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
@@ -236,7 +237,7 @@
  <path d="M-27-4h16m-8-8V4" stroke="#ddcfff" stroke-width="4"/><circle cx="24" cy="-7" r="3" fill="#ffda23"/><circle cx="15" cy="-1" r="3" fill="#76e5fa"/>
 </g>
 <g fill="#e1efff" font-family="Plex, monospace" font-weight="600" font-size="15" text-anchor="middle" letter-spacing="1">
- <text x="202" y="47">CACHE</text><text x="510" y="41">API SERVER</text>
+ <text x="202" y="47">CACHE</text><text x="510" y="41">GRAPHQL API</text>
  <text x="151" y="341">UE GAME</text><text x="445" y="455">PEER 02</text>
  <g transform="translate(342 237)"><rect x="-61" y="-16" width="122" height="30" rx="6" stroke="#315951" fill="#111f2a"/><text y="4" fill="#76e5fa" font-size="13">HTTP / WSS</text></g>
  <g transform="translate(269 464)"><rect x="-46" y="-16" width="92" height="30" rx="6" stroke="#55497a" fill="#1b192e"/><text y="4" fill="#c6adff" font-size="13">WebRTC</text></g>
@@ -244,6 +245,7 @@
 </g>
 </svg>
         <div class="routes" aria-hidden="true">
+          <span>GraphQL <b>Score</b> → 10 → 20 → 30</span>
           <span>HTTP <b>GET /profile</b> → 200 OK</span>
           <span>WebSocket <b>connection lost</b> → reconnect</span>
           <span>WebRTC <b>peer A</b> ⇄ peer B</span>
@@ -254,7 +256,7 @@
   </div>
   <div class="ribbon">
     <div class="wrap targets">
-      <span class="version"><i></i> UE 5.9 <small>VaRest 2.0.0</small></span>
+      <span class="version"><i></i> UE 5.9 <small>VaRest 2.1.0</small></span>
       <div class="systems"><span><svg class="icon" aria-hidden="true"><use href="#i-windows"/></svg> Windows</span>
         <span><svg class="icon" aria-hidden="true"><use href="#i-apple"/></svg> macOS</span>
         <span><svg class="icon" aria-hidden="true"><use href="#i-linux"/></svg> Linux</span>
@@ -265,6 +267,35 @@
       <a href="#platforms">Coverage <svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></a>
     </div>
   </div>
+
+  <section class="wrap block" id="graphql" aria-labelledby="graphql-title">
+    <div>
+      <p class="label"><svg class="icon" viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M16 3 27 9.5V22.5L16 29 5 22.5V9.5Z M5 22.5 16 3 27 22.5Z" fill="none" stroke="currentColor" stroke-width="1.8"/>
+        <g fill="currentColor"><circle cx="16" cy="3" r="3"/><circle cx="27" cy="9.5" r="3"/><circle cx="27" cy="22.5" r="3"/><circle cx="16" cy="29" r="3"/><circle cx="5" cy="22.5" r="3"/><circle cx="5" cy="9.5" r="3"/></g>
+      </svg> New in VaRest 2.1</p>
+      <h2 id="graphql-title"><em>GraphQL</em> in Unreal</h2>
+      <p>Show Alex’s level even when inventory fails to load. Use one key so the server can recognize a repeat reward request. Stream live scores over WebSocket or SSE.</p>
+      <a class="guide" href="https://github.com/ufna/VaRest/blob/v2.1.0/docs/dev/graphql.md">Read the GraphQL guide <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+    </div>
+    <figure class="trace">
+      <figcaption>Relay / Sample operations
+        <button type="button" id="replay" hidden><svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v5h5M3 9a7 7 0 1 1 1.4 5"/></svg> Replay</button>
+      </figcaption>
+      <div class="operation">
+        <span>Query <strong>Pilot</strong></span>
+        <div>Alex <b>Level 27</b><small>HTTP 200 <i>/</i> inventory unavailable</small></div>
+      </div>
+      <div class="operation">
+        <span>Mutation <strong>Award</strong></span>
+        <div><b>+10 points</b> once<small>503 → 200 <i>/</i> same key on retry</small></div>
+      </div>
+      <div class="operation">
+        <span>Subscription <strong>Score</strong></span>
+        <div><b>10</b> → <b>20</b> → <b>30</b><small>3 updates <i>/</i> stream complete</small></div>
+      </div>
+    </figure>
+  </section>
 
   <section class="wrap block" id="agent">
     <p class="label">AI-first workflow</p>
@@ -298,7 +329,7 @@
     <section class="wrap block" id="inspector" data-gallery>
       <p class="label"><svg class="icon" aria-hidden="true"><use href="#i-unreal"/></svg> Built-in Network Inspector</p>
       <h2>Debug traffic <em>inside Unreal.</em></h2>
-      <p class="lead">Open <strong>Tools → VaRest Network Inspector</strong> while you play. See HTTP retries, WebSocket frames, Socket.IO events and WebRTC messages as they happen.</p>
+      <p class="lead">Open <strong>Tools → VaRest Network Inspector</strong> while you play. Trace HTTP retries, WebSocket frames, Socket.IO events and WebRTC messages. Open <strong>GraphQL</strong> to find the field that failed on HTTP 200 or follow a subscription through a reconnect.</p>
       <div class="inspection">
         <figure>
           <button class="capture" data-image aria-label="Enlarge the Inspector capture">
@@ -346,10 +377,10 @@
       <p>Try a 503 retry, compare loading times or ping a <strong>WebRTC</strong> peer. Quick play uses VaRest’s browser transport. Saves and both peers stay in your tab.</p>
       <div class="actions">
         <a class="btn" href="https://varest.ufna.dev/play/"><svg class="icon" aria-hidden="true"><use href="#i-gamepad"/></svg> Play in browser</a>
-        <a class="btn ghost" href="https://github.com/ufna/VaRest/releases"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg> Get Relay</a>
+        <a class="btn ghost" href="https://github.com/ufna/VaRest/releases/tag/v2.1.0" data-release-link><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg> Get Relay</a>
       </div>
       <p class="fine">Quick play works in portrait and landscape. Launch the full Unreal Engine game inside Relay with WebGPU.</p>
-      <p class="fine">Download <strong>VaRest2-Relay-source.zip</strong> for <a href="https://github.com/ufna/VaRest/tree/v2.0.0/Demo">12 UE 5.9 experiments</a> with a local Python server, including live orders over SSE.</p>
+      <p class="fine">Download <strong>VaRest2-Relay-source.zip</strong> for <a href="https://github.com/ufna/VaRest/tree/v2.1.0/Demo">16 desktop experiments</a> in UE 5.9. Lessons 13–16 cover GraphQL queries, mutations and subscriptions with a local Python server.</p>
     </div>
     <figure>
       <button class="capture" data-image aria-label="Enlarge the Relay game">
@@ -360,7 +391,7 @@
   </section>
 
   <section class="wrap block" id="install" data-gallery>
-    <p class="label">VaRest 2.0.0 for Unreal Engine</p>
+    <p class="label">VaRest 2.1.0 for Unreal Engine</p>
     <h2>Enable it. <em>Make it yours.</em></h2>
     <div class="showcase setup">
       <div>
@@ -369,7 +400,7 @@
           <li><strong>Enable it in Unreal Editor</strong><p>In Edit → Plugins, search for VaRest and enable it. Allow Unreal to build the modules and restart when prompted.</p></li>
           <li><strong>Choose your defaults</strong><p>Open Edit → Project Settings → Plugins. Set HTTP timeouts, socket connections, WebRTC data channels and traffic capture.</p></li>
         </ol>
-        <a class="btn" href="https://github.com/ufna/VaRest/releases"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg> GitHub Releases <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+        <a class="btn" href="https://github.com/ufna/VaRest/releases/tag/v2.1.0" data-release-link><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg> GitHub Releases <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
         <p class="fine">MIT / Source plugin / Requires a UE 5.9 C++ toolchain</p>
       </div>
       <figure>
@@ -420,6 +451,7 @@
       <tbody>
         <tr><th scope="row">HTTP requests</th><td><span class="yes" aria-label="Included">✓</span></td><td><span class="yes" aria-label="Included">✓</span></td><td>Fetch</td><td><span class="yes" aria-label="Included on request">✓</span></td></tr>
         <tr><th scope="row">Typed JSON</th><td><span class="yes" aria-label="Included">✓</span></td><td><span class="yes" aria-label="Included">✓</span></td><td><span class="yes" aria-label="Included">✓</span></td><td><span class="yes" aria-label="Included on request">✓</span></td></tr>
+        <tr><th scope="row">GraphQL</th><td><span class="yes" aria-label="Included">✓</span></td><td><span class="yes" aria-label="Included">✓</span></td><td><span class="yes" aria-label="Included">✓</span></td><td><span class="sdk">SDK</span></td></tr>
         <tr><th scope="row">Retries &amp; memory cache</th><td><span class="yes" aria-label="Included">✓</span></td><td><span class="yes" aria-label="Included">✓</span></td><td><span class="yes" aria-label="Included">✓</span></td><td><span class="yes" aria-label="Included on request">✓</span></td></tr>
         <tr><th scope="row">Disk cache &amp; offline queue</th><td><span class="yes" aria-label="Included">✓</span></td><td><span class="yes" aria-label="Included">✓</span></td><td><span class="yes" aria-label="Included">✓</span></td><td><span class="sdk">SDK</span></td></tr>
         <tr><th scope="row">WebSocket</th><td><span class="yes" aria-label="Included">✓</span></td><td><span class="yes" aria-label="Included">✓</span></td><td><span class="yes" aria-label="Included">✓</span></td><td><span class="sdk">SDK</span></td></tr>
