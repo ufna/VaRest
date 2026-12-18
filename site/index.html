@@ -78,6 +78,7 @@
       <a href="#agent">AI-first</a>
       <a href="#psdata">PsData</a>
       <a href="#graphql">GraphQL</a>
+      <a href="#performance">Performance</a>
       <a href="#inspector">Inspector</a>
       <a href="#duo">Demos</a>
       <a href="#platforms">Platforms</a>
@@ -291,6 +292,38 @@
     </figure>
   </section>
 
+  <section class="wrap block feature" id="performance" aria-labelledby="performance-title">
+    <div>
+      <p class="label">Performance / VaRest 2.1.0</p>
+      <h2 id="performance-title"><em>5.2–5.5× faster</em> JSON parsing</h2>
+      <p>We parsed four inventory responses with VaRest and Unreal Engine 5.9’s built-in JSON reader. Both started with the same UTF-8 bytes in memory.</p>
+      <p>VaRest parsed the 9.45 MB response in <strong>46.60&nbsp;ms</strong> compared with <strong>253.22&nbsp;ms</strong> for Unreal. In a separate test, VaRest retained about <strong>45% less memory</strong> for the parsed data.</p>
+      <a class="guide" href="https://github.com/ufna/VaRest/blob/develop/docs/release/json-performance.md">See the runs and methodology <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+    </div>
+    <figure class="bench" hidden>
+      <figcaption>Inventory response <span id="bench-count"></span></figcaption>
+      <fieldset aria-label="JSON response size">
+        <label><input type="radio" name="size" data-items="223" data-ms="1.52 0.29" data-mib="0.5 0.3"><span>59 kB</span></label>
+        <label><input type="radio" name="size" data-items="890" data-ms="6.33 1.15" data-mib="2.0 1.2"><span>236 kB</span></label>
+        <label><input type="radio" name="size" data-items="3527" data-ms="25.51 4.69" data-mib="7.9 4.4"><span>944 kB</span></label>
+        <label><input type="radio" name="size" data-items="35074" data-ms="253.22 46.60" data-mib="78.4 43.0" checked><span>9.45 MB</span></label>
+      </fieldset>
+      <div role="status" aria-atomic="true">
+        <div class="metric" id="bench-time">
+          <h3>Median parse time <strong></strong></h3>
+          <div>Unreal <i></i><b></b></div>
+          <div>VaRest <i></i><b></b></div>
+        </div>
+        <div class="metric" id="bench-memory">
+          <h3>Retained memory <strong></strong></h3>
+          <div>Unreal <i></i><b></b></div>
+          <div>VaRest <i></i><b></b></div>
+        </div>
+      </div>
+      <p>UE 5.9 Development Editor / Linux / Ryzen 9 7950X3D<br>Three timing runs. The memory test used Unreal’s FString reader.</p>
+    </figure>
+  </section>
+
   <div class="band">
     <section class="wrap block" id="inspector" data-gallery>
       <p class="label"><svg class="icon" aria-hidden="true"><use href="#i-unreal"/></svg> Built-in Network Inspector</p>
@@ -311,6 +344,7 @@
           <p>Export a connection or just the messages shown in the Inspector to HAR.</p>
         </div>
       </div>
+      <p class="capture-test">In our <a href="https://github.com/ufna/VaRest/blob/develop/docs/release/validation.md#inspector-under-load">Inspector load test</a>, the open editor captured <strong>100,000 synthetic WebRTC messages</strong> at 200 per tick with zero queue drops. The rolling history kept the latest 5,000. Median capture time was <strong>0.24&nbsp;ms per tick</strong>, excluding UI updates and rendering.</p>
     </section>
   </div>
 

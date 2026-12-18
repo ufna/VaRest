@@ -15,6 +15,8 @@ Linux x64, UE 5.9 Development Editor and [PsData 2.1 at 832f25d](https://github.
 
 ## [VaRest 2.1.0](2.1.0.md) / [GraphQL](../dev/graphql.md) / 18 December 2026
 
+The [JSON benchmarks](json-performance.md) compare VaRest 2.1.0 with Unreal Engine 5.9’s built-in reader across four inventory responses. They include individual run medians, a separate retained-memory measurement and reproduction steps.
+
 The release uses the C++ sources from [275c165](https://github.com/ufna/VaRest/commit/275c165012d47e078781531ff4c28934e3bec332). The Linux UE 5.9 run passed 916 of 916 VaRest tests. The isolated editor used plugin and Relay modules compiled and linked from the reviewed build actions against existing engine libraries. The run excluded engine PCH actions. The startup log confirmed `HomeScreen.EnableHomeScreen:0` and included the known LinuxDeviceProfileSelector warning. The Inspector test exercised retention and redaction with 300 operations and 40 updates to one subscription. The MCP stdio contract passed separately.
 
 [Interop.VaRest.GraphQL.ReferencePeer](../../Tools/testserver/graphql/) passed twice against the same GraphQL.js server. It covered partial data, a cached read, an account change, no-store, a lost mutation acknowledgement, validation errors, SSE, two subscriptions on one socket, cancellation, re-subscription after close code 1012, a protocol error response, offline replay, a single unkeyed write on 503 and rejection of an empty 204. Desktop Relay completed all 16 lessons and flushed its queue. The extracted Relay archive repeated the run with the same locally compiled modules after matching their runtime sources.

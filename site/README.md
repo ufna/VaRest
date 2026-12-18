@@ -20,6 +20,8 @@ To refresh both covers after updating the plugin and homepage versions, install 
 
 The [PsData preview](https://varest.ufna.dev/#psdata) simulates an accepted and a rejected player update locally. Its links point to the optional [adapter](../Integrations/VaRestPsData/) and [Relay model lab](../Tools/psdata/) on develop for VaRest 2.2. The 2.1 release links stay pinned until the adapter ships. The [PsData wordmark](https://github.com/PushkinStudio/PsData/blob/develop/docs/assets/psdata-wordmark-dark.svg) includes the Pushkin Studio MIT notice in psdata.svg.
 
+The [Performance chart](https://varest.ufna.dev/#performance) uses the [2.1.0 JSON measurements](../docs/release/json-performance.md). Each size control stores the item count, parse times in ms and retained memory in MiB. Both pairs list Unreal first. Bar lengths are relative to Unreal for the selected size. Keep the hardware, engine version and labels tied to that run when updating the site for another release.
+
 The GraphQL section replays the outcomes of desktop Relay experiments 13–16 in the page. It makes no requests to a GraphQL service. The guide and desktop project links refer to the release tag.
 
 ## Production

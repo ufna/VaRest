@@ -85,6 +85,27 @@ applyLevel.onclick = () => sendLevel(level + 1);
 document.getElementById('model-reject').onclick = () => sendLevel('high');
 document.querySelector('.model-controls').hidden = false;
 
+// The two readings in each pair are Unreal and VaRest, in that order.
+const benchmark = document.querySelector('.bench');
+function showBenchmark() {
+  const size = benchmark.querySelector('input:checked').dataset;
+  document.getElementById('bench-count').textContent = Number(size.items).toLocaleString('en-US') + ' items';
+  function draw(id, pair, unit, summary) {
+    const values = pair.split(' ');
+    const metric = document.getElementById(id);
+    metric.querySelector('strong').textContent = summary(...values.map(Number));
+    metric.querySelectorAll('div').forEach((row, index) => {
+      row.querySelector('b').textContent = values[index] + ' ' + unit;
+      row.querySelector('i').style.setProperty('--share', values[index] / values[0]);
+    });
+  }
+  draw('bench-time', size.ms, 'ms', (ue, vr) => (ue / vr).toFixed(2) + '× faster');
+  draw('bench-memory', size.mib, 'MiB', (ue, vr) => (ue - vr).toFixed(1) + ' MiB less');
+}
+benchmark.addEventListener('change', showBenchmark);
+showBenchmark();
+benchmark.hidden = false;
+
 const promptText = document.getElementById('prompt');
 const copy = document.getElementById('copy');
 const copyText = copy.querySelector('span');

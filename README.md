@@ -13,6 +13,7 @@
   <a href="#graphql-in-unreal">GraphQL</a> &nbsp;|&nbsp;
   <a href="#psdata-models">PsData</a> &nbsp;|&nbsp;
   <a href="docs/dev/using-varest.md">Agent guide</a> &nbsp;|&nbsp;
+  <a href="#json-performance">Performance</a> &nbsp;|&nbsp;
   <a href="#debug-traffic-in-unreal">Inspector</a> &nbsp;|&nbsp;
   <a href="#unreal-engine-6-and-verse">UE6 &amp; Verse</a> &nbsp;|&nbsp;
   <a href="https://github.com/ufna/VaRest/discussions">Discussions</a> &nbsp;|&nbsp;
@@ -85,6 +86,21 @@ Your agent writes ordinary C++ in your game module. VaRest needs no AI service a
 
 [Stream an HTTP response](docs/dev/using-varest.md#stream-an-http-response) with `OnChunk` for raw bytes or `OnSseEvent` for Server-Sent Events.
 
+## JSON performance
+
+VaRest 2.1 parsed four inventory responses **5.2–5.5× faster** than Unreal Engine 5.9’s built-in UTF-8 reader. Both parsers started with the same bytes in memory.
+
+| Inventory response | Unreal Engine | VaRest |
+| --- | ---: | ---: |
+| 223 items / 59 kB | 1.52 ms | 0.29 ms |
+| 890 items / 236 kB | 6.33 ms | 1.15 ms |
+| 3,527 items / 944 kB | 25.51 ms | 4.69 ms |
+| 35,074 items / 9.45 MB | 253.22 ms | 46.60 ms |
+
+These are median parse times on a Ryzen 9 7950X3D running Linux Development Editor. A separate memory test on the largest response measured **43.0 MiB** retained by VaRest versus **78.4 MiB** with Unreal’s FString reader, about **45% less**.
+
+[Explore the chart](https://varest.ufna.dev/#performance) or [see the individual runs and reproduce the test](docs/release/json-performance.md).
+
 ## Debug traffic in Unreal
 
 Open **Tools → VaRest Network Inspector** and press Play. Select an HTTP call to see each attempt, cache hits and timing. For a live connection, follow [WebSocket frames](site/frames.png), [Socket.IO events](site/socketio.png) or [WebRTC traffic](site/channel.png).
@@ -94,6 +110,8 @@ Open **Tools → VaRest Network Inspector** and press Play. Select an HTTP call 
 For GraphQL, ask your agent to run `varest_recent` with `protocol: GraphQL` and diagnose the operation by ID. Reports include error paths and reconnect counts. Documents, variable values and response bodies stay out of MCP reports.
 
 Use **Network** to inject latency, an offline period or a 503. In **AI**, compare against a successful baseline. [Enable local MCP](docs/dev/ai-inspector.md#connect-a-local-coding-agent) to let your agent inspect sanitized reports and replay a recorded HTTP sequence locally without contacting the backend.
+
+In an [Inspector load test](docs/release/validation.md#inspector-under-load), the open editor captured **100,000 synthetic WebRTC messages** at 200 per tick with zero queue drops. The rolling history kept the latest 5,000. The capture service took **0.24 ms per tick** at the median, excluding the view update and rendering.
 
 ## Play Signal Chase
 
@@ -141,6 +159,6 @@ Found a reproducible problem? [Report a bug](https://github.com/ufna/VaRest/issu
 
 ## Development
 
-The checkout includes automation fixtures and the test module. Source releases omit both. See the [development host](docs/dev/host-project.md), [client ownership and cancellation](docs/dev/varest2.md) and [cache and offline contracts](docs/dev/cache-offline.md).
+[VaRest 2.1.0 passed 916 of 916 Unreal Automation checks](docs/release/validation.md) on Linux with UE 5.9. The checkout includes automation fixtures and the test module. Source releases omit both. See the [development host](docs/dev/host-project.md), [client ownership and cancellation](docs/dev/varest2.md) and [cache and offline contracts](docs/dev/cache-offline.md).
 
 [MIT license](LICENSE) / [Vladimir Alyamkin](https://ufna.dev/). Unreal Engine and Verse are trademarks of Epic Games, Inc.

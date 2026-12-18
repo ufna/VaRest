@@ -69,4 +69,6 @@ The default `VaRest` filter runs all product checks. `--smoke` selects ten exact
 
 Run `Tools/run_interop.sh --no-build` separately against the pinned official Socket.IO server. It uses a new output directory, a matching editor and four consecutive loopback ports starting at 19700 by default. The regular `VaRest.SocketIO.Handshake` tests run without Node. See the [validation record](../release/validation.md).
 
-Benchmarks under `Bench.VaRest` require their own fixtures. Raw engine libwebsockets qualification is opt-in. Add `ProjectDefinitions.Add("VAREST_LWS_PROBES=1");` to a dedicated editor target before building it to include the historical W0 probe sources and static dependencies. The regular product transport tests stay enabled without this definition. Proxy and route harnesses require that explicit qualification build. Keep their results separate from the product suite.
+Benchmarks under `Bench.VaRest` require their own fixtures. The [JSON benchmark guide](../release/json-performance.md#repeat-the-benchmark) covers fixture generation, repeated timing runs and a separate memory run.
+
+Raw engine libwebsockets qualification is opt-in. Add `ProjectDefinitions.Add("VAREST_LWS_PROBES=1");` to a dedicated editor target before building it to include the historical W0 probe sources and static dependencies. The regular product transport tests stay enabled without this definition. Proxy and route harnesses require that explicit qualification build. Keep their results separate from the product suite.
