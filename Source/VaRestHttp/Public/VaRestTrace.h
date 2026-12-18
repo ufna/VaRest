@@ -468,7 +468,7 @@ enum class EVaRestTraceSocketDirection : uint8 { In, Out };
 enum class EVaRestTraceSocketFrameKind : uint8 { Text, Binary };
 enum class EVaRestTraceSocketMessageKind : uint8 { Message, Request, Reply, ErrorReply, Control };
 enum class EVaRestTraceSocketLane : uint8 { Bypass, Ready, Backlog };
-enum class EVaRestTraceSocketNoteKind : uint8 { SendDropped, RequestEnded, Flow, Backpressure, Channel, Ping, Peer };
+enum class EVaRestTraceSocketNoteKind : uint8 { SendDropped, RequestEnded, Flow, Backpressure, Channel, Ping, Peer, ReceiveDropped };
 enum class EVaRestTraceSocketDropReason : uint8 { Volatile, Overflow, Rejected, StalePin, SendLimit };
 enum class EVaRestTraceSocketRequestOutcome : uint8 { Replied, ErrorReply, Timeout, Connection, Canceled };
 enum class EVaRestTraceSocketChannelState : uint8 { Up, Down, Refused };
