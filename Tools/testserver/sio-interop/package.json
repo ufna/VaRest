@@ -4,6 +4,7 @@
   "private": true,
   "description": "Local VaRest interop with the current official Socket.IO peer",
   "dependencies": {
-    "socket.io": "4.8.4"
+    "socket.io": "4.8.4",
+    "ws": "8.23.4"
   }
 }

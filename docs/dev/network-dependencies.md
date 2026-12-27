@@ -10,8 +10,8 @@ Linux x86-64 source review on 16 December 2026. Run `python3 -IB Tools/network_i
 | Native serialization | RapidJSON 1.1.0 plus UE JSON | UE build owner |
 | Native DataChannel | WebRTC 5414 / M109 | UE build owner. Verify Chromium security backports and the supported upgrade path with the vendor |
 | Wasm | UE SDK Emscripten 6.0.10 | UE build owner. Browsers supply Fetch, WebSocket, WebTransport and RTCPeerConnection |
-| Current interop only | Socket.IO 4.8.4, socket.io-parser 4.2.7, engine.io 6.6.13 and ws 8.23.3 | Pinned [test lock](../../Tools/testserver/sio-interop/package-lock.json), zero npm audit findings on the review date |
-| HTTP/3 fixture only | aioquic 1.9.3 and cryptography 51.0.1 | [Pinned requirements](../../Tools/browser/requirements.txt) |
+| Socket.IO interop only | Socket.IO 4.8.4, socket.io-parser 4.2.7, engine.io 6.6.13 and ws 8.23.4 | [Test lock](../../Tools/testserver/sio-interop/package-lock.json) |
+| HTTP/3 fixture only | aioquic 1.10.0 and cryptography 51.0.1 | [Pinned requirements](../../Tools/browser/requirements.txt) |
 
 ## Scope of the WebSocket update
 
@@ -31,6 +31,8 @@ Use HTTPS or WSS for sessions. VaRest rejects known credential headers and appli
 
 The [Socket.IO test server](../../Tools/testserver/sio-interop/) runs one pinned official version on loopback. Recovery is enabled and disabled on separate ports. Unreal Automation checks EIO 3 rejection and missing `maxPayload` with scripted frames on the existing fake socket transport. These are behavior checks. They do not certify specific historical server builds.
 
-The [Duo service](../../Tools/duo/server/package-lock.json) has its own lockfile with `ws` 8.23.3. Neither Node installation is part of the Unreal plugin.
+The [Duo service](../../Tools/duo/server/package-lock.json), [GraphQL reference server](../../Tools/testserver/graphql/package-lock.json) and Socket.IO test server each pin [ws 8.23.4](https://github.com/websockets/ws/releases/tag/8.23.4) as of 27 December 2026. The explicit Socket.IO pin makes the shared Engine.IO and Socket.IO adapter dependency visible to Dependabot version updates. Run `npm ls ws --all` after `npm ci` in each directory to check for older nested copies. The Unreal plugin ships without these Node packages.
 
-[Dependabot](../../.github/dependabot.yml) proposes weekly updates for both npm projects, the WebTransport Python requirements and GitHub Actions. [Dependency checks](../../.github/workflows/dependencies.yml) run on pull requests, pushes to develop and a weekly schedule. They audit the tracked npm locks and the Python fixture, and run the room tests. Unreal's third-party libraries and the vendored browser bundle still require separate review.
+[Dependabot](../../.github/dependabot.yml) proposes weekly updates for all three npm projects, the WebTransport Python requirements and GitHub Actions. Compatible `ws` version updates share one pull request. After merging a Duo dependency change, [redeploy the room service](../../Tools/duo/server/README.md#deploy) to update the running process.
+
+[Dependency checks](../../.github/workflows/dependencies.yml) run on pull requests, pushes to develop and a weekly schedule. They audit the tracked npm locks and the Python fixture, then exercise the GraphQL browser adapter and Duo rooms. Unreal's third-party libraries and the vendored browser bundle still require separate review.

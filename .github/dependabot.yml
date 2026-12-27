@@ -5,6 +5,10 @@ updates:
       - /Tools/testserver/graphql
       - /Tools/testserver/sio-interop
       - /Tools/duo/server
+    groups:
+      websocket:
+        patterns: ["ws"]
+        group-by: dependency-name
     schedule:
       interval: weekly
   - package-ecosystem: pip
