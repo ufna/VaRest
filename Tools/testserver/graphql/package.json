@@ -7,7 +7,7 @@
     "graphql": "17.1.0",
     "graphql-sse": "2.6.4",
     "graphql-ws": "6.5.0",
-    "ws": "8.23.3"
+    "ws": "8.23.4"
   },
   "devDependencies": {
     "playwright-core": "1.66.1"
