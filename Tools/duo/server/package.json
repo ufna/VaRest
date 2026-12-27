@@ -4,5 +4,5 @@
   "type": "module",
   "scripts": { "start": "node rooms.js", "test": "node --test rooms.test.js" },
   "engines": { "node": ">=22" },
-  "dependencies": { "ws": "8.23.3" }
+  "dependencies": { "ws": "8.23.4" }
 }
