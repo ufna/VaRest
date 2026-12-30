@@ -1,0 +1,6 @@
+# Keep the small, editable site inputs in normal Git even with global LFS rules.
+site/** -filter
+docs/brand/** -filter
+docs/release/** -filter
+Tools/duo/web/** -filter
+Tools/browser/** -filter

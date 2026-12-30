@@ -38,12 +38,15 @@ def archive(name, directory, prefix="", public=False):
             if not path.is_file() and relative != Path("Content"):
                 continue
             if public:
-                if relative.parts[0] == "downloads":
+                if relative.parts[0] in {"downloads", "media", "play"}:
                     continue
                 if relative.suffix not in {".css", ".svg", ".png", ".jpg", ".txt"} and relative.as_posix() not in {
-                    "index.html", "app.js", "CNAME", ".nojekyll", "sitemap.xml"
+                    "index.html", "app.js", "sitemap.xml"
                 }:
                     continue
+                with path.open('rb') as asset:
+                    if asset.read(128).startswith(b'version https://git-lfs.github.com/spec/'):
+                        raise ValueError(f'Git LFS pointer in {relative}')
             files.write(path, prefix + relative.as_posix())
     return target
 
@@ -66,11 +69,23 @@ def offline_page():
                   lambda m: m[1] + data(SITE / m[2]) + m[1], html)
 
 
+def package_web(play):
+    site = archive("site", SITE, public=True)
+    if play:
+        subprocess.run([sys.executable, "-IB", ROOT / "Tools/browser/package_play.py",
+                        play, site], check=True)
+    subprocess.run([sys.executable, "-IB", ROOT / "Tools/web_release.py", site], check=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--play", type=Path, help="scanned WebRelay Shipping Wasm stage for GitHub Pages")
+    parser.add_argument("--site-only", action="store_true", help="build only the public website ZIP")
+    parser.add_argument("--play", type=Path, help="scanned WebRelay Shipping Wasm stage for the public site")
     args = parser.parse_args()
     OUT.mkdir(exist_ok=True)
+    if args.site_only:
+        package_web(args.play)
+        return
     with tempfile.TemporaryDirectory() as temp:
         stage = Path(temp)
         subprocess.run([sys.executable, "-I", ROOT / "Tools/package_source.py", stage,
@@ -93,11 +108,7 @@ def main():
             "[FilterPlugin]\n/AI-Inspector.md\n/Replication.md\n/Sockets.md\n/GraphQL.md\n/LICENSE\n/README.md\n/Content/Python/varest_mcp.py\n")
         archive("Fab-native", native, "VaRest/")
     archive("brand", ROOT / "docs/brand", "VaRest/")
-    site = archive("site", SITE, public=True)
-    if args.play:
-        subprocess.run([sys.executable, "-IB", ROOT / "Tools/browser/package_play.py",
-                        args.play, site], check=True)
-    subprocess.run([sys.executable, "-IB", ROOT / "Tools/web_release.py", site], check=True)
+    package_web(args.play)
     (OUT / "VaRest2-site.html").write_text(offline_page(), encoding="utf-8")
 
 

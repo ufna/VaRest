@@ -1,0 +1,31 @@
+[Unit]
+Description=Publish the VaRest homepage from develop
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=varest-site
+Group=varest-site
+StateDirectory=varest-site
+StateDirectoryMode=0750
+WorkingDirectory=/var/lib/varest-site
+Environment=HOME=/var/lib/varest-site
+ExecStart=/usr/local/lib/varest-site/sync.sh
+TimeoutStartSec=3min
+UMask=0022
+MemoryMax=512M
+CPUQuota=100%
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/www/varest.ufna.dev
+ReadOnlyPaths=/var/www/varest.ufna.dev/games /var/www/varest.ufna.dev/media
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

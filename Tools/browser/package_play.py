@@ -1,4 +1,4 @@
-"""Append the public Shipping game to a static site bundle for GitHub Pages."""
+"""Append the public Shipping game to a static site bundle."""
 import argparse
 import hashlib
 import json
@@ -53,7 +53,7 @@ def append_play(stage, site):
         with path.open('rb') as f:
             if hashlib.file_digest(f, 'sha1').hexdigest() != entry['sha1']:
                 raise ValueError('Changed after staging: ' + key)
-        entry['br'] = 0  # Pages does not map precompressed siblings to Content-Encoding
+        entry['br'] = 0  # nginx negotiates gzip on the original URL
         files.add(key)
     worker = (HERE / 'relay-worker.js').read_text() + '\n' + (stage / 'sw.js').read_text()
     with zipfile.ZipFile(site, 'a', zipfile.ZIP_DEFLATED) as archive:
@@ -61,8 +61,8 @@ def append_play(stage, site):
             raise ValueError('Rebuild the site zip before adding WebRelay')
         for key in sorted(files):
             path = stage / key
-            if path.is_symlink() or path.stat().st_size >= 100 * 1024**2:
-                raise ValueError('Not a Pages asset: ' + key)
+            if path.is_symlink() or not path.is_file():
+                raise ValueError('Not a regular game file: ' + key)
             archive.write(path, 'play/' + key)
         archive.writestr('play/pilot.json', '{"online":true,"displayName":"Pilot"}\n')
         archive.write(HERE / 'play.html', 'play/index.html')

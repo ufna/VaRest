@@ -1,0 +1,31 @@
+name: Website checks
+
+on:
+  pull_request:
+  push:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Keep promo files, game builds and LFS pointers out of Git
+        run: |
+          git ls-files -ci --exclude-per-directory=.gitignore > "$RUNNER_TEMP/ignored"
+          cat "$RUNNER_TEMP/ignored"
+          test ! -s "$RUNNER_TEMP/ignored"
+          if git grep -Il '^version https://git-lfs.github.com/spec/v1$' HEAD; then exit 1; fi
+      - name: Package the site and check release links
+        run: |
+          bash -n Tools/site/deploy.sh
+          bash -n Tools/site/sync.sh
+          python3 -IB Tools/package_site.py
+          python3 -IB Tools/check_preview.py
+          python3 -IB Tools/site/test_publish.py

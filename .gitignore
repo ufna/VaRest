@@ -16,3 +16,18 @@
 /Demo/Saved/
 /Demo/DerivedDataCache/
 /Demo/__pycache__/
+
+# Publish promo files and packaged games outside Git and Git LFS.
+/site/media/
+/site/downloads/
+/site/play/
+*.mp4
+*.webm
+*.mov
+*.m4v
+*.mkv
+*.avi
+*.wasm
+*.pak
+*.ucas
+*.utoc

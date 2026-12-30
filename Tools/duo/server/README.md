@@ -1,6 +1,6 @@
 # Two-player room service
 
-GitHub Pages serves the static game. The page opens `wss://ufna.dev/_va/duo` for room membership, WebSocket forwarding and WebRTC signaling. Anyone holding the random 128-bit fragment can join a free seat. The page sends it in the first WebSocket message. The service keeps rooms in memory only. It writes no invitations, payloads, player addresses or SDP to logs. A restart ends active sessions.
+[The VaRest site](../../../site/README.md#production) serves the static game on hgdev-www. The page opens `wss://ufna.dev/_va/duo` for room membership, WebSocket forwarding and WebRTC signaling. Anyone holding the random 128-bit fragment can join a free seat. The page sends it in the first WebSocket message. The service keeps rooms in memory only. It writes no invitations, payloads, player addresses or SDP to logs. A restart ends active sessions.
 
 ## Deploy
 

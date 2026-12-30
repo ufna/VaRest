@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for changes to the VaRest homepage
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=5min
+RandomizedDelaySec=20s
+
+[Install]
+WantedBy=timers.target

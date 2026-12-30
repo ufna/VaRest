@@ -6,7 +6,7 @@ The homepage leads with the [AI-first workflow](https://varest.ufna.dev/#agent).
 
 ## Release packaging
 
-Run `python3 -I Tools/package_site.py` from the repository root before publishing a release. The static site zip, standalone HTML, three source archives and brand kit are separate files under Artifacts. Extract only the site archive at the web root. The release links point to [GitHub Releases](https://github.com/ufna/VaRest/releases). Run `python3 -IB Tools/check_preview.py` and attach the four archives listed in `SHA256SUMS` plus the checksum file to the corresponding release. The packaging command performs no upload.
+Run `python3 -I Tools/package_site.py` from the repository root before publishing a release. The static site zip, standalone HTML, three source archives and brand kit are separate files under Artifacts. Publish only the site archive with the [site installer](../Tools/site/publish.py). The release links point to [GitHub Releases](https://github.com/ufna/VaRest/releases). Run `python3 -IB Tools/check_preview.py` and attach the four archives listed in `SHA256SUMS` plus the checksum file to the corresponding release. The packaging command performs no upload.
 
 A player or developer installing the full plugin can skip release packaging. Extract the VaRest directory into the project's Plugins directory and follow the editor steps on the site. The Python server belongs to the optional sample.
 
@@ -28,7 +28,21 @@ The GraphQL section replays the outcomes of desktop Relay experiments 13–16 in
 
 ## Production
 
-GitHub Pages serves the root of ufna/VaRest's gh-pages branch at https://varest.ufna.dev/. Keep the CNAME pointing to ufna.github.io in DNS and the custom domain file in the ZIP. Publish only the extracted static site archive to that branch. Keep plugin sources, demo, archives and the standalone HTML outside it. Check the redirect to HTTPS, robots.txt, sitemap.xml, preview.png and the canonical URL after deployment.
+[varest.ufna.dev](https://varest.ufna.dev/) runs on hgdev-www alongside niv.team. Its Porkbun CNAME points to `ufna.dev` (TTL 600). The [nginx virtual host](../Tools/site/varest.nginx.conf) serves `/var/www/varest.ufna.dev/current` over HTTPS. The dedicated Certbot lineage uses Porkbun DNS-01 and the host's renewal timer.
+
+Every five minutes [varest-site.timer](../Tools/site/varest-site.timer) starts an [isolated service](../Tools/site/varest-site.service). The [publisher](../Tools/site/sync.sh) reads `site/` and `Tools/web-release.js` from public `develop` over HTTPS. It uses locally installed packaging scripts and needs no repository secrets. A homepage update checks the game cache, links the current game into the new release and atomically switches `current`. A failed check leaves the previous release live.
+
+### Media
+
+Keep videos, exported media and packaged game builds outside Git and Git LFS. Small web graphics and source files in this checkout stay in regular Git. Store local exports in ignored `Artifacts/`. The server keeps promo files under `media/` and WebRelay builds under `games/`, independent of homepage releases. Both directories are read-only to the automatic publisher.
+
+To publish a promo, use an operator SSH alias for hgdev-www. The installer verifies the transfer and prints an absolute URL named by the file's SHA-256. Use that URL in the page. Upload a replacement under its new hash before changing links.
+
+```sh
+Tools/site/deploy.sh hgdev-www Artifacts/trailer.mp4
+```
+
+### Analytics
 
 The homepage loads Google Analytics and Yandex Metrica only on https://varest.ufna.dev/. Previews, local files, Do Not Track and Global Privacy Control disable all analytics. Keep the Privacy note in index.html in sync with app.js.
 
@@ -49,19 +63,30 @@ For authorized operators on hgdev-www the aggregate query is
 
 ## Publishing the browser game
 
-The production homepage links to `/play/`. Include the [combined BC and ASTC WebRelay Shipping build](../Tools/browser/README.md#package-both-gpu-formats) on every full Pages deployment.
+The production homepage links to `/play/`. Include the [combined BC and ASTC WebRelay Shipping build](../Tools/browser/README.md#package-both-gpu-formats) when updating either game. A homepage-only build needs no engine checkout.
 
 ```sh
 python3 -IB Tools/package_site.py --play "$RUN/Public/Wasm"
 python3 -IB Tools/check_preview.py
+Tools/site/deploy.sh hgdev-www Artifacts/VaRest2-site.zip
 ```
 
-Extract the site zip at the branch root. The default packager without `--play` builds a homepage-only update. Preserve an existing `play/` when applying that update. Keep the Shipping game files on the website branch and the sources on the development branch. The separate native Fab archive contains a Config filter and the Inspector's optional MCP script under Content/Python. Check the [Fab file structure guidance](https://dev.epicgames.com/documentation/fab/asset-file-format-and-structure-requirements-in-fab) before submitting.
+Run the upload from a clean checkout of the current production branch. The [installer](../Tools/site/publish.py) checks the page versions, both texture sets and every game file in the cache manifest. It generates a gzip copy of the Wasm executable, retains the original for range reads and switches both games together. The first deployment on an empty host requires a full ZIP. Retain the latest verified ZIP in backed-up artifact storage for disaster recovery.
+
+The separate native Fab archive contains a Config filter and the Inspector's optional MCP script under Content/Python. Check the [Fab file structure guidance](https://dev.epicgames.com/documentation/fab/asset-file-format-and-structure-requirements-in-fab) before submitting.
 
 ## Browser updates
 
-Publish the contents of `Artifacts/VaRest2-site.zip` together. Copying raw HTML or scripts from this directory skips the release checks. GitHub Pages serves the files with a ten-minute cache lifetime. [The packager](../Tools/web_release.py) adds content hashes to local asset URLs and writes a matching release ID into the HTML and `version.json` in each of `/`, `/play/` and `/play/duo/`. A homepage-only change leaves both games alone. The standalone HTML has no update checks.
+Publish the contents of `Artifacts/VaRest2-site.zip` together. Copying raw HTML or scripts from this directory skips the release checks. nginx revalidates unversioned resources, HTML, service workers and manifests. Fingerprinted static assets can be cached for 30 days. [The packager](../Tools/web_release.py) adds content hashes to local asset URLs and writes a matching release ID into the HTML and `version.json` in each of `/`, `/play/` and `/play/duo/`. A homepage-only change leaves both games alone. The standalone HTML has no update checks.
 
 [The browser](../Tools/web-release.js) checks the ID on load, on return to a tab, on reconnect and every five minutes while visible. A new release refreshes the current URL, keeping the room fragment and game mode. Signal Chase defers replacement while paired. Relay defers during requests, pending saves and active Unreal sessions. A failed check leaves the tab alone. Tabs opened before the first release check need a normal reload.
 
 Unreal checks `wasm-cache.json` and `wasm-manifest.json` separately. Keep the worker URL stable and ship the exact files from the same stage. To verify an upgrade, open a game before deployment, return after deployment and reopen it in the same browser profile with the cache enabled. Check the changed Wasm URL against the manifest and confirm that another launch reuses the downloaded game files. Leave IndexedDB and pending saves intact.
+
+## Operations on hgdev-www
+
+The dedicated `varest-site` system account has no login shell. It owns `/var/www/varest.ufna.dev`. Pin the root-owned copies of `Tools/package_site.py`, `Tools/web_release.py`, `Tools/site/publish.py` and executable `Tools/site/sync.sh` in `/usr/local/lib/varest-site/`. Install the two units from `Tools/site/` in `/etc/systemd/system/`. After manual publisher changes, reload systemd, run `systemctl start varest-site.service` and check its journal. Enable `varest-site.timer` after the first full release. To force a refresh with unchanged inputs, remove only the `published` stamp under `/var/lib/varest-site/` before starting the service.
+
+The nginx site is `/etc/nginx/sites-available/static-varest.ufna.dev` with a link in `sites-enabled/`. Serialize Certbot changes with `/run/lock/ufna-static-certbot.lock` and nginx checks and reloads with `/run/lock/ufna-static-nginx.lock`. Check the HTTPS redirect, canonical URL, robots.txt, sitemap.xml, preview.png, range reads and both games after deployment.
+
+To roll back, stop the timer, wait for the service to finish and inspect the previous release and its `play` link. From the site root as `varest-site`, run `ln -s releases/RELEASE_ID next` and `mv -Tf next current`. Keep the referenced game directories. Fix the source, force a refresh and restart the timer after verification.
